@@ -1,0 +1,101 @@
+// The app's data model. Owner and members are stored from day one so that
+// teams (a later phase) can be added without reshaping data.
+
+export type Role = 'owner' | 'editor' | 'commenter'
+
+export interface Member {
+  id: string
+  showId: string
+  userId: string
+  role: Role
+  createdAt: number
+}
+
+export interface Show {
+  id: string
+  ownerId: string
+  name: string
+  palette: number // index into COVER_PALETTES
+  createdAt: number
+}
+
+export type Stage = 'ideas' | 'cut' | 'edit'
+export type ShareAccess = 'private' | 'link'
+
+export interface Episode {
+  id: string
+  showId: string
+  ownerId: string
+  title: string
+  stage: Stage
+  shareSlug: string
+  shareAccess: ShareAccess
+  allowDownloads: boolean
+  liveVersionId: string | null // the version the share link plays
+  createdAt: number
+  updatedAt: number
+}
+
+export interface IdeaNote {
+  id: string
+  author: string
+  text: string
+  createdAt: number
+}
+
+export interface Idea {
+  id: string
+  showId: string
+  episodeId: string
+  ownerId: string
+  author: string
+  kind: 'memo' | 'text'
+  title: string
+  body: string
+  audioKey: string | null
+  mime: string | null
+  duration: number // seconds
+  peaks: number[]
+  useInEpisode: boolean
+  notes: IdeaNote[]
+  createdAt: number
+}
+
+export interface Line {
+  start: number // seconds
+  end: number
+  speaker: string
+  text: string
+}
+
+export type TranscriptStatus = 'none' | 'working' | 'done' | 'failed'
+
+export interface Version {
+  id: string
+  episodeId: string
+  number: number
+  summary: string // "what changed", shown to listeners
+  fileName: string
+  audioKey: string
+  mime: string
+  duration: number
+  peaks: number[]
+  transcript: Line[]
+  transcriptStatus: TranscriptStatus
+  createdAt: number
+}
+
+// A note is written on one version. When a newer version is viewed, the note
+// is carried over by finding the same words (quote) in the new transcript.
+export interface Note {
+  id: string
+  episodeId: string
+  versionId: string // version the note was written on
+  at: number // seconds, on that version
+  quote: string // transcript words the note was attached to ('' if none)
+  author: string
+  authorIsOwner: boolean
+  text: string
+  done: boolean
+  createdAt: number
+}
