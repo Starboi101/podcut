@@ -53,3 +53,5 @@ export const haptic = () => {
 // The share link for an episode. It points at this same app, so it opens the
 // listener view. (Until online storage exists it only works on this device.)
 export const shareUrl = (slug: string) => `${location.origin}${location.pathname}#/l/${slug}`
+
+export const boardUrl = (slug: string) => `${location.origin}${location.pathname}#/i/${slug}`

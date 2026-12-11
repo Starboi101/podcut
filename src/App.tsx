@@ -1,4 +1,5 @@
 import { HashRouter, Route, Routes } from 'react-router-dom'
+import BoardListener from './screens/BoardListener'
 import EditSoon from './screens/EditSoon'
 import Ideas from './screens/Ideas'
 import Library from './screens/Library'
@@ -18,6 +19,7 @@ export default function App() {
         <Route path="/e/:id/edit" element={<EditSoon />} />
         <Route path="/e/:id/upload" element={<Upload />} />
         <Route path="/l/:slug" element={<Listener />} />
+        <Route path="/i/:slug" element={<BoardListener />} />
         <Route path="*" element={<Missing text="Nothing here." />} />
       </Routes>
     </HashRouter>

@@ -97,6 +97,13 @@ export async function createShow(name: string, palette?: number) {
 
 export const saveShow = (s: Show) => upsert('shows', s)
 
+export async function deleteShow(id: string) {
+  for (const e of data.episodes.filter((e) => e.showId === id)) await deleteEpisode(e.id)
+  for (const i of data.ideas.filter((i) => i.showId === id)) await deleteIdea(i)
+  await write('members', data.members.filter((m) => m.showId !== id))
+  await remove('shows', id)
+}
+
 // ---- Episodes --------------------------------------------------------------
 
 export async function createEpisode(showId: string, title: string, stage: Episode['stage'] = 'ideas') {

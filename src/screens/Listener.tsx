@@ -48,7 +48,12 @@ export default function Listener() {
   }, [player.playing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!d.ready) return null
-  if (!ep || !ver) return <Missing text="This link isn’t available on this phone." />
+  if (!ep || !ver) return (
+      <Missing
+        text="This link can’t open here yet."
+        detail="For now podcut keeps everything inside the app on the phone that made it, so share links only open from there. On iPhone the home-screen app and Safari don’t share storage, so open the cut in podcut and tap Share, then Preview as listener. Links that work for anyone come with online storage."
+      />
+    )
   if (ep.shareAccess === 'private') return <Missing text="The creator has turned this link off." />
 
   const isNew = lastHeard > 0 && lastHeard < ver.number

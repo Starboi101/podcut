@@ -2,14 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { EpisodeTitle, EpisodeTop } from '../components/EpisodeHeader'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
+import { ShareSheet } from '../components/ShareSheet'
 import { Sheet } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { Wave } from '../components/Wave'
 import { startRecording, type Recording } from '../lib/audio'
-import { deleteIdea, getAudio, putAudio, saveIdea, useData } from '../lib/store'
+import { audioUrl, deleteIdea, getAudio, putAudio, saveEpisode, saveIdea, useData } from '../lib/store'
 import type { Idea } from '../lib/types'
 import { usePlayer } from '../lib/usePlayer'
-import { fmt, haptic, initials, plural, uid, when } from '../lib/util'
+import { boardUrl, fmt, haptic, initials, plural, uid, when } from '../lib/util'
 import Missing from './Missing'
 
 export default function Ideas() {
@@ -24,7 +25,7 @@ export default function Ideas() {
   const [openNotes, setOpenNotes] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState<Idea | null>(null)
-  const [shareOpen, setShareOpen] = useState(false)
+  const [share, setShare] = useState<null | 'board' | string>(null)
 
   // Recording
   const rec = useRef<Recording | null>(null)
@@ -125,26 +126,36 @@ export default function Ideas() {
     }
   }
 
+  const downloadIdea = async (it: Idea) => {
+    const url = it.audioKey ? await audioUrl(it.audioKey) : null
+    if (!url) return
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${it.title.replace(/[^\w -]/g, '') || 'memo'}.${(it.mime ?? '').includes('mp4') ? 'm4a' : (it.mime ?? '').includes('wav') ? 'wav' : 'webm'}`
+    a.click()
+  }
+  const shareIdea = ideas.find((i) => i.id === share)
+
   const recSecs = recording ? (now - recStart) / 1000 : 0
   const memoCount = ideas.filter((i) => i.kind === 'memo').length
   const textCount = ideas.length - memoCount
 
   return (
     <div className="frame">
-      <div className={'page' + (editing || shareOpen ? ' dimmed' : '')}>
+      <div className={'page' + (editing || share ? ' dimmed' : '')}>
         <header className="top">
           <EpisodeTop
             ep={ep}
             stage="ideas"
             action={
-              <button className="icon-btn" aria-label="Share the ideas board" onClick={() => setShareOpen(true)}>
+              <button className="icon-btn" aria-label="Share the ideas board" onClick={() => setShare('board')}>
                 <Icon name="share" />
               </button>
             }
           />
           <EpisodeTitle ep={ep} sub="planning, not recorded yet" size={26}>
             <span className="mono muted" style={{ fontSize: 11 }}>
-              {plural(memoCount, 'memo').toUpperCase()} · {plural(textCount, 'note').toUpperCase()} · {ideas.filter((i) => i.useInEpisode).length} IN THE EPISODE
+              {plural(memoCount, 'memo').toUpperCase()} · {plural(textCount, 'written idea').toUpperCase()} · {ideas.filter((i) => i.useInEpisode).length} IN THE EPISODE
             </span>
           </EpisodeTitle>
         </header>
@@ -219,7 +230,7 @@ export default function Ideas() {
                     <Icon name="note" size={15} />
                     {it.notes.length ? plural(it.notes.length, 'note') : 'Add a note'}
                   </button>
-                  <button className="muted" onClick={() => shareMemo(it)} aria-label={`Share ${it.title}`} style={{ width: 36, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <button className="muted" onClick={() => setShare(it.id)} aria-label={`Share ${it.title}`} style={{ width: 36, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <Icon name="share" size={16} />
                   </button>
                 </div>
@@ -296,14 +307,44 @@ export default function Ideas() {
         }}
       />
 
-      <Sheet open={shareOpen} onClose={() => setShareOpen(false)} label="Share the ideas board">
-        <h2>Share the ideas board</h2>
-        <p>Right now your ideas live only on this phone, so a link would not open anywhere else. When we add online storage, a co-host will get one link to hear every memo and leave notes.</p>
-        <p>For now you can send any memo through your phone’s share screen with the share button on its card.</p>
-        <button className="pill" onClick={() => setShareOpen(false)}>
-          Got it
-        </button>
-      </Sheet>
+      <ShareSheet
+        open={share === 'board'}
+        onClose={() => setShare(null)}
+        title="Share the ideas board"
+        privateSub="Only you"
+        access={ep.boardAccess ?? 'private'}
+        onAccess={(a) => saveEpisode({ ...ep, boardAccess: a })}
+        link={boardUrl(ep.shareSlug)}
+        previewTo={`/i/${ep.shareSlug}`}
+        onSend={async () => {
+          const text = [ep.title, ...ideas.map((i) => `• ${i.title}${i.body ? `: ${i.body.replace(/\n/g, ' ')}` : ''}`)].join('\n')
+          try {
+            if (navigator.share) await navigator.share({ title: ep.title, text })
+            else {
+              await navigator.clipboard.writeText(text)
+              flash('Copied the board as text.')
+            }
+          } catch {
+            /* closed */
+          }
+        }}
+      />
+      {shareIdea && (
+        <ShareSheet
+          open={share === shareIdea.id}
+          onClose={() => setShare(null)}
+          title={`Share “${shareIdea.title || 'idea'}”`}
+          privateSub="Hidden from the board link"
+          access={shareIdea.shareAccess ?? 'link'}
+          onAccess={(a) => saveIdea({ ...shareIdea, shareAccess: a })}
+          link={`${boardUrl(ep.shareSlug)}?idea=${shareIdea.id}`}
+          previewTo={`/i/${ep.shareSlug}?idea=${shareIdea.id}`}
+          downloads={shareIdea.kind === 'memo' ? !!shareIdea.allowDownloads : undefined}
+          onDownloads={shareIdea.kind === 'memo' ? (on) => saveIdea({ ...shareIdea, allowDownloads: on }) : undefined}
+          onSend={() => shareMemo(shareIdea)}
+          onDownload={shareIdea.audioKey ? () => downloadIdea(shareIdea) : undefined}
+        />
+      )}
       {toast}
     </div>
   )

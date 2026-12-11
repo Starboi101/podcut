@@ -32,6 +32,7 @@ export interface Episode {
   shareAccess: ShareAccess
   allowDownloads: boolean
   liveVersionId: string | null // the version the share link plays
+  boardAccess?: ShareAccess // the ideas board link (default: private)
   createdAt: number
   updatedAt: number
 }
@@ -57,6 +58,8 @@ export interface Idea {
   duration: number // seconds
   peaks: number[]
   useInEpisode: boolean
+  shareAccess?: ShareAccess // who can hear this idea on the board link (default: link)
+  allowDownloads?: boolean
   notes: IdeaNote[]
   createdAt: number
 }

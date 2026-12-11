@@ -3,10 +3,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { EpisodeTitle, EpisodeTop } from '../components/EpisodeHeader'
 import { Icon } from '../components/Icon'
 import { FullPlayer, MiniPlayer } from '../components/Players'
+import { ShareSheet } from '../components/ShareSheet'
 import { Sheet } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { lineAt, place, type Placement } from '../lib/match'
-import { saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
+import { audioUrl, getAudio, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
 import { parseTranscript } from '../lib/transcript'
 import type { Note, Version } from '../lib/types'
 import { usePlayer } from '../lib/usePlayer'
@@ -32,7 +33,6 @@ export default function RoughCut() {
   const [leaving, setLeaving] = useState<string | null>(null)
   const [compose, setCompose] = useState<{ at: number; quote: string } | null>(null)
   const [draft, setDraft] = useState('')
-  const [copied, setCopied] = useState(false)
   const [paste, setPaste] = useState('')
   const lines = ver?.transcript ?? []
   const active = lineAt(lines, player.t)
@@ -96,16 +96,7 @@ export default function RoughCut() {
     }, 330)
   }
   const link = shareUrl(ep.shareSlug)
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(link)
-    } catch {
-      /* clipboard blocked; the link is still shown */
-    }
-    haptic()
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1800)
-  }
+
 
   if (!ver) {
     return (
@@ -315,64 +306,36 @@ export default function RoughCut() {
         </button>
       </Sheet>
 
-      <Sheet open={sheet === 'share'} onClose={() => setSheet(null)} label={`Share ${ep.title}`}>
-        <h2>Share this cut</h2>
-        <div style={{ display: 'flex', flexDirection: 'column', borderRadius: 14, background: 'var(--card)', overflow: 'hidden' }}>
-          {(
-            [
-              ['private', 'Private', 'Only you'],
-              ['link', 'Anyone with the link', 'No account needed to listen or leave notes'],
-            ] as const
-          ).map(([a, title, sub]) => (
-            <button key={a} role="radio" aria-checked={ep.shareAccess === a} onClick={() => saveEpisode({ ...ep, shareAccess: a })} className="row" style={{ gap: 12, padding: '10px 14px', minHeight: 56, textAlign: 'left', background: ep.shareAccess === a ? '#E8E6E0' : 'transparent' }}>
-              <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                <span style={{ fontSize: 14, fontWeight: 600 }}>{title}</span>
-                <span className="muted" style={{ fontSize: 12 }}>
-                  {sub}
-                </span>
-              </span>
-              <span className={'radio' + (ep.shareAccess === a ? ' on' : '')} aria-hidden="true" />
-            </button>
-          ))}
-        </div>
-        {ep.shareAccess === 'link' && (
-          <div className="rise" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div className="mono" style={{ padding: '12px 14px', borderRadius: 12, border: '1px dashed #CFCBC2', fontSize: 12.5, wordBreak: 'break-all' }}>
-              {link}
-            </div>
-            <div className="row between">
-              <span className="muted" style={{ fontSize: 12 }}>
-                Always plays the latest cut
-              </span>
-              <Link to={`/l/${ep.shareSlug}`} style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent)', textDecoration: 'underline', whiteSpace: 'nowrap' }}>
-                Preview as listener
-              </Link>
-            </div>
-            <p style={{ fontSize: 12, background: '#F7EBCF', color: '#6E4700', padding: '8px 10px', borderRadius: 10 }}>
-              While everything is stored on this phone, the link only opens here. Online storage will make it work for anyone.
-            </p>
-          </div>
-        )}
-        <button role="switch" aria-checked={ep.allowDownloads} onClick={() => saveEpisode({ ...ep, allowDownloads: !ep.allowDownloads })} className="row" style={{ gap: 12, padding: '10px 14px', minHeight: 56, borderRadius: 14, background: 'var(--card)', textAlign: 'left' }}>
-          <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 1 }}>
-            <span style={{ fontSize: 14, fontWeight: 600 }}>Allow downloads</span>
-            <span className="muted" style={{ fontSize: 12 }}>
-              Listeners can save the audio file
-            </span>
-          </span>
-          <span className={'switch' + (ep.allowDownloads ? ' on' : '')} aria-hidden="true" />
-        </button>
-        <button className="pill" onClick={copyLink} disabled={ep.shareAccess === 'private'}>
-          {copied ? (
-            <span className="row" style={{ animation: 'rc-pop .4s var(--spring)' }}>
-              <Icon name="check" size={16} stroke={2.6} />
-              Copied
-            </span>
-          ) : (
-            'Copy link'
-          )}
-        </button>
-      </Sheet>
+      <ShareSheet
+        open={sheet === 'share'}
+        onClose={() => setSheet(null)}
+        title="Share this cut"
+        access={ep.shareAccess}
+        onAccess={(a) => saveEpisode({ ...ep, shareAccess: a })}
+        link={link}
+        previewTo={`/l/${ep.shareSlug}`}
+        downloads={ep.allowDownloads}
+        onDownloads={(on) => saveEpisode({ ...ep, allowDownloads: on })}
+        onSend={async () => {
+          const blob = await getAudio(ver.audioKey)
+          try {
+            const file = blob ? new File([blob], ver.fileName, { type: blob.type }) : null
+            if (file && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: `${ep.title} · v${ver.number}` })
+            else if (navigator.share) await navigator.share({ title: ep.title, url: link })
+            else flash('Your browser has no share menu. Use Copy link.')
+          } catch {
+            /* closed */
+          }
+        }}
+        onDownload={async () => {
+          const url = await audioUrl(ver.audioKey)
+          if (!url) return
+          const a = document.createElement('a')
+          a.href = url
+          a.download = ver.fileName
+          a.click()
+        }}
+      />
 
       <Sheet open={sheet === 'compose'} onClose={() => setSheet(null)} label="Leave a note">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

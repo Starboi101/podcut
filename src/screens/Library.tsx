@@ -4,7 +4,7 @@ import { Cover } from '../components/Cover'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
 import { Sheet } from '../components/Sheet'
 import { useToast } from '../components/Toast'
-import { loadExample } from '../lib/sample'
+import { clearDemo, demoShowIds, loadExample } from '../lib/sample'
 import { createEpisode, createShow, useData } from '../lib/store'
 import type { Episode, Stage } from '../lib/types'
 import { usePlayer } from '../lib/usePlayer'
@@ -57,6 +57,9 @@ export default function Library() {
   const playingIdea = d.ideas.find((i) => i.id === playingId)
   const player = usePlayer(playingIdea?.audioKey, playingIdea?.duration)
 
+  const demoIds = demoShowIds()
+  const hasDemo = d.shows.some((s) => demoIds.includes(s.id))
+  const [sureClear, setSureClear] = useState(false)
   const firstRun = d.ready && d.episodes.length === 0 && d.shows.length === 0
   const bump = () => setNonce((n) => n + 1)
 
@@ -75,7 +78,7 @@ export default function Library() {
     setBusy(true)
     await loadExample()
     setBusy(false)
-    flash('Example show added. Open the rough cut to try notes.')
+    flash('Demo shows added. Tap an episode to try it.')
   }
 
   return (
@@ -164,9 +167,30 @@ export default function Library() {
               ))}
               <button className="pill soft rise" style={{ marginTop: 8, animationDelay: '420ms' }} onClick={tryExample} disabled={busy}>
                 {busy ? <span className="spinner" /> : null}
-                Explore an example show
+                Load the demo shows
               </button>
             </section>
+          )}
+
+          {hasDemo && (
+            <div className="row rise" style={{ margin: '0 16px', gap: 10, padding: '10px 10px 10px 14px', borderRadius: 16, background: 'var(--accent-soft)' }}>
+              <span style={{ flex: 1, fontSize: 13, lineHeight: 1.4, color: 'var(--accent-ink)' }}>
+                {sureClear ? 'Remove the demo shows? Your own work stays.' : 'These are demo shows to explore. Tap an episode to try it.'}
+              </span>
+              <button
+                className="chip sm"
+                style={{ background: sureClear ? 'var(--accent)' : '#fff', color: sureClear ? '#fff' : 'var(--ink)' }}
+                onClick={async () => {
+                  if (!sureClear) return setSureClear(true)
+                  await clearDemo()
+                  setSureClear(false)
+                  setShowId(null)
+                  flash('Demo cleared. Tap New to start your own.')
+                }}
+              >
+                {sureClear ? 'Yes, clear' : 'Clear demo'}
+              </button>
+            </div>
           )}
 
           {!firstRun && (
@@ -319,6 +343,12 @@ export default function Library() {
           )}
 
           {!firstRun && d.ready && episodes.length === 0 && ideas.length === 0 && <p className="empty">Nothing matches that yet.</p>}
+          {!firstRun && !hasDemo && (
+            <button className="pill soft" style={{ margin: '8px 16px 0' }} onClick={tryExample} disabled={busy}>
+              {busy ? <span className="spinner" /> : null}
+              {busy ? 'Adding demo shows…' : 'Add demo shows to explore'}
+            </button>
+          )}
         </main>
 
         <button className="pill fab" onClick={() => setSheet('new')}>
