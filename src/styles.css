@@ -684,18 +684,18 @@ a {
 
 .mini {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: calc(16px + var(--sab));
+  left: 14px;
+  right: 14px;
+  bottom: calc(14px + var(--sab));
   height: 64px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  border-radius: 22px;
-  background: var(--dark);
+  gap: 8px;
+  padding: 0 8px;
+  border-radius: 32px;
+  background: #161615;
   color: #fafaf8;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
   z-index: 3;
 }
 .play-btn {
@@ -787,71 +787,88 @@ a {
 
 /* ---- Bottom tab bar ------------------------------------------------------- */
 
-.tabbar {
+/* ---- The island: menu and player in one dark capsule -------------------- */
+
+.island {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: calc(12px + var(--sab));
-  height: 66px;
+  left: 14px;
+  right: 92px;
+  bottom: calc(14px + var(--sab));
+  height: 64px;
   display: flex;
   align-items: center;
-  justify-content: space-around;
   padding: 0 6px;
-  border-radius: 26px;
-  background: #1a1a19;
-  backdrop-filter: blur(18px) saturate(1.4);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3);
+  border-radius: 32px;
+  background: #161615;
+  color: #fafaf8;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
   z-index: 5;
 }
-.tab {
-  position: relative;
-  z-index: 1;
+.word-tab {
   flex: 1;
-  height: 56px;
+  height: 52px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  font-size: 10.5px;
-  font-weight: 600;
+  gap: 1px;
+  font-family: var(--serif, 'Fraunces', serif);
+  font-style: italic;
+  font-size: 15px;
   color: #8a867d;
   transition:
     color 0.3s ease,
-    transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+    font-size 0.4s var(--bounce);
 }
-.tab[aria-current='page'] {
+.word-tab[aria-current='page'] {
+  font-style: normal;
+  font-weight: 600;
+  font-size: 17px;
   color: #fafaf8;
 }
-.tab[aria-current='page'] svg {
-  animation: rc-pop 0.45s var(--bounce);
+.word-tab sup {
+  margin-left: 2px;
+  font-style: normal;
+  font-size: 9px;
+  color: var(--peach);
 }
-.tab-glow {
+.squiggle {
+  display: block;
+}
+.squiggle path {
+  fill: none;
+  stroke: var(--peach);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-dasharray: 60;
+  animation: rc-draw 0.6s ease-out both;
+}
+@keyframes rc-draw {
+  from {
+    stroke-dashoffset: 60;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.island-new {
   position: absolute;
-  top: 8px;
-  width: 58px;
-  height: 50px;
-  margin-left: -29px;
-  border-radius: 18px;
-  background: #2e2d2a;
-  transition: left 0.5s var(--spring);
-}
-.tab-new {
-  width: 52px;
-  height: 52px;
-  flex-shrink: 0;
-  margin: 0 4px;
-  border-radius: 26px;
+  right: 14px;
+  bottom: calc(14px + var(--sab));
+  width: 64px;
+  height: 64px;
+  border-radius: 32px;
   background: var(--accent);
   color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 6px 18px rgba(180, 68, 26, 0.45);
+  font-family: 'Fraunces', serif;
+  font-size: 36px;
+  line-height: 1;
+  box-shadow: 0 10px 24px rgba(180, 68, 26, 0.35);
+  z-index: 5;
+  transition: transform 0.2s var(--bounce);
 }
-.tab-new:active {
-  transform: scale(0.9) rotate(90deg) !important;
+.island-new:active {
+  transform: scale(0.9);
 }
 
 /* ---- Depth and gestures ------------------------------------------------- */
@@ -960,4 +977,158 @@ a {
     transform: scale(0.965);
     border-radius: 28px;
   }
+}
+
+/* ---- Words: the voice as type ------------------------------------------ */
+
+.mini-word {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: 24px;
+  background: var(--accent);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 12.5px;
+}
+.mini-word > span {
+  max-width: 44px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: rc-word 0.35s var(--spring) both;
+}
+.mini-word.live {
+  box-shadow: 0 0 0 3px rgba(240, 162, 124, 0.25);
+}
+@keyframes rc-word {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.8);
+  }
+}
+
+.spoken {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 10px 2px 6px;
+  overflow: hidden;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  column-gap: 0.32em;
+  row-gap: 2px;
+  font-family: var(--serif);
+  line-height: 1.08;
+}
+.sw {
+  display: inline-block;
+  opacity: 0.18;
+  transition:
+    opacity 0.25s ease,
+    color 0.3s ease,
+    transform 0.35s var(--bounce);
+  animation: rc-word 0.5s var(--spring) both;
+}
+.sw.now {
+  opacity: 1;
+  color: var(--peach);
+  transform: translateY(-2px) scale(1.04);
+}
+.sw.said {
+  opacity: 1;
+}
+
+.seekbar {
+  position: relative;
+  height: 24px;
+  cursor: pointer;
+  touch-action: none;
+}
+.seek-rest {
+  position: absolute;
+  right: 0;
+  top: 11px;
+  height: 2px;
+  background: #3a3936;
+}
+.seek-played {
+  position: absolute;
+  left: 0;
+  top: 4px;
+  height: 16px;
+  overflow: hidden;
+}
+.seek-played path {
+  fill: none;
+  stroke: var(--peach);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.seek-played svg.live {
+  animation: rc-wiggle 1.2s linear infinite;
+}
+@keyframes rc-wiggle {
+  to {
+    transform: translateX(-24px);
+  }
+}
+.seek-head {
+  position: absolute;
+  top: 5px;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border-radius: 50%;
+  background: var(--peach);
+  transition: transform 0.2s var(--bounce);
+}
+.seekbar:active .seek-head {
+  transform: scale(1.4);
+}
+
+.word-btn {
+  height: 48px;
+  padding: 0 10px;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 18px;
+  color: #b9b5ac;
+}
+.say-btn {
+  height: 66px;
+  min-width: 132px;
+  padding: 0 30px;
+  border-radius: 33px;
+  background: #fafaf8;
+  color: #161615;
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 26px;
+  transition: transform 0.2s var(--bounce);
+}
+.say-btn:active {
+  transform: scale(0.94);
+}
+.speed {
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 15px;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 14px;
+  color: #8a867d;
+}
+.speed.on {
+  color: #161615;
+  background: var(--peach);
+  font-style: normal;
+  font-weight: 600;
 }

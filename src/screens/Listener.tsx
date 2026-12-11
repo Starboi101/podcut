@@ -168,7 +168,7 @@ export default function Listener() {
             </button>
           )}
         </main>
-        <MiniPlayer title={`${ep.title} · v${ver.number}`} player={player} peaks={ver.peaks} duration={ver.duration} onOpen={() => setSheet('player')} />
+        <MiniPlayer title={`${ep.title} · v${ver.number}`} player={player} peaks={ver.peaks} duration={ver.duration} lines={ver.transcript ?? []} onOpen={() => setSheet('player')} />
       </div>
 
       <FullPlayer

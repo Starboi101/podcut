@@ -7,11 +7,13 @@ import type { Player } from '../lib/usePlayer'
 import { fmt } from '../lib/util'
 import { Icon, PauseIcon, PlayIcon } from './Icon'
 import { useClosing } from './Sheet'
-import { Wave } from './Wave'
+import { sizeOf, wordsOf } from '../lib/words'
 
-export function MiniPlayer({ title, player, peaks, onOpen, duration }: { title: string; player: Player; peaks: number[]; onOpen: () => void; duration: number }) {
+export function MiniPlayer({ title, player, peaks, onOpen, duration, lines = [] }: { title: string; player: Player; peaks: number[]; onOpen: () => void; duration: number; lines?: Line[] }) {
   const total = player.duration || duration
   const ref = useRef<HTMLDivElement>(null)
+  const words = wordsOf(lines[lineAt(lines, player.t)], peaks, total)
+  const word = words.find((w) => player.t >= w.start && player.t < w.end) ?? words[0]
   // Swipe the mini player up to open the full one.
   const drag = useDrag({
     axis: 'y',
@@ -24,24 +26,57 @@ export function MiniPlayer({ title, player, peaks, onOpen, duration }: { title: 
   })
   return (
     <div ref={ref} className="mini rise" {...drag}>
-      <button onClick={onOpen} aria-label="Open the full player" style={{ flex: 1, minWidth: 0, height: 52, display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left' }}>
-        <span aria-hidden="true" style={{ width: 42, height: 42, flexShrink: 0, borderRadius: 10, background: '#2A2926', position: 'relative', overflow: 'hidden' }}>
-          <span style={{ position: 'absolute', width: 52, height: 52, left: -14, top: 14, borderRadius: 26, background: '#B4441A', transform: player.playing ? 'rotate(-8deg) scale(1.08)' : 'none', transition: 'transform .6s var(--spring)' }} />
-          <span style={{ position: 'absolute', width: 26, height: 26, left: 20, top: -6, borderRadius: 13, border: '5px solid #E9C9A8', boxSizing: 'border-box' }} />
+      <button onClick={onOpen} aria-label="Open the full player" style={{ flex: 1, minWidth: 0, height: 52, display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left' }}>
+        <span className={'mini-word' + (player.playing ? ' live' : '')} aria-hidden="true">
+          <span key={word ? word.text + word.start : 'none'}>{word ? word.text.replace(/[.,!?;:"“”]/g, '') : '♪'}</span>
         </span>
-        <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
-          <span style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</span>
+        <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, flex: 1 }}>
+          <span className="serif" style={{ fontSize: 15, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</span>
           <span className="mono" style={{ fontSize: 11, color: '#B9B5AC' }}>
             {fmt(player.t)} / {fmt(total)}
           </span>
         </span>
-        <span style={{ width: 72, flexShrink: 0 }}>
-          <Wave peaks={peaks} bars={16} height={26} progress={player.t / (total || 1)} off="#4A4844" live={player.playing} />
-        </span>
       </button>
-      <button className="play-btn" style={{ width: 44, height: 44 }} onClick={player.toggle} aria-label={player.playing ? 'Pause' : 'Play'}>
+      <button className="play-btn" style={{ width: 48, height: 48 }} onClick={player.toggle} aria-label={player.playing ? 'Pause' : 'Play'}>
         {player.playing ? <PauseIcon /> : <PlayIcon />}
       </button>
+    </div>
+  )
+}
+
+// Seek bar drawn as a squiggle: the played part wiggles while it plays.
+function SquiggleSeek({ progress, live, onSeek }: { progress: number; live: boolean; onSeek: (f: number) => void }) {
+  const pct = `${Math.max(0, Math.min(1, progress)) * 100}%`
+  const seekFrom = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    onSeek(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)))
+  }
+  return (
+    <div
+      className="seekbar"
+      role="slider"
+      aria-label="Seek in the cut"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(progress * 100)}
+      tabIndex={0}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        seekFrom(e)
+      }}
+      onPointerMove={(e) => e.buttons && seekFrom(e)}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowRight') onSeek(Math.min(1, progress + 0.02))
+        if (e.key === 'ArrowLeft') onSeek(Math.max(0, progress - 0.02))
+      }}
+    >
+      <span className="seek-rest" style={{ left: pct }} />
+      <span className="seek-played" style={{ width: pct }}>
+        <svg className={live ? 'live' : ''} width="1200" height="16" viewBox="0 0 1200 16" aria-hidden="true">
+          <path d={'M0 8' + ' q6 -7 12 0 t12 0'.repeat(50)} />
+        </svg>
+      </span>
+      <span className="seek-head" style={{ left: pct }} />
     </div>
   )
 }
@@ -92,7 +127,7 @@ export function FullPlayer({
   }
   const drag = useDrag({
     axis: 'y',
-    ignore: '.wave',
+    ignore: '.seekbar',
     onStart: () => {
       els.current = parts(ref.current, up?.ghost ?? '')
       const e = els.current
@@ -135,6 +170,7 @@ export function FullPlayer({
   const total = player.duration || duration
   const k = lineAt(lines, player.t)
   const cur = lines[k]
+  const words = wordsOf(cur, peaks, total)
   const go = (dir: -1 | 1) => {
     if (lines.length) {
       const target = dir < 0 ? (cur && player.t - cur.start > 2 ? k : k - 1) : k + 1
@@ -155,37 +191,45 @@ export function FullPlayer({
             {badge} · {player.rate}×
           </span>
         </div>
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 6px', minHeight: 0, overflow: 'hidden' }}>
-          <p key={k} className="serif" style={{ margin: 0, fontSize: 22, lineHeight: 1.35, textAlign: 'center', animation: 'rc-rise .5s var(--spring)' }}>
-            {cur ? cur.text : lines.length ? '…' : <span style={{ color: '#6B6860' }}>No transcript for this cut yet.</span>}
-          </p>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <Wave peaks={peaks} bars={56} height={64} progress={player.t / (total || 1)} live={player.playing} head onSeek={(f) => player.seek(f * total)} label="Seek in the cut" />
+        <p key={k} className="spoken" aria-live="polite">
+          {words.length ? (
+            words.map((w, i) => {
+              const size = sizeOf(w, words.length)
+              const state = player.t >= w.end ? ' said' : player.t >= w.start ? ' now' : ''
+              return (
+                <span key={i} className={'sw' + state} style={{ fontSize: size, fontWeight: size > 38 ? 800 : 400, fontStyle: size > 38 ? 'italic' : 'normal', animationDelay: `${i * 35}ms` }}>
+                  {w.text}
+                </span>
+              )
+            })
+          ) : (
+            <span className="sw said" style={{ fontSize: 24, fontStyle: 'italic', color: '#8A867D' }}>
+              {lines.length ? '…' : 'No transcript for this cut yet. Paste one and the words will play here.'}
+            </span>
+          )}
+        </p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <SquiggleSeek progress={player.t / (total || 1)} live={player.playing} onSeek={(f) => player.seek(f * total)} />
           <div className="mono" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#B9B5AC' }}>
             <span>{fmt(player.t)}</span>
             <span>-{fmt(total - player.t)}</span>
           </div>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 36 }}>
-          <button onClick={() => go(-1)} aria-label={lines.length ? 'Previous line' : 'Back 15 seconds'} style={{ width: 48, height: 48, borderRadius: 24, background: '#2A2926', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M11 6v12L3 12zM20 6v12l-8-6z" />
-            </svg>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <button className="word-btn" onClick={() => go(-1)} aria-label={lines.length ? 'Previous line' : 'Back 15 seconds'}>
+            ← {lines.length ? 'line' : '15s'}
           </button>
-          <button className="play-btn" style={{ width: 72, height: 72 }} onClick={player.toggle} aria-label={player.playing ? 'Pause' : 'Play'}>
-            {player.playing ? <PauseIcon size={26} /> : <PlayIcon size={26} />}
+          <button className="say-btn" onClick={player.toggle}>
+            {player.playing ? 'pause' : 'play'}
           </button>
-          <button onClick={() => go(1)} aria-label={lines.length ? 'Next line' : 'Forward 15 seconds'} style={{ width: 48, height: 48, borderRadius: 24, background: '#2A2926', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M13 6v12l8-6zM4 6v12l8-6z" />
-            </svg>
+          <button className="word-btn" onClick={() => go(1)} aria-label={lines.length ? 'Next line' : 'Forward 15 seconds'}>
+            {lines.length ? 'line' : '15s'} →
           </button>
         </div>
-        <div className="row" style={{ justifyContent: 'center', gap: 6 }}>
-          {SPEEDS.map((s) => (
-            <button key={s} onClick={() => player.setRate(s)} aria-pressed={player.rate === s} className="mono" style={{ height: 32, padding: '0 10px', borderRadius: 16, fontSize: 12, background: player.rate === s ? 'var(--peach)' : '#2A2926', color: player.rate === s ? 'var(--dark)' : '#FAFAF8' }}>
-              {s}×
+        <div className="row" style={{ justifyContent: 'center', gap: 4 }}>
+          {SPEEDS.map((sp) => (
+            <button key={sp} onClick={() => player.setRate(sp)} aria-pressed={player.rate === sp} className={'speed' + (player.rate === sp ? ' on' : '')}>
+              {sp}×
             </button>
           ))}
         </div>

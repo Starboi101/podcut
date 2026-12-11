@@ -68,8 +68,9 @@ export function Ghost({ kind, title }: { kind: GhostKind; title?: string }) {
             </span>
           ))}
       </div>
-      {kind === 'cut' && <span style={{ position: 'absolute', left: 12, right: 12, bottom: 'calc(16px + var(--sab))', height: 64, borderRadius: 22, background: 'var(--dark)' }} />}
-      {kind === 'library' && <span style={{ position: 'absolute', left: 12, right: 12, bottom: 'calc(12px + var(--sab))', height: 66, borderRadius: 26, background: '#1A1A19' }} />}
+      {kind === 'cut' && <span style={{ position: 'absolute', left: 12, right: 12, bottom: 'calc(14px + var(--sab))', height: 64, borderRadius: 32, background: '#161615' }} />}
+      {kind === 'library' && <span style={{ position: 'absolute', left: 14, right: 92, bottom: 'calc(14px + var(--sab))', height: 64, borderRadius: 32, background: '#161615' }} />}
+      {kind === 'library' && <span style={{ position: 'absolute', right: 14, bottom: 'calc(14px + var(--sab))', width: 64, height: 64, borderRadius: 32, background: '#B4441A' }} />}
     </div>
   )
 }
