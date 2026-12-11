@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { EpisodeTitle, EpisodeTop } from '../components/EpisodeHeader'
 import { Ghost } from '../components/Ghost'
-import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
+import { Icon } from '../components/Icon'
 import { Sheet } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { analyse } from '../lib/audio'
@@ -23,20 +23,26 @@ import {
   splitAt,
   updateClip,
   updateTrack,
+  addTrack as addTrackTo,
+  removeTrack,
   type Clip,
   type EditDoc,
+  type Track,
   type TrackId,
+  type TrackKind,
 } from '../lib/edit'
 import { animate, ghostAt, parts, reset, takeOver, useDrag, useEdgeBack } from '../lib/gestures'
 import { clamp, rubber, styleAll } from '../lib/motion'
 import { putAudio, saveEpisode, saveVersion, useData } from '../lib/store'
-import { fmt, haptic, uid } from '../lib/util'
+import { fmt, haptic, plural, uid } from '../lib/util'
 import Missing from './Missing'
 
-const LANE = 58
-const RULER = 24
+const LANE = 56
+const GAP = 8
+const RULER = 26
+const HEAD = 104
 
-type Drag = { id: string; mode: 'move' | 'in' | 'out'; x0: number; orig: Clip; base: EditDoc; moved: boolean }
+type Drag = { id: string; mode: 'move' | 'in' | 'out'; x0: number; y0: number; orig: Clip; base: EditDoc; moved: boolean }
 
 export default function EditRoom() {
   const { id } = useParams()
@@ -54,8 +60,14 @@ export default function EditRoom() {
   const [pps, setPps] = useState(8) // pixels per second
   const [t, setT] = useState(0)
   const [playing, setPlaying] = useState(false)
-  const [sheet, setSheet] = useState<null | 'add' | 'export' | 'reset'>(null)
-  const [addTrack, setAddTrack] = useState<TrackId>('music')
+  const [sheet, setSheet] = useState<null | 'add' | 'export' | 'reset' | 'track' | 'newtrack'>(null)
+  const [addTrack, setAddTrack] = useState<TrackId>('')
+  const [trackName, setTrackName] = useState('')
+  const [newKind, setNewKind] = useState<TrackKind>('voice')
+  const [sureRemove, setSureRemove] = useState(false)
+  const liveT = useRef(0)
+  const playheadRef = useRef<HTMLSpanElement>(null)
+  const timeRef = useRef<HTMLSpanElement>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const engine = useRef(new Engine())
   const scroller = useRef<HTMLDivElement>(null)
@@ -116,9 +128,12 @@ export default function EditRoom() {
     let raf = 0
     const tick = () => {
       const now = engine.current.time()
-      setT(now)
+      liveT.current = now
+      // Move the playhead and clock directly, so the timeline doesn't redraw every frame.
+      if (playheadRef.current) playheadRef.current.style.transform = `translateX(${now * pps}px)`
+      if (timeRef.current) timeRef.current.textContent = fmt(now)
       if (doc && now >= docLength(doc)) {
-        engine.current.stop()
+        setT(engine.current.stop())
         setPlaying(false)
         return
       }
@@ -156,10 +171,21 @@ export default function EditRoom() {
     [doc, restartIfPlaying],
   )
 
+  // Waveform for any source a clip can play, by audio file.
+  const peakMap = useMemo(() => {
+    const m = new Map<string, { peaks: number[]; duration: number }>()
+    for (const v of d.versions) m.set(v.audioKey, { peaks: v.peaks, duration: v.duration })
+    for (const i of d.ideas) if (i.audioKey && i.peaks) m.set(i.audioKey, { peaks: i.peaks, duration: i.duration })
+    return m
+  }, [d.versions, d.ideas])
+  const downRef = useRef<(ev: React.PointerEvent, c: Clip, mode: Drag['mode']) => void>(() => {})
+  const downStable = useCallback((ev: React.PointerEvent, c: Clip, mode: Drag['mode']) => downRef.current(ev, c, mode), [])
+
   if (!d.ready) return null
   if (!ep) return <Missing />
 
   const selected = doc?.clips.find((c) => c.id === sel)
+  const nowT = () => (engine.current.playing ? engine.current.time() : t)
   const length = doc ? docLength(doc) : 0
   const width = Math.max(length + 20, 30) * pps
 
@@ -215,15 +241,16 @@ export default function EditRoom() {
     if (!doc) return
     ev.stopPropagation()
     ;(ev.currentTarget as Element).setPointerCapture(ev.pointerId)
-    drag.current = { id: c.id, mode, x0: ev.clientX, orig: c, base: doc, moved: false }
+    drag.current = { id: c.id, mode, x0: ev.clientX, y0: ev.clientY, orig: c, base: doc, moved: false }
     setDragging(true)
     setSel(c.id)
   }
+  downRef.current = onDown
   const onMove = (ev: React.PointerEvent) => {
     const g = drag.current
     if (!g || !doc) return
     const dx = (ev.clientX - g.x0) / pps
-    if (!g.moved && Math.abs(ev.clientX - g.x0) < 4) return
+    if (!g.moved && Math.abs(ev.clientX - g.x0) < 4 && Math.abs(ev.clientY - g.y0) < 6) return
     g.moved = true
     const o = g.orig
     const tol = 10 / pps
@@ -236,8 +263,8 @@ export default function EditRoom() {
       else if (b.snapped) at = b.t - clipLen(o)
       setSnapLine(a.snapped ? a.t : b.snapped ? b.t : null)
       // Drag up or down to move between tracks.
-      const lane = Math.round((ev.clientY - ev.currentTarget.getBoundingClientRect().top - RULER - LANE / 2) / (LANE + 6))
-      const track = doc.tracks[Math.max(0, Math.min(3, lane))]!.id
+      const lane = Math.round((ev.clientY - ev.currentTarget.getBoundingClientRect().top - RULER - LANE / 2) / (LANE + GAP))
+      const track = doc.tracks[Math.max(0, Math.min(doc.tracks.length - 1, lane))]!.id
       p = { at: Math.max(0, at), track }
     } else if (g.mode === 'in') {
       const delta = Math.max(-o.srcIn, Math.min(clipLen(o) - 0.3, dx))
@@ -266,9 +293,11 @@ export default function EditRoom() {
     }
   }
 
+  const peaksFor = (key: string) => peakMap.get(key) ?? null
   // ---- Tools ----
   const doSplit = () => {
     if (!doc) return
+    const t = nowT()
     const target = selected && t > selected.at && t < clipEnd(selected) ? selected : doc.clips.find((c) => t > c.at + 0.05 && t < clipEnd(c) - 0.05 && (!selected || c.track === selected.track))
     if (!target) return flash('Move the playhead over a clip to split it.')
     haptic()
@@ -289,7 +318,8 @@ export default function EditRoom() {
 
   const addSource = async (audioKey: string, name: string, duration: number) => {
     if (!doc) return
-    const c: Clip = { id: uid(), track: addTrack, audioKey, name, srcIn: 0, srcOut: duration, at: t, gain: 1, fadeIn: addTrack === 'music' ? 1 : 0, fadeOut: addTrack === 'music' ? 2 : 0 }
+    const music = doc.tracks.find((x) => x.id === addTrack)?.kind === 'music'
+    const c: Clip = { id: uid(), track: addTrack, audioKey, name, srcIn: 0, srcOut: duration, at: nowT(), gain: 1, fadeIn: music ? 1 : 0, fadeOut: music ? 2 : 0 }
     commit({ ...doc, clips: [...doc.clips, c] })
     setSel(c.id)
     setSheet(null)
@@ -351,13 +381,21 @@ export default function EditRoom() {
   }
 
   const ticks = pps > 20 ? 5 : pps > 8 ? 15 : pps > 3 ? 30 : 60
+  const openTrack = (tr: Track) => {
+    setAddTrack(tr.id)
+    setTrackName(tr.name)
+    setSureRemove(false)
+    setSheet('track')
+  }
+  const curTrack = doc?.tracks.find((x) => x.id === addTrack)
+  const speakers = doc?.tracks.filter((x) => x.kind === 'voice').length ?? 0
 
   return (
     <div ref={frameRef} className="frame">
       <Ghost kind="library" />
       {latest && <Ghost kind="cut" title={ep.title} />}
       <div className={'page dark' + (sheet ? ' dimmed' : '')}>
-        <header className={'top' + (latest ? ' edit-pull' : '')} style={{ paddingBottom: 8 }} {...(latest ? pull : {})}>
+        <header className={'top' + (latest ? ' edit-pull' : '')} style={{ paddingBottom: 6 }} {...(latest ? pull : {})}>
           {latest && <span className="edit-grip" aria-hidden="true" title="Pull down for the rough cut" />}
           <EpisodeTop
             ep={ep}
@@ -373,14 +411,14 @@ export default function EditRoom() {
             }
           />
           <div style={{ color: '#FAFAF8' }}>
-            <EpisodeTitle ep={ep} sub={latest ? `edit room · started from ${'v' + (versions.find((v) => v.id === doc?.fromVersion)?.number ?? latest.number)}` : 'edit room'} size={20} />
+            <EpisodeTitle ep={ep} sub={latest ? `edit room · from ${'v' + (versions.find((v) => v.id === doc?.fromVersion)?.number ?? latest.number)} · ${speakers === 1 ? 'solo' : `${speakers} voices`}` : 'edit room'} size={20} />
           </div>
         </header>
 
         {!latest ? (
           <main className="scroll" style={{ padding: '12px 20px 40px', display: 'flex', flexDirection: 'column', gap: 14 }}>
             <p className="rise" style={{ margin: 0, color: '#B9B5AC', fontSize: 14, lineHeight: 1.5 }}>
-              The edit room lays your latest cut out on tracks. Upload a rough cut first, then come back here.
+              The edit room lays your latest cut out on tracks, one for each voice. Upload a rough cut first, then come back here.
             </p>
             <Link to={`/e/${ep.id}/upload`} className="pill light tap">
               <Icon name="upload" />
@@ -393,64 +431,55 @@ export default function EditRoom() {
           </div>
         ) : (
           <>
-            <div className="row between" style={{ padding: '0 16px 10px', gap: 8 }}>
-              <div className="row" style={{ gap: 10 }}>
-                <button className="play-btn" style={{ width: 46, height: 46 }} onClick={togglePlay} aria-label={playing ? 'Pause' : 'Play'}>
-                  {busy === 'Loading audio' ? <span className="spinner" /> : playing ? <PauseIcon /> : <PlayIcon />}
+            <div className="er-transport">
+              <span className="er-time">
+                <span ref={timeRef}>{fmt(playing ? liveT.current : t)}</span>
+                <small> / {fmt(length)}</small>
+              </span>
+              <span className="er-words">
+                <button className="er-word" onClick={undo} disabled={!past.length}>
+                  undo
                 </button>
-                <span className="mono" style={{ fontSize: 12.5, color: '#D9D5CC' }}>
-                  {fmt(t)}
-                  <span style={{ color: '#6B6860' }}> / {fmt(length)}</span>
-                </span>
-              </div>
-              <div className="row" style={{ gap: 6 }}>
-                <ToolBtn label="Undo" onClick={undo} disabled={!past.length}>
-                  <path d="M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2" />
-                </ToolBtn>
-                <ToolBtn label="Redo" onClick={redo} disabled={!future.length}>
-                  <path d="M15 7l5 5-5 5M20 12H9a5 5 0 0 0 0 10h2" />
-                </ToolBtn>
-                <ToolBtn label="Zoom out" onClick={() => setPps(Math.max(1, pps / 1.6))}>
-                  <path d="M5 12h14" />
-                </ToolBtn>
-                <ToolBtn label="Zoom in" onClick={() => setPps(Math.min(120, pps * 1.6))}>
-                  <path d="M12 5v14M5 12h14" />
-                </ToolBtn>
-              </div>
+                <button className="er-word" onClick={redo} disabled={!future.length}>
+                  redo
+                </button>
+              </span>
+              <button className="say-btn er-play" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Play'}>
+                {busy === 'Loading audio' ? <span className="spinner" /> : playing ? 'pause' : 'play'}
+              </button>
             </div>
 
-            <div style={{ display: 'flex', flexShrink: 0 }}>
-              <div style={{ width: 74, flexShrink: 0, paddingTop: RULER, display: 'flex', flexDirection: 'column', gap: 6, paddingLeft: 10 }}>
+            <div className="er-timeline">
+              <div className="er-heads" style={{ width: HEAD }}>
+                <div className="er-zoom" style={{ height: RULER }}>
+                  <button aria-label="Zoom out" onClick={() => setPps(Math.max(1, pps / 1.6))}>
+                    −
+                  </button>
+                  <button aria-label="Zoom in" onClick={() => setPps(Math.min(120, pps * 1.6))}>
+                    +
+                  </button>
+                </div>
                 {doc.tracks.map((tr) => (
-                  <div key={tr.id} style={{ height: LANE, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 5 }}>
-                    <span style={{ fontSize: 11.5, fontWeight: 600, color: tr.muted ? '#6B6860' : '#FAFAF8', whiteSpace: 'nowrap' }}>{tr.name}</span>
-                    <div className="row" style={{ gap: 4 }}>
-                      <button
-                        aria-pressed={tr.muted}
-                        aria-label={`${tr.muted ? 'Unmute' : 'Mute'} ${tr.name}`}
-                        onClick={() => commit(updateTrack(doc, tr.id, { muted: !tr.muted }))}
-                        className="mono"
-                        style={{ width: 24, height: 22, borderRadius: 6, fontSize: 10, background: tr.muted ? 'var(--accent)' : '#2A2926', color: '#FAFAF8' }}
-                      >
-                        M
-                      </button>
-                      <button
-                        aria-label={`Add audio to ${tr.name}`}
-                        onClick={() => {
-                          setAddTrack(tr.id)
-                          setSheet('add')
-                        }}
-                        style={{ width: 24, height: 22, borderRadius: 6, background: '#2A2926', color: '#FAFAF8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                      >
-                        <Icon name="plus" size={12} stroke={2.4} />
-                      </button>
-                    </div>
-                  </div>
+                  <button key={tr.id} className={'er-head' + (tr.muted ? ' muted' : '')} style={{ height: LANE, marginBottom: GAP }} onClick={() => openTrack(tr)} aria-label={`${tr.name} track settings`}>
+                    <span className="er-dot" style={{ background: tr.color }} />
+                    <span className="er-name">{tr.name}</span>
+                    {tr.muted && <span className="er-sub">muted</span>}
+                  </button>
                 ))}
+                <button
+                  className="er-add"
+                  onClick={() => {
+                    setNewKind('voice')
+                    setTrackName('')
+                    setSheet('newtrack')
+                  }}
+                >
+                  + track
+                </button>
               </div>
-              <div ref={scroller} style={{ flex: 1, overflowX: 'auto', overflowY: 'hidden', paddingRight: 16, overscrollBehavior: 'contain' }}>
+              <div ref={scroller} className="er-lanes">
                 <div
-                  style={{ position: 'relative', width, height: RULER + 4 * (LANE + 6) }}
+                  style={{ position: 'relative', width, height: RULER + doc.tracks.length * (LANE + GAP) }}
                   onPointerMove={onMove}
                   onPointerUp={onUp}
                   onPointerCancel={onUp}
@@ -461,113 +490,70 @@ export default function EditRoom() {
                     setSel(null)
                   }}
                 >
-                  <div className="mono" aria-hidden="true" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: RULER, fontSize: 9.5, color: '#6B6860' }}>
-                    {Array.from({ length: Math.ceil(width / pps / ticks) + 1 }, (_, i) => i * ticks).map((s) => (
-                      <span key={s} style={{ position: 'absolute', left: s * pps, top: 5, borderLeft: '1px solid #3A3935', paddingLeft: 3, height: 14 }}>
-                        {fmt(s)}
+                  <div className="mono er-ruler" aria-hidden="true" style={{ height: RULER }}>
+                    {Array.from({ length: Math.ceil(width / pps / ticks) + 1 }, (_, i) => i * ticks).map((sec) => (
+                      <span key={sec} style={{ left: sec * pps }}>
+                        {fmt(sec)}
                       </span>
                     ))}
                   </div>
                   {doc.tracks.map((tr, li) => (
-                    <div key={tr.id} style={{ position: 'absolute', left: 0, right: 0, top: RULER + li * (LANE + 6), height: LANE, borderRadius: 10, background: '#1F1E1C', opacity: tr.muted ? 0.4 : 1, transition: 'opacity .3s ease' }}>
+                    <div key={tr.id} className="er-lane" style={{ top: RULER + li * (LANE + GAP), height: LANE, opacity: tr.muted ? 0.35 : 1 }}>
                       {doc.clips
                         .filter((c) => c.track === tr.id)
-                        .map((c) => {
-                          const on = sel === c.id
-                          const w = Math.max(8, clipLen(c) * pps - 2)
-                          return (
-                            <div
-                              key={c.id}
-                              role="button"
-                              tabIndex={0}
-                              aria-pressed={on}
-                              aria-label={`${tr.name} clip at ${fmt(c.at)}, ${Math.round(clipLen(c))} seconds`}
-                              onPointerDown={(ev) => onDown(ev, c, 'move')}
-                              onClick={(ev) => ev.stopPropagation()}
-                              onKeyDown={(ev) => {
-                                if (ev.key === 'Enter' || ev.key === ' ') setSel(c.id)
-                              }}
-                              style={{
-                                position: 'absolute',
-                                left: c.at * pps,
-                                width: w,
-                                top: 3,
-                                bottom: 3,
-                                borderRadius: 8,
-                                background: on ? tr.color : tr.soft,
-                                border: `1.5px solid ${tr.color}`,
-                                boxShadow: on ? `0 6px 18px ${tr.color}66` : 'none',
-                                transform: on ? 'translateY(-1px)' : 'none',
-                                transition: dragging ? 'background-color .2s ease' : 'transform .35s var(--bounce), background-color .2s ease, box-shadow .3s ease',
-                                overflow: 'hidden',
-                                touchAction: 'none',
-                                cursor: 'grab',
-                                zIndex: on ? 2 : 1,
-                              }}
-                            >
-                              <FadeShape len={clipLen(c)} fadeIn={c.fadeIn} fadeOut={c.fadeOut} />
-                              <span style={{ position: 'absolute', left: 8, right: 8, top: 5, fontSize: 10.5, lineHeight: 1.25, color: '#FAFAF8', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', pointerEvents: 'none' }}>{c.name}</span>
-                              {c.gain !== 1 && (
-                                <span className="mono" style={{ position: 'absolute', right: 6, bottom: 4, fontSize: 9, color: '#FAFAF8', opacity: 0.8 }}>
-                                  {Math.round(c.gain * 100)}%
-                                </span>
-                              )}
-                              {on && (
-                                <>
-                                  <span aria-label="Trim start" role="slider" aria-valuenow={Math.round(c.srcIn)} onPointerDown={(ev) => onDown(ev, c, 'in')} style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 16, background: 'rgba(0,0,0,.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'ew-resize', touchAction: 'none' }}>
-                                    <span style={{ width: 3, height: 20, borderRadius: 2, background: '#FAFAF8' }} />
-                                  </span>
-                                  <span aria-label="Trim end" role="slider" aria-valuenow={Math.round(c.srcOut)} onPointerDown={(ev) => onDown(ev, c, 'out')} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 16, background: 'rgba(0,0,0,.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'ew-resize', touchAction: 'none' }}>
-                                    <span style={{ width: 3, height: 20, borderRadius: 2, background: '#FAFAF8' }} />
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          )
-                        })}
+                        .map((c) => (
+                          <ClipView key={c.id} c={c} tr={tr} on={sel === c.id} pps={pps} dragging={dragging} peaks={peaksFor(c.audioKey)} onDown={downStable} />
+                        ))}
                     </div>
                   ))}
-                  {snapLine !== null && <span aria-hidden="true" style={{ position: 'absolute', top: RULER - 4, bottom: 0, left: snapLine * pps, width: 1, background: '#F2C14E', pointerEvents: 'none', zIndex: 3 }} />}
-                  <span aria-hidden="true" style={{ position: 'absolute', top: 2, bottom: 0, left: t * pps - 1, width: 2, background: 'var(--peach)', borderRadius: 1, pointerEvents: 'none', zIndex: 4 }}>
-                    <span style={{ position: 'absolute', top: 0, left: -5, width: 12, height: 10, borderRadius: '3px 3px 6px 6px', background: 'var(--peach)' }} />
+                  {snapLine !== null && <span aria-hidden="true" className="er-snap" style={{ top: RULER - 4, left: snapLine * pps }} />}
+                  <span ref={playheadRef} aria-hidden="true" className="er-playhead" style={{ transform: `translateX(${(playing ? liveT.current : t) * pps}px)` }}>
+                    <span />
                   </span>
                 </div>
               </div>
             </div>
 
-            <main className="scroll" style={{ padding: '14px 16px 40px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                <Tool onClick={doSplit}>Split at playhead</Tool>
-                <Tool onClick={() => doDelete(true)} disabled={!selected}>
-                  Ripple delete
-                </Tool>
-                <Tool onClick={() => doDelete(false)} disabled={!selected}>
-                  Delete
-                </Tool>
-                <Tool onClick={doDuplicate} disabled={!selected}>
-                  Duplicate
-                </Tool>
+            <main className="scroll" style={{ padding: '6px 16px 40px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="er-tools">
+                <button className="er-tool" onClick={doSplit}>
+                  split
+                </button>
+                <button className="er-tool" onClick={() => doDelete(true)} disabled={!selected}>
+                  ripple
+                </button>
+                <button className="er-tool" onClick={() => doDelete(false)} disabled={!selected}>
+                  delete
+                </button>
+                <button className="er-tool" onClick={doDuplicate} disabled={!selected}>
+                  copy
+                </button>
               </div>
               {selected ? (
-                <div key={selected.id} className="rise" style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 14, borderRadius: 16, background: '#2A2926' }}>
+                <div key={selected.id} className="er-inspect rise">
                   <div className="row between">
-                    <span style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '70%' }}>{selected.name}</span>
+                    <span className="serif" style={{ fontSize: 15, fontStyle: 'italic', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '68%' }}>
+                      “{selected.name}”
+                    </span>
                     <span className="mono" style={{ fontSize: 11, color: '#B9B5AC' }}>
                       {fmt(selected.at)} · {clipLen(selected).toFixed(1)}s
                     </span>
                   </div>
                   <Slider label="Volume" value={selected.gain} min={0} max={2} step={0.05} show={`${Math.round(selected.gain * 100)}%`} onChange={(v) => setDoc(updateClip(doc, selected.id, { gain: v }))} onDone={(before) => commit(doc, before)} doc={doc} />
-                  <Slider label="Fade in" value={selected.fadeIn} min={0} max={Math.min(10, clipLen(selected) / 2)} step={0.1} show={`${selected.fadeIn.toFixed(1)}s`} onChange={(v) => setDoc(updateClip(doc, selected.id, { fadeIn: v }))} onDone={(before) => commit(doc, before)} doc={doc} />
-                  <Slider label="Fade out" value={selected.fadeOut} min={0} max={Math.min(10, clipLen(selected) / 2)} step={0.1} show={`${selected.fadeOut.toFixed(1)}s`} onChange={(v) => setDoc(updateClip(doc, selected.id, { fadeOut: v }))} onDone={(before) => commit(doc, before)} doc={doc} />
+                  <div className="row" style={{ gap: 14 }}>
+                    <div style={{ flex: 1 }}>
+                      <Slider label="Fade in" value={selected.fadeIn} min={0} max={Math.min(10, clipLen(selected) / 2)} step={0.1} show={`${selected.fadeIn.toFixed(1)}s`} onChange={(v) => setDoc(updateClip(doc, selected.id, { fadeIn: v }))} onDone={(before) => commit(doc, before)} doc={doc} />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <Slider label="Fade out" value={selected.fadeOut} min={0} max={Math.min(10, clipLen(selected) / 2)} step={0.1} show={`${selected.fadeOut.toFixed(1)}s`} onChange={(v) => setDoc(updateClip(doc, selected.id, { fadeOut: v }))} onDone={(before) => commit(doc, before)} doc={doc} />
+                    </div>
+                  </div>
                 </div>
               ) : (
-                <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: '#8A867D' }}>
-                  Tap a clip to select it. Drag it to move it, even onto another track, and drag its edges to trim. Clips snap to each other and to the playhead. Tap + on a track to add music, room tone or a memo. Nothing here changes your original audio.
-                </p>
+                <p className="er-hint">Tap a clip to shape it, drag to move it between voices, pull its edges to trim. Tap a track’s name to rename, mute or add audio.</p>
               )}
-              <button className="pill light" onClick={() => setSheet('export')}>
-                <Icon name="check" />
-                Save as v{latest.number + 1}
+              <button className="say-btn" style={{ width: '100%', fontSize: 22, height: 58 }} onClick={() => setSheet('export')}>
+                save as v{latest.number + 1}
               </button>
               <button onClick={() => setSheet('reset')} style={{ alignSelf: 'center', fontSize: 12.5, color: '#8A867D', textDecoration: 'underline', minHeight: 36 }}>
                 Start over from v{latest.number}
@@ -578,8 +564,90 @@ export default function EditRoom() {
       </div>
 
       <input ref={fileInput} type="file" accept="audio/*" hidden onChange={(e) => e.target.files?.[0] && addFile(e.target.files[0])} />
+
+      <Sheet open={sheet === 'track'} onClose={() => setSheet(null)} label="Track">
+        {curTrack && doc && (
+          <>
+            <div className="row" style={{ gap: 10 }}>
+              <span className="er-dot" style={{ background: curTrack.color, width: 14, height: 14 }} />
+              <h2 style={{ margin: 0 }}>{curTrack.name}</h2>
+            </div>
+            <label className="field">
+              Name
+              <input
+                className="input"
+                value={trackName}
+                onChange={(e) => setTrackName(e.target.value)}
+                onBlur={() => trackName.trim() && trackName.trim() !== curTrack.name && commit(updateTrack(doc, curTrack.id, { name: trackName.trim() }))}
+                placeholder={curTrack.kind === 'voice' ? 'e.g. Sam, co-host' : 'Music'}
+              />
+            </label>
+            <div className="row" style={{ gap: 8 }}>
+              <button className="pill soft" style={{ flex: 1 }} onClick={() => commit(updateTrack(doc, curTrack.id, { muted: !curTrack.muted }))}>
+                {curTrack.muted ? 'Unmute' : 'Mute'}
+              </button>
+              <button className="pill" style={{ flex: 1 }} onClick={() => setSheet('add')}>
+                <Icon name="plus" /> Add audio
+              </button>
+            </div>
+            <label className="field">
+              Track volume · {Math.round(curTrack.gain * 100)}%
+              <input type="range" min={0} max={1.5} step={0.05} value={curTrack.gain} onChange={(e) => setDoc(updateTrack(doc, curTrack.id, { gain: Number(e.target.value) }))} onPointerUp={() => commit(doc)} style={{ width: '100%', accentColor: '#B4441A' }} />
+            </label>
+            <button
+              className="pill soft"
+              disabled={doc.tracks.length <= 1}
+              style={{ color: sureRemove ? '#fff' : '#9A2B12', background: sureRemove ? '#9A2B12' : undefined }}
+              onClick={() => {
+                const n = doc.clips.filter((c) => c.track === curTrack.id).length
+                if (n && !sureRemove) return setSureRemove(true)
+                commit(removeTrack(doc, curTrack.id))
+                setSheet(null)
+                flash(`Removed ${curTrack.name}. Undo brings it back.`)
+              }}
+            >
+              {sureRemove ? `Remove it and its ${plural(doc.clips.filter((c) => c.track === curTrack.id).length, 'clip')}` : 'Remove this track'}
+            </button>
+          </>
+        )}
+      </Sheet>
+
+      <Sheet open={sheet === 'newtrack'} onClose={() => setSheet(null)} label="New track">
+        <h2>New track</h2>
+        <p>One track per voice keeps everyone easy to find. A solo show needs just one.</p>
+        <div className="row" style={{ gap: 6 }}>
+          {(
+            [
+              ['voice', 'A voice'],
+              ['music', 'Music'],
+              ['room', 'Room tone'],
+            ] as [TrackKind, string][]
+          ).map(([k, label]) => (
+            <button key={k} className={'chip' + (newKind === k ? ' on' : '')} aria-pressed={newKind === k} onClick={() => setNewKind(k)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <label className="field">
+          Name
+          <input className="input" value={trackName} onChange={(e) => setTrackName(e.target.value)} placeholder={newKind === 'voice' ? `e.g. Guest ${Math.max(1, speakers)}` : newKind === 'music' ? 'Music' : 'Room tone'} />
+        </label>
+        <button
+          className="pill"
+          onClick={() => {
+            if (!doc) return
+            const name = trackName.trim() || (newKind === 'voice' ? `Guest ${Math.max(1, speakers)}` : newKind === 'music' ? 'Music' : 'Room tone')
+            commit(addTrackTo(doc, newKind, name))
+            setSheet(null)
+            haptic()
+          }}
+        >
+          Add track
+        </button>
+      </Sheet>
+
       <Sheet open={sheet === 'add'} onClose={() => setSheet(null)} label="Add audio">
-        <h2>Add to {doc?.tracks.find((x) => x.id === addTrack)?.name}</h2>
+        <h2>Add to {curTrack?.name}</h2>
         <p>It goes in at the playhead ({fmt(t)}).</p>
         <button className="option" onClick={() => fileInput.current?.click()}>
           <span style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--ink)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -626,7 +694,7 @@ export default function EditRoom() {
 
       <Sheet open={sheet === 'export'} onClose={() => !busy && setSheet(null)} label="Save the edit">
         <h2>Save the edit</h2>
-        <p>Mixes all four tracks into one file. Saving it as a new version puts it in Rough cut, and your share link plays it, with the transcript and notes following the words.</p>
+        <p>Mixes every track into one file. Saving it as a new version puts it in Rough cut, and your share link plays it, with the transcript and notes following the words.</p>
         {busy === 'Mixing the edit' ? (
           <div className="row" style={{ gap: 10, padding: '14px 0' }}>
             <span className="spinner" />
@@ -649,7 +717,7 @@ export default function EditRoom() {
 
       <Sheet open={sheet === 'reset'} onClose={() => setSheet(null)} label="Start over">
         <h2>Start over from v{latest?.number}?</h2>
-        <p>This clears your edit and lays v{latest?.number} out again. You can still undo it.</p>
+        <p>This clears your edit and lays v{latest?.number} out again, one track per voice. You can still undo it.</p>
         <button
           className="pill"
           onClick={() => {
@@ -667,23 +735,48 @@ export default function EditRoom() {
   )
 }
 
-function ToolBtn({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
+// One clip. Memoised so dragging a clip only redraws that clip.
+const ClipView = memo(function ClipView({ c, tr, on, pps, dragging, peaks, onDown }: { c: Clip; tr: Track; on: boolean; pps: number; dragging: boolean; peaks: { peaks: number[]; duration: number } | null; onDown: (ev: React.PointerEvent, c: Clip, mode: 'move' | 'in' | 'out') => void }) {
+  const w = Math.max(10, clipLen(c) * pps - 3)
+  const bars = Math.max(2, Math.min(160, Math.floor(w / 4)))
   return (
-    <button aria-label={label} onClick={onClick} disabled={disabled} style={{ width: 36, height: 36, borderRadius: 18, background: '#2A2926', color: '#FAFAF8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        {children}
-      </svg>
-    </button>
+    <div
+      role="button"
+      tabIndex={0}
+      aria-pressed={on}
+      aria-label={`${tr.name} clip at ${fmt(c.at)}, ${Math.round(clipLen(c))} seconds`}
+      className={'er-clip' + (on ? ' on' : '')}
+      onPointerDown={(ev) => onDown(ev, c, 'move')}
+      onClick={(ev) => ev.stopPropagation()}
+      style={{
+        left: c.at * pps,
+        width: w,
+        background: tr.soft,
+        ['--c' as string]: tr.color,
+        transition: dragging ? 'none' : undefined,
+      }}
+    >
+      {peaks && (
+        <svg className="er-wave" viewBox={`0 0 ${bars} 20`} preserveAspectRatio="none" aria-hidden="true">
+          {Array.from({ length: bars }, (_, i) => {
+            const at = c.srcIn + ((i + 0.5) / bars) * clipLen(c)
+            const k = Math.min(peaks.peaks.length - 1, Math.max(0, Math.floor((at / (peaks.duration || 1)) * peaks.peaks.length)))
+            const h = Math.max(1.5, (peaks.peaks[k] ?? 0.3) * 18 * c.gain)
+            return <rect key={i} x={i + 0.2} width={0.6} y={10 - h / 2} height={h} rx={0.3} />
+          })}
+        </svg>
+      )}
+      <FadeShape len={clipLen(c)} fadeIn={c.fadeIn} fadeOut={c.fadeOut} />
+      <span className="er-clip-name">{c.name}</span>
+      {on && (
+        <>
+          <span aria-label="Trim start" role="slider" aria-valuenow={Math.round(c.srcIn)} className="er-trim in" onPointerDown={(ev) => onDown(ev, c, 'in')} />
+          <span aria-label="Trim end" role="slider" aria-valuenow={Math.round(c.srcOut)} className="er-trim out" onPointerDown={(ev) => onDown(ev, c, 'out')} />
+        </>
+      )}
+    </div>
   )
-}
-
-function Tool({ onClick, disabled, children }: { onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
-  return (
-    <button className="chip sm" onClick={onClick} disabled={disabled} style={{ background: '#2A2926', color: '#FAFAF8' }}>
-      {children}
-    </button>
-  )
-}
+})
 
 function FadeShape({ len, fadeIn, fadeOut }: { len: number; fadeIn: number; fadeOut: number }) {
   if (!fadeIn && !fadeOut) return null

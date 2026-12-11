@@ -8,7 +8,8 @@ import { getAudio } from './store'
 import type { Line, Version } from './types'
 import { uid } from './util'
 
-export type TrackId = 'voice' | 'guest' | 'music' | 'room'
+export type TrackKind = 'voice' | 'music' | 'room'
+export type TrackId = string
 
 export interface Clip {
   id: string
@@ -26,6 +27,7 @@ export interface Clip {
 export interface Track {
   id: TrackId
   name: string
+  kind: TrackKind
   color: string
   soft: string
   muted: boolean
@@ -40,36 +42,80 @@ export interface EditDoc {
   updatedAt: number
 }
 
-export const TRACKS: Track[] = [
-  { id: 'voice', name: 'Voice', color: '#B4441A', soft: '#5A2A17', muted: false, gain: 1 },
-  { id: 'guest', name: 'Guest', color: '#5B7FA8', soft: '#24344A', muted: false, gain: 1 },
-  { id: 'music', name: 'Music', color: '#8F9C6E', soft: '#323826', muted: false, gain: 0.7 },
-  { id: 'room', name: 'Room tone', color: '#8A867D', soft: '#2E2D2A', muted: false, gain: 0.5 },
+// One colour pair per speaker, in order; music and room tone have their own.
+const VOICE_COLORS: [string, string][] = [
+  ['#B4441A', '#4A2416'],
+  ['#5B7FA8', '#22324A'],
+  ['#A0679B', '#40283D'],
+  ['#C9A24A', '#4A3B1B'],
+  ['#4F9A8E', '#1E3B36'],
+  ['#C46B6B', '#482727'],
 ]
+const KIND_COLORS: Record<Exclude<TrackKind, 'voice'>, [string, string]> = { music: ['#8F9C6E', '#2F3524'], room: ['#8A867D', '#2B2A27'] }
+
+export function newTrack(kind: TrackKind, name: string, existing: Track[]): Track {
+  const voices = existing.filter((t) => t.kind === 'voice').length
+  const [color, soft] = kind === 'voice' ? VOICE_COLORS[voices % VOICE_COLORS.length]! : KIND_COLORS[kind]
+  return { id: uid(), name, kind, color, soft, muted: false, gain: kind === 'music' ? 0.7 : kind === 'room' ? 0.5 : 1 }
+}
+
+// A sample layout (used for sketches): one host, one guest, music, room tone.
+export const TRACKS: Track[] = (() => {
+  const t: Track[] = []
+  for (const [k, n] of [['voice', 'Host'], ['voice', 'Guest'], ['music', 'Music'], ['room', 'Room tone']] as [TrackKind, string][]) t.push(newTrack(k, n, t))
+  return t
+})()
+
+// "NARRATION" or no speaker is the host; anyone else keeps their name.
+export function speakerName(s: string) {
+  const k = s.trim().toUpperCase()
+  if (!k || k === 'NARRATION' || k === 'HOST' || k === 'NARRATOR') return 'Host'
+  return k.charAt(0) + k.slice(1).toLowerCase()
+}
+
+// Older saved edits had four fixed tracks without a kind.
+export function normalize(d: EditDoc): EditDoc {
+  if (d.tracks.every((t) => t.kind)) return d
+  return { ...d, tracks: d.tracks.map((t) => ({ ...t, kind: t.kind ?? (t.id === 'music' ? 'music' : t.id === 'room' ? 'room' : 'voice') })) }
+}
 
 export const clipLen = (c: Clip) => c.srcOut - c.srcIn
 export const clipEnd = (c: Clip) => c.at + clipLen(c)
 export const docLength = (d: EditDoc) => Math.max(0, ...d.clips.map(clipEnd))
 
-// Start an edit from a rough cut: speech goes on Voice and Guest by speaker.
+// Start an edit from a rough cut: one track per speaker (a solo show gets one),
+// then music and room tone.
 export function docFromVersion(episodeId: string, v: Version): EditDoc {
   const clips: Clip[] = []
-  const lines: Line[] = v.transcript.length ? v.transcript : [{ start: 0, end: v.duration, speaker: 'NARRATION', text: 'Rough cut' }]
+  const tracks: Track[] = []
+  const bySpeaker = new Map<string, Track>()
+  const lines: Line[] = v.transcript.length ? v.transcript : [{ start: 0, end: v.duration, speaker: '', text: 'Rough cut' }]
   for (const l of lines) {
-    const track: TrackId = l.speaker === 'GUEST' ? 'guest' : 'voice'
-    const last = [...clips].reverse().find((c) => c.track === track)
+    const name = speakerName(l.speaker)
+    let tr = bySpeaker.get(name)
+    if (!tr) {
+      tr = newTrack('voice', name, tracks)
+      tracks.push(tr)
+      bySpeaker.set(name, tr)
+    }
+    const last = [...clips].reverse().find((c) => c.track === tr!.id)
     if (last && Math.abs(last.srcOut - l.start) < 0.05) {
       last.srcOut = l.end
       last.name += ' ' + l.text
-    } else clips.push({ id: uid(), track, audioKey: v.audioKey, name: l.text, srcIn: l.start, srcOut: l.end, at: l.start, gain: 1, fadeIn: 0, fadeOut: 0 })
+    } else clips.push({ id: uid(), track: tr.id, audioKey: v.audioKey, name: l.text, srcIn: l.start, srcOut: l.end, at: l.start, gain: 1, fadeIn: 0, fadeOut: 0 })
   }
-  return { episodeId, fromVersion: v.id, tracks: TRACKS.map((t) => ({ ...t })), clips, updatedAt: Date.now() }
+  tracks.push(newTrack('music', 'Music', tracks))
+  tracks.push(newTrack('room', 'Room tone', tracks))
+  return { episodeId, fromVersion: v.id, tracks, clips, updatedAt: Date.now() }
 }
 
 // ---- Saving --------------------------------------------------------------------
 
 const edits = createStore('podcut-edits', 'edits')
-export const loadDoc = (episodeId: string) => get<EditDoc>(episodeId, edits)
+export const loadDoc = async (episodeId: string) => {
+  const d = await get<EditDoc>(episodeId, edits)
+  return d ? normalize(d) : d
+}
 export const saveDoc = (d: EditDoc) => set(d.episodeId, d, edits)
 
 // ---- Edits (each returns a new doc, so undo is just keeping the old one) --------
@@ -107,6 +153,15 @@ export const updateClip = (d: EditDoc, id: string, p: Partial<Clip>): EditDoc =>
 
 export const updateTrack = (d: EditDoc, id: TrackId, p: Partial<Track>): EditDoc => ({ ...d, tracks: d.tracks.map((t) => (t.id === id ? { ...t, ...p } : t)) })
 
+export const addTrack = (d: EditDoc, kind: TrackKind, name: string): EditDoc => {
+  const t = newTrack(kind, name, d.tracks)
+  // Speakers sit together above music and room tone.
+  const at = kind === 'voice' ? d.tracks.filter((x) => x.kind === 'voice').length : d.tracks.length
+  return { ...d, tracks: [...d.tracks.slice(0, at), t, ...d.tracks.slice(at)] }
+}
+
+export const removeTrack = (d: EditDoc, id: TrackId): EditDoc => ({ ...d, tracks: d.tracks.filter((t) => t.id !== id), clips: d.clips.filter((c) => c.track !== id) })
+
 // Snap a time to nearby clip edges and the playhead.
 export function snap(d: EditDoc, t: number, exceptId: string, playhead: number, tolerance: number) {
   const points = [0, playhead, ...d.clips.filter((c) => c.id !== exceptId).flatMap((c) => [c.at, clipEnd(c)])]
@@ -143,8 +198,8 @@ export function bufferFor(key: string): Promise<AudioBuffer> {
 function schedule(ctx: BaseAudioContext, d: EditDoc, bufs: Map<string, AudioBuffer>, from: number, startAt: number, out: AudioNode) {
   const sources: AudioBufferSourceNode[] = []
   for (const c of d.clips) {
-    const track = d.tracks.find((t) => t.id === c.track)!
-    if (track.muted) continue
+    const track = d.tracks.find((t) => t.id === c.track)
+    if (!track || track.muted) continue
     const buf = bufs.get(c.audioKey)
     if (!buf || clipEnd(c) <= from) continue
     const skip = Math.max(0, from - c.at)
