@@ -1,7 +1,7 @@
 import { HashRouter, Route, Routes } from 'react-router-dom'
 import BoardListener from './screens/BoardListener'
 import ClipMaker from './screens/ClipMaker'
-import EditSoon from './screens/EditSoon'
+import EditRoom from './screens/EditRoom'
 import Ideas from './screens/Ideas'
 import Library from './screens/Library'
 import Listener from './screens/Listener'
@@ -17,7 +17,7 @@ export default function App() {
         <Route path="/" element={<Library />} />
         <Route path="/e/:id/ideas" element={<Ideas />} />
         <Route path="/e/:id/cut" element={<RoughCut />} />
-        <Route path="/e/:id/edit" element={<EditSoon />} />
+        <Route path="/e/:id/edit" element={<EditRoom />} />
         <Route path="/e/:id/upload" element={<Upload />} />
         <Route path="/e/:id/clip" element={<ClipMaker />} />
         <Route path="/l/:slug" element={<Listener />} />

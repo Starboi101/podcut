@@ -16,13 +16,15 @@ This is the first prototype. It is a website that you can add to your phone's ho
 - **Ideas**: record voice memos, write text ideas, add notes, mark what goes in the episode, and send a memo through your phone's share screen.
 - **Rough cut**: upload a cut as a new version. Play it with a mini player that grows into a full player. Leave notes on transcript lines or at a time, then resolve or reopen them. Switch between versions.
 - **Notes carry over**: a note remembers the words it was left on. On a new version it moves to the same words, or is marked "line not in this cut".
+- **Social clips**: pick a 5 to 60 second moment, style it (format, art, captions, colours, font, saved styles) and make a real video to share or save.
+- **Edit room**: four tracks (voice, guest, music, room tone). Move clips between tracks, trim, split, ripple delete, duplicate, set volume and fades, mute tracks, zoom, undo and redo. Add music or memos, then save the mix as the next version.
 - **Share link and listener view**: the link always plays the live version, shows "What changed", and asks a listener for their name before their first note.
 
 ## What is not here yet
 
 - **Everything is stored on the phone.** There is no online storage yet, so a share link only opens on the same phone (use "Preview as listener"). Deleting the app or clearing Safari data deletes your work.
 - **No automatic transcripts yet.** You can paste a transcript into a cut. A transcription service will be chosen later.
-- **The Edit room, social clips and teams** are later phases. Shows already record an owner and members so teams can be added without starting over.
+- **AI clip picks, text-based cutting and teams** are later phases. Shows already record an owner and members so teams can be added without starting over.
 
 ## For developers
 

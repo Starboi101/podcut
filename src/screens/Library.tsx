@@ -72,7 +72,7 @@ export default function Library() {
     const open = d.notes.filter((n) => n.episodeId === e.id && !n.done).length
     return `v${Math.max(...vs.map((v) => v.number))} · ${plural(open, 'note')} · ${when(e.updatedAt)}`
   }
-  const epHref = (e: Episode) => `/e/${e.id}/${e.stage === 'ideas' ? 'ideas' : 'cut'}`
+  const epHref = (e: Episode) => `/e/${e.id}/${e.stage}`
 
   const tryExample = async () => {
     setBusy(true)
