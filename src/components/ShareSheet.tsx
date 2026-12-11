@@ -19,6 +19,7 @@ export function ShareSheet({
   onDownloads,
   onSend,
   onDownload,
+  onClip,
   privateSub = 'Only you',
 }: {
   open: boolean
@@ -32,6 +33,7 @@ export function ShareSheet({
   onDownloads?: (on: boolean) => void
   onSend?: () => void
   onDownload?: () => void
+  onClip?: () => void
   privateSub?: string
 }) {
   const [copied, setCopied] = useState(false)
@@ -90,6 +92,22 @@ export function ShareSheet({
             </span>
           </span>
           <span className={'switch' + (downloads ? ' on' : '')} aria-hidden="true" />
+        </button>
+      )}
+      {onClip && (
+        <button onClick={onClip} className="row" style={{ gap: 12, padding: '10px 14px', minHeight: 56, borderRadius: 14, background: 'var(--accent-soft)', textAlign: 'left' }}>
+          <span aria-hidden="true" style={{ width: 36, height: 36, flexShrink: 0, borderRadius: 10, background: 'var(--accent)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z" />
+            </svg>
+          </span>
+          <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 1 }}>
+            <span style={{ fontSize: 14, fontWeight: 600 }}>Make a social clip</span>
+            <span className="muted" style={{ fontSize: 12 }}>
+              A short video for Instagram, TikTok and more
+            </span>
+          </span>
+          <Icon name="chevron" size={16} />
         </button>
       )}
       {(onSend || onDownload) && (

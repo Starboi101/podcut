@@ -16,7 +16,7 @@ export const STAGE: Record<Stage, { label: string; bg: string; ink: string }> = 
   edit: { label: 'Editing', bg: '#DDE6F0', ink: '#1F3A5A' },
 }
 
-type SheetName = null | 'new' | 'episode' | 'show' | 'upload'
+type SheetName = null | 'new' | 'episode' | 'show' | 'upload' | 'clip'
 
 export default function Library() {
   const d = useData()
@@ -361,7 +361,43 @@ export default function Library() {
         <h2>Start something</h2>
         <NewOption delay={60} icon={<span style={{ width: 14, height: 14, borderRadius: 7, background: '#fff' }} />} bg="var(--accent)" title="Record an idea" sub="A voice memo or note for a new or existing episode" onClick={() => openEpisodeForm('ideas')} />
         <NewOption delay={110} icon={<Icon name="upload" stroke={2.2} />} bg="var(--ink)" ink="var(--bg)" title="Upload a rough cut" sub="Or a new version of one you already shared" onClick={() => openEpisodeForm('upload')} />
-        <NewOption delay={160} icon={<Icon name="plus" stroke={2.2} />} bg="#E4E2DC" title="New show" sub="Cover art and episodes" onClick={() => setSheet('show')} square />
+        <NewOption
+          delay={135}
+          icon={
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z" />
+            </svg>
+          }
+          bg="var(--accent-soft)"
+          ink="var(--accent)"
+          title="Make a social clip"
+          sub="A short video from any cut"
+          onClick={() => setSheet('clip')}
+          square
+        />
+        <NewOption delay={190} icon={<Icon name="plus" stroke={2.2} />} bg="#E4E2DC" title="New show" sub="Cover art and episodes" onClick={() => setSheet('show')} square />
+      </Sheet>
+
+      <Sheet open={sheet === 'clip'} onClose={() => setSheet(null)} label="Make a social clip">
+        <h2>Make a social clip</h2>
+        <p>Pick the episode. The clip comes from its latest cut.</p>
+        <div className="list">
+          {d.episodes
+            .filter((e) => d.versions.some((v) => v.episodeId === e.id))
+            .sort((a, b) => b.updatedAt - a.updatedAt)
+            .map((e, i) => (
+              <button key={e.id} className="option rise" style={{ animationDelay: `${40 + i * 40}ms`, padding: '12px 14px' }} onClick={() => nav(`/e/${e.id}/clip`)}>
+                <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <span className="option-title" style={{ fontSize: 14 }}>
+                    {e.title}
+                  </span>
+                  <span className="option-sub">{d.shows.find((s) => s.id === e.showId)?.name}</span>
+                </span>
+                <Icon name="chevron" size={16} />
+              </button>
+            ))}
+          {!d.versions.length && <p>Upload a rough cut first.</p>}
+        </div>
       </Sheet>
 
       <EpisodeForm open={sheet === 'episode'} intent={intent} onClose={() => setSheet(null)} onDone={(e) => nav(intent === 'upload' ? `/e/${e.id}/upload` : `/e/${e.id}/ideas`)} />

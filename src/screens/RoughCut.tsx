@@ -314,6 +314,7 @@ export default function RoughCut() {
         onAccess={(a) => saveEpisode({ ...ep, shareAccess: a })}
         link={link}
         previewTo={`/l/${ep.shareSlug}`}
+        onClip={() => nav(`/e/${ep.id}/clip`)}
         downloads={ep.allowDownloads}
         onDownloads={(on) => saveEpisode({ ...ep, allowDownloads: on })}
         onSend={async () => {
