@@ -1,4 +1,7 @@
+import { useRef } from 'react'
+import { animate, ghostAt, parts, reset, takeOver, useDrag } from '../lib/gestures'
 import { lineAt } from '../lib/match'
+import { clamp, rubber, styleAll } from '../lib/motion'
 import type { Line } from '../lib/types'
 import type { Player } from '../lib/usePlayer'
 import { fmt } from '../lib/util'
@@ -8,8 +11,19 @@ import { Wave } from './Wave'
 
 export function MiniPlayer({ title, player, peaks, onOpen, duration }: { title: string; player: Player; peaks: number[]; onOpen: () => void; duration: number }) {
   const total = player.duration || duration
+  const ref = useRef<HTMLDivElement>(null)
+  // Swipe the mini player up to open the full one.
+  const drag = useDrag({
+    axis: 'y',
+    onStart: () => styleAll([ref.current], { transition: 'none', animation: 'none' }),
+    onMove: (dy) => styleAll([ref.current], { transform: `translateY(${rubber(Math.min(0, dy), 40)}px) scale(${1 + clamp(-dy / 900, 0, 0.05)})` }),
+    onEnd: (dy, v) => {
+      styleAll([ref.current], { transition: 'transform .45s var(--spring)', transform: '' })
+      if (dy < -36 || v < -0.4) onOpen()
+    },
+  })
   return (
-    <div className="mini rise">
+    <div ref={ref} className="mini rise" {...drag}>
       <button onClick={onOpen} aria-label="Open the full player" style={{ flex: 1, minWidth: 0, height: 52, display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left' }}>
         <span aria-hidden="true" style={{ width: 42, height: 42, flexShrink: 0, borderRadius: 10, background: '#2A2926', position: 'relative', overflow: 'hidden' }}>
           <span style={{ position: 'absolute', width: 52, height: 52, left: -14, top: 14, borderRadius: 26, background: '#B4441A', transform: player.playing ? 'rotate(-8deg) scale(1.08)' : 'none', transition: 'transform .6s var(--spring)' }} />
@@ -44,6 +58,7 @@ export function FullPlayer({
   peaks,
   duration,
   onNote,
+  up,
 }: {
   open: boolean
   onClose: () => void
@@ -54,8 +69,68 @@ export function FullPlayer({
   peaks: number[]
   duration: number
   onNote?: () => void
+  // Swipe up to bring another screen forward from behind (the Edit room).
+  up?: { label: string; ghost: string; go: () => void }
 }) {
   const { shown, closing } = useClosing(open)
+  const ref = useRef<HTMLDivElement>(null)
+  const els = useRef<ReturnType<typeof parts> | null>(null)
+  const H = () => ref.current?.closest('.frame')?.clientHeight ?? 800
+  const lift = (p: number) => {
+    const e = els.current!
+    styleAll([ref.current], { transform: `translateY(${-p * H() * 0.6}px) scale(${1 - 0.06 * p})`, opacity: String(clamp(1 - 1.5 * p, 0, 1)) })
+    styleAll([e.page], { transform: `translateY(${14 - 160 * p}px) scale(${0.93 - 0.03 * p})`, opacity: String(clamp(1 - 2.6 * p, 0, 1)) })
+    styleAll([e.backdrop], { opacity: String(clamp(1 - 2.6 * p, 0, 1)) })
+    ghostAt(e.ghost, p)
+  }
+  const goUp = () => {
+    const e = els.current!
+    animate([ref.current, e.page, e.backdrop, e.ghost], 420)
+    lift(1)
+    styleAll([ref.current], { transform: `translateY(-110%) scale(.9)`, opacity: '0' })
+    takeOver(up!.go, 280)
+  }
+  const drag = useDrag({
+    axis: 'y',
+    ignore: '.wave',
+    onStart: () => {
+      els.current = parts(ref.current, up?.ghost ?? '')
+      const e = els.current
+      styleAll([ref.current, e.page, e.backdrop, e.ghost], { transition: 'none', animation: 'none' })
+    },
+    onMove: (dy) => {
+      const e = els.current!
+      if (dy >= 0) {
+        // Pull down to close.
+        styleAll([ref.current], { transform: `translateY(${dy}px)`, opacity: '1' })
+        styleAll([e.backdrop], { opacity: String(1 - clamp(dy / 500, 0, 0.8)) })
+        styleAll([e.page], { transform: '', opacity: '' })
+        ghostAt(e.ghost, 0)
+        if (e.ghost) e.ghost.style.display = 'none'
+      } else if (e.ghost && up) lift(clamp(-dy / 280, 0, 1))
+      else styleAll([ref.current], { transform: `translateY(${rubber(dy, 0) * 0.5}px)` })
+    },
+    onEnd: (dy, v) => {
+      const e = els.current!
+      if (dy > 0 && (dy > 130 || v > 0.5)) {
+        animate([ref.current], 300)
+        styleAll([ref.current], { transform: 'translateY(105%)' })
+        setTimeout(() => {
+          styleAll([ref.current], { visibility: 'hidden' })
+          onClose()
+          reset([e.backdrop, e.page])
+        }, 220)
+        return
+      }
+      if (dy < 0 && up && e.ghost && (-dy > 280 * 0.4 || v < -0.5)) return goUp()
+      const all = [ref.current, e.page, e.backdrop, e.ghost]
+      animate(all, 450)
+      styleAll([ref.current], { transform: 'none', opacity: '1' })
+      styleAll([e.page, e.backdrop], { transform: '', opacity: '' })
+      ghostAt(e.ghost, 0)
+      reset(all, 460)
+    },
+  })
   if (!shown) return null
   const total = player.duration || duration
   const k = lineAt(lines, player.t)
@@ -70,7 +145,7 @@ export function FullPlayer({
   return (
     <>
       <button className={'backdrop' + (closing ? ' closing' : '')} aria-label="Close the player" onClick={onClose} />
-      <div className={'player' + (closing ? ' closing' : '')} role="dialog" aria-label="Player">
+      <div ref={ref} className={'player' + (closing ? ' closing' : '')} role="dialog" aria-label="Player" {...drag}>
         <button onClick={onClose} aria-label="Close the player" style={{ alignSelf: 'center', width: 64, height: 24, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <span style={{ width: 40, height: 5, borderRadius: 3, background: '#4A4844' }} />
         </button>
@@ -118,6 +193,22 @@ export function FullPlayer({
           <button className="pill light" onClick={onNote}>
             <Icon name="note" />
             Leave a note at {fmt(player.t)}
+          </button>
+        )}
+        {up && (
+          <button
+            className="swipe-hint"
+            onClick={() => {
+              els.current = parts(ref.current, up.ghost)
+              styleAll([els.current.ghost], { transition: 'none' })
+              ghostAt(els.current.ghost, 0)
+              requestAnimationFrame(() => requestAnimationFrame(goUp))
+            }}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 15l6-6 6 6" />
+            </svg>
+            {up.label}
           </button>
         )}
       </div>

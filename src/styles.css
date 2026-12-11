@@ -853,3 +853,111 @@ a {
 .tab-new:active {
   transform: scale(0.9) rotate(90deg) !important;
 }
+
+/* ---- Depth and gestures ------------------------------------------------- */
+
+/* A sketch of the screen waiting behind, shown while a swipe pulls it forward. */
+.ghost {
+  position: absolute;
+  inset: 0;
+  display: none;
+  overflow: hidden;
+  border-radius: 28px;
+  background: var(--bg);
+  color: var(--ink, #121211);
+  transform-origin: 50% 40%;
+  pointer-events: none;
+  will-change: transform, filter, opacity;
+}
+.ghost.dark {
+  background: var(--dark);
+  color: #fafaf8;
+}
+
+.player,
+.mini {
+  touch-action: none;
+}
+.edit-pull {
+  touch-action: none;
+}
+.edit-grip {
+  align-self: center;
+  width: 40px;
+  height: 5px;
+  margin: -6px 0 -6px;
+  border-radius: 3px;
+  background: #3a3936;
+}
+
+.swipe-hint {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 15px;
+  font-size: 12.5px;
+  color: #b9b5ac;
+  animation: rc-hint 2.4s ease-in-out 0.8s infinite;
+}
+@keyframes rc-hint {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: translateY(-4px);
+  }
+}
+
+/* How each new screen arrives. <html data-enter> is set as the route changes. */
+[data-enter='push'] .page {
+  animation: rc-push 0.5s var(--spring);
+}
+[data-enter='pop'] .page {
+  animation: rc-pop-in 0.5s var(--spring);
+}
+[data-enter='right'] .page {
+  animation: rc-from-right 0.45s var(--spring);
+}
+[data-enter='left'] .page {
+  animation: rc-from-left 0.45s var(--spring);
+}
+[data-enter='settle'] .page {
+  animation: rc-settle 0.45s var(--spring);
+}
+@keyframes rc-push {
+  from {
+    opacity: 0;
+    transform: translateX(48px) scale(0.985);
+  }
+}
+@keyframes rc-pop-in {
+  from {
+    opacity: 0.4;
+    transform: scale(0.94);
+    filter: brightness(0.7);
+    border-radius: 28px;
+  }
+}
+@keyframes rc-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(26px);
+  }
+}
+@keyframes rc-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-26px);
+  }
+}
+@keyframes rc-settle {
+  from {
+    transform: scale(0.965);
+    border-radius: 28px;
+  }
+}

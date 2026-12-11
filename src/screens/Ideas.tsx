@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { Ghost } from '../components/Ghost'
+import { useEdgeBack } from '../lib/gestures'
 import { useParams } from 'react-router-dom'
 import { EpisodeTitle, EpisodeTop } from '../components/EpisodeHeader'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
@@ -18,6 +20,8 @@ export default function Ideas() {
   const d = useData()
   const ep = d.episodes.find((e) => e.id === id)
   const [toast, flash] = useToast()
+  const frameRef = useRef<HTMLDivElement>(null)
+  useEdgeBack(frameRef, '/', Boolean(ep))
   const ideas = d.ideas.filter((i) => i.episodeId === id).sort((a, b) => b.createdAt - a.createdAt)
   const [playingId, setPlayingId] = useState<string | null>(null)
   const playing = d.ideas.find((i) => i.id === playingId)
@@ -141,7 +145,8 @@ export default function Ideas() {
   const textCount = ideas.length - memoCount
 
   return (
-    <div className="frame">
+    <div ref={frameRef} className="frame">
+      <Ghost kind="library" />
       <div className={'page' + (editing || share ? ' dimmed' : '')}>
         <header className="top">
           <EpisodeTop

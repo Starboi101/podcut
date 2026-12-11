@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { EpisodeTitle, EpisodeTop } from '../components/EpisodeHeader'
+import { Ghost } from '../components/Ghost'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
 import { Sheet } from '../components/Sheet'
 import { useToast } from '../components/Toast'
@@ -26,6 +27,8 @@ import {
   type EditDoc,
   type TrackId,
 } from '../lib/edit'
+import { animate, ghostAt, parts, reset, takeOver, useDrag, useEdgeBack } from '../lib/gestures'
+import { clamp, rubber, styleAll } from '../lib/motion'
 import { putAudio, saveEpisode, saveVersion, useData } from '../lib/store'
 import { fmt, haptic, uid } from '../lib/util'
 import Missing from './Missing'
@@ -60,6 +63,40 @@ export default function EditRoom() {
   const [snapLine, setSnapLine] = useState<number | null>(null)
   const [dragging, setDragging] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
+  const frameRef = useRef<HTMLDivElement>(null)
+  useEdgeBack(frameRef, '/', Boolean(ep))
+  // Pull the edit room down by its header and the rough cut comes forward from behind.
+  const pullEls = useRef<ReturnType<typeof parts> | null>(null)
+  const PULL = 320
+  const pull = useDrag({
+    axis: 'y',
+    onStart: () => {
+      pullEls.current = parts(frameRef.current?.querySelector<HTMLElement>(':scope > .page') ?? null, 'cut')
+      const e = pullEls.current
+      styleAll([e.page, e.ghost], { transition: 'none', animation: 'none' })
+    },
+    onMove: (dy) => {
+      const e = pullEls.current!
+      if (dy < 0) return styleAll([e.page], { transform: `translateY(${rubber(dy, 0) * 0.3}px)` })
+      const p = clamp(dy / PULL, 0, 1)
+      styleAll([e.page], { transform: `translateY(${dy * 0.85}px) scale(${1 - 0.12 * p})`, borderRadius: '28px', filter: `brightness(${1 - 0.35 * p})` })
+      ghostAt(e.ghost, p)
+    },
+    onEnd: (dy, v) => {
+      const e = pullEls.current!
+      animate([e.page, e.ghost], 420)
+      if (dy > PULL * 0.35 || v > 0.5) {
+        engine.current.stop()
+        styleAll([e.page], { transform: 'translateY(75%) scale(.82)', opacity: '0' })
+        ghostAt(e.ghost, 1)
+        takeOver(() => nav(`/e/${id}/cut`, { replace: true }), 280)
+      } else {
+        styleAll([e.page], { transform: 'none', borderRadius: '0px', filter: 'none' })
+        ghostAt(e.ghost, 0)
+        reset([e.page, e.ghost], 430)
+      }
+    },
+  })
 
   // Load or start the edit.
   useEffect(() => {
@@ -316,9 +353,12 @@ export default function EditRoom() {
   const ticks = pps > 20 ? 5 : pps > 8 ? 15 : pps > 3 ? 30 : 60
 
   return (
-    <div className="frame">
+    <div ref={frameRef} className="frame">
+      <Ghost kind="library" />
+      {latest && <Ghost kind="cut" title={ep.title} />}
       <div className={'page dark' + (sheet ? ' dimmed' : '')}>
-        <header className="top" style={{ paddingBottom: 8 }}>
+        <header className={'top' + (latest ? ' edit-pull' : '')} style={{ paddingBottom: 8 }} {...(latest ? pull : {})}>
+          {latest && <span className="edit-grip" aria-hidden="true" title="Pull down for the rough cut" />}
           <EpisodeTop
             ep={ep}
             stage="edit"

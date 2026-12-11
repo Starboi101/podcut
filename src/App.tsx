@@ -1,4 +1,5 @@
 import { HashRouter, Route, Routes } from 'react-router-dom'
+import { MotionDirector } from './lib/motion'
 import AllIdeas from './screens/AllIdeas'
 import BoardListener from './screens/BoardListener'
 import ClipMaker from './screens/ClipMaker'
@@ -16,6 +17,7 @@ import Upload from './screens/Upload'
 export default function App() {
   return (
     <HashRouter>
+      <MotionDirector />
       <Routes>
         <Route path="/" element={<Library />} />
         <Route path="/ideas" element={<AllIdeas />} />

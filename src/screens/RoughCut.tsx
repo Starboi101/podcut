@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { EpisodeTitle, EpisodeTop } from '../components/EpisodeHeader'
+import { Ghost } from '../components/Ghost'
 import { Icon } from '../components/Icon'
 import { FullPlayer, MiniPlayer } from '../components/Players'
 import { ShareSheet } from '../components/ShareSheet'
 import { Sheet } from '../components/Sheet'
 import { useToast } from '../components/Toast'
+import { useEdgeBack } from '../lib/gestures'
 import { lineAt, place, type Placement } from '../lib/match'
 import { audioUrl, getAudio, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
 import { parseTranscript } from '../lib/transcript'
@@ -27,6 +29,8 @@ export default function RoughCut() {
   const [verId, setVerId] = useState<string | null>(null)
   const ver = versions.find((v) => v.id === verId) ?? versions.find((v) => v.id === ep?.liveVersionId) ?? latest
   const player = usePlayer(ver?.audioKey, ver?.duration)
+  const frameRef = useRef<HTMLDivElement>(null)
+  useEdgeBack(frameRef, '/', Boolean(ep && ver))
   const [tab, setTab] = useState<'transcript' | 'notes'>('transcript')
   const [sheet, setSheet] = useState<SheetName>(null)
   const [noteFilter, setNoteFilter] = useState<'open' | 'resolved'>('open')
@@ -134,7 +138,9 @@ export default function RoughCut() {
   }
 
   return (
-    <div className={'frame' + (player.playing ? ' playing' : '')}>
+    <div ref={frameRef} className={'frame' + (player.playing ? ' playing' : '')}>
+      <Ghost kind="library" />
+      <Ghost kind="edit" title={ep.title} />
       <div className={'page' + (sheet ? ' dimmed' : '')}>
         <header className="top" style={{ paddingBottom: 12 }}>
           <EpisodeTop
@@ -279,7 +285,7 @@ export default function RoughCut() {
         <MiniPlayer title={`${ep.title} · v${ver.number}`} player={player} peaks={ver.peaks} duration={ver.duration} onOpen={() => setSheet('player')} />
       </div>
 
-      <FullPlayer open={sheet === 'player'} onClose={() => setSheet(null)} title={ep.title} badge={`v${ver.number}`} lines={lines} player={player} peaks={ver.peaks} duration={ver.duration} onNote={noteHere} />
+      <FullPlayer open={sheet === 'player'} onClose={() => setSheet(null)} title={ep.title} badge={`v${ver.number}`} lines={lines} player={player} peaks={ver.peaks} duration={ver.duration} onNote={noteHere} up={{ label: 'Swipe up for the edit room', ghost: 'edit', go: () => nav(`/e/${ep.id}/edit`, { replace: true }) }} />
 
       <Sheet open={sheet === 'versions'} onClose={() => setSheet(null)} label="Versions">
         <h2>Versions</h2>
