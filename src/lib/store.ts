@@ -190,3 +190,10 @@ export const listenerName = {
   get: () => localStorage.getItem('podcut.listenerName') ?? '',
   set: (n: string) => localStorage.setItem('podcut.listenerName', n),
 }
+
+export async function setMyName(name: string) {
+  const me = { ...data.me, name: name.trim() || 'You' }
+  data = { ...data, me }
+  emit()
+  await set('me', me, records)
+}

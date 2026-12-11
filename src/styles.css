@@ -784,3 +784,72 @@ a {
   background: linear-gradient(to top, var(--bg) 70%, rgba(250, 250, 248, 0));
   z-index: 2;
 }
+
+/* ---- Bottom tab bar ------------------------------------------------------- */
+
+.tabbar {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + var(--sab));
+  height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 0 6px;
+  border-radius: 26px;
+  background: #1a1a19;
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3);
+  z-index: 5;
+}
+.tab {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  height: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #8a867d;
+  transition:
+    color 0.3s ease,
+    transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.tab[aria-current='page'] {
+  color: #fafaf8;
+}
+.tab[aria-current='page'] svg {
+  animation: rc-pop 0.45s var(--bounce);
+}
+.tab-glow {
+  position: absolute;
+  top: 8px;
+  width: 58px;
+  height: 50px;
+  margin-left: -29px;
+  border-radius: 18px;
+  background: #2e2d2a;
+  transition: left 0.5s var(--spring);
+}
+.tab-new {
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  margin: 0 4px;
+  border-radius: 26px;
+  background: var(--accent);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 18px rgba(180, 68, 26, 0.45);
+}
+.tab-new:active {
+  transform: scale(0.9) rotate(90deg) !important;
+}

@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { Cover } from '../components/Cover'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
-import { Sheet } from '../components/Sheet'
+import { NewMenu, type SheetName } from '../components/NewMenu'
+import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toast'
 import { clearDemo, demoShowIds, loadExample } from '../lib/sample'
-import { createEpisode, createShow, useData } from '../lib/store'
+import { useData } from '../lib/store'
 import type { Episode, Stage } from '../lib/types'
 import { usePlayer } from '../lib/usePlayer'
 import { fmt, plural, when } from '../lib/util'
@@ -16,18 +17,15 @@ export const STAGE: Record<Stage, { label: string; bg: string; ink: string }> = 
   edit: { label: 'Editing', bg: '#DDE6F0', ink: '#1F3A5A' },
 }
 
-type SheetName = null | 'new' | 'episode' | 'show' | 'upload' | 'clip'
 
 export default function Library() {
   const d = useData()
-  const nav = useNavigate()
   const [toast, flash] = useToast()
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<'all' | 'ideas' | 'cuts'>('all')
   const [showId, setShowId] = useState<string | null>(null)
   const [grid, setGrid] = useState(false)
   const [sheet, setSheet] = useState<SheetName>(null)
-  const [intent, setIntent] = useState<'ideas' | 'upload'>('ideas')
   const [nonce, setNonce] = useState(0)
   const [playingId, setPlayingId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -351,72 +349,16 @@ export default function Library() {
           )}
         </main>
 
-        <button className="pill fab" onClick={() => setSheet('new')}>
-          <Icon name="plus" stroke={2.4} />
-          New
-        </button>
+        <TabBar current="library" onNew={() => setSheet('new')} />
       </div>
 
-      <Sheet open={sheet === 'new'} onClose={() => setSheet(null)} label="Create something new">
-        <h2>Start something</h2>
-        <NewOption delay={60} icon={<span style={{ width: 14, height: 14, borderRadius: 7, background: '#fff' }} />} bg="var(--accent)" title="Record an idea" sub="A voice memo or note for a new or existing episode" onClick={() => openEpisodeForm('ideas')} />
-        <NewOption delay={110} icon={<Icon name="upload" stroke={2.2} />} bg="var(--ink)" ink="var(--bg)" title="Upload a rough cut" sub="Or a new version of one you already shared" onClick={() => openEpisodeForm('upload')} />
-        <NewOption
-          delay={135}
-          icon={
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z" />
-            </svg>
-          }
-          bg="var(--accent-soft)"
-          ink="var(--accent)"
-          title="Make a social clip"
-          sub="A short video from any cut"
-          onClick={() => setSheet('clip')}
-          square
-        />
-        <NewOption delay={190} icon={<Icon name="plus" stroke={2.2} />} bg="#E4E2DC" title="New show" sub="Cover art and episodes" onClick={() => setSheet('show')} square />
-      </Sheet>
-
-      <Sheet open={sheet === 'clip'} onClose={() => setSheet(null)} label="Make a social clip">
-        <h2>Make a social clip</h2>
-        <p>Pick the episode. The clip comes from its latest cut.</p>
-        <div className="list">
-          {d.episodes
-            .filter((e) => d.versions.some((v) => v.episodeId === e.id))
-            .sort((a, b) => b.updatedAt - a.updatedAt)
-            .map((e, i) => (
-              <button key={e.id} className="option rise" style={{ animationDelay: `${40 + i * 40}ms`, padding: '12px 14px' }} onClick={() => nav(`/e/${e.id}/clip`)}>
-                <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <span className="option-title" style={{ fontSize: 14 }}>
-                    {e.title}
-                  </span>
-                  <span className="option-sub">{d.shows.find((s) => s.id === e.showId)?.name}</span>
-                </span>
-                <Icon name="chevron" size={16} />
-              </button>
-            ))}
-          {!d.versions.length && <p>Upload a rough cut first.</p>}
-        </div>
-      </Sheet>
-
-      <EpisodeForm open={sheet === 'episode'} intent={intent} onClose={() => setSheet(null)} onDone={(e) => nav(intent === 'upload' ? `/e/${e.id}/upload` : `/e/${e.id}/ideas`)} />
-
-      <ShowForm
-        open={sheet === 'show'}
-        onClose={() => setSheet(null)}
-        onDone={(name) => {
-          setSheet(null)
-          flash(`${name} is ready. Add an episode with New.`)
-        }}
-      />
+      <NewMenu sheet={sheet} setSheet={setSheet} flash={flash} />
       {toast}
     </div>
   )
 
   function openEpisodeForm(i: 'ideas' | 'upload') {
-    setIntent(i)
-    setSheet('episode')
+    setSheet(i === 'ideas' ? 'episode-ideas' : 'episode-upload')
   }
 }
 
@@ -430,110 +372,3 @@ function CoverFill({ palette }: { palette: number }) {
   )
 }
 
-function NewOption({ delay, icon, bg, ink = '#121211', title, sub, onClick, square }: { delay: number; icon: React.ReactNode; bg: string; ink?: string; title: string; sub: string; onClick: () => void; square?: boolean }) {
-  return (
-    <button className="option rise" style={{ animationDelay: `${delay}ms` }} onClick={onClick}>
-      <span aria-hidden="true" style={{ width: 44, height: 44, flexShrink: 0, borderRadius: square ? 12 : 22, background: bg, color: ink, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        {icon}
-      </span>
-      <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <span className="option-title">{title}</span>
-        <span className="option-sub">{sub}</span>
-      </span>
-    </button>
-  )
-}
-
-// Pick an existing episode, or name a new one (and its show, the first time).
-function EpisodeForm({ open, intent, onClose, onDone }: { open: boolean; intent: 'ideas' | 'upload'; onClose: () => void; onDone: (e: Episode) => void }) {
-  const d = useData()
-  const [title, setTitle] = useState('')
-  const [showName, setShowName] = useState('')
-  const [showId, setShowId] = useState<string | null>(null)
-  const sid = showId ?? d.shows[0]?.id ?? null
-  const existing = [...d.episodes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5)
-  const create = async () => {
-    let s = sid
-    if (!s) s = (await createShow(showName || 'My show')).id
-    const n = d.episodes.filter((e) => e.showId === s).length + 1
-    const e = await createEpisode(s, title || `Episode ${n}`, intent === 'upload' ? 'cut' : 'ideas')
-    setTitle('')
-    onDone(e)
-  }
-  return (
-    <Sheet open={open} onClose={onClose} label={intent === 'upload' ? 'Upload a rough cut' : 'Record an idea'}>
-      <h2>{intent === 'upload' ? 'Upload a rough cut' : 'Record an idea'}</h2>
-      {existing.length > 0 && (
-        <>
-          <p>Add to an episode you already have</p>
-          <div className="list">
-            {existing.map((e, i) => (
-              <button key={e.id} className="option rise" style={{ animationDelay: `${40 + i * 40}ms`, padding: '12px 14px' }} onClick={() => onDone(e)}>
-                <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <span className="option-title" style={{ fontSize: 14 }}>
-                    {e.title}
-                  </span>
-                  <span className="option-sub">{d.shows.find((s) => s.id === e.showId)?.name}</span>
-                </span>
-                <Icon name="chevron" size={16} />
-              </button>
-            ))}
-          </div>
-          <p style={{ marginTop: 6 }}>Or start a new episode</p>
-        </>
-      )}
-      {d.shows.length === 0 ? (
-        <label className="field">
-          Show name
-          <input className="input" value={showName} onChange={(e) => setShowName(e.target.value)} placeholder="e.g. Kitchen Radio" />
-        </label>
-      ) : (
-        d.shows.length > 1 && (
-          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-            {d.shows.map((s) => (
-              <button key={s.id} className="chip sm" aria-pressed={s.id === sid} onClick={() => setShowId(s.id)}>
-                {s.name}
-              </button>
-            ))}
-          </div>
-        )
-      )}
-      <label className="field">
-        Episode title
-        <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Ep 02 · The storm episode" onKeyDown={(e) => e.key === 'Enter' && create()} />
-      </label>
-      <button className="pill" onClick={create}>
-        {intent === 'upload' ? 'Next: choose the audio' : 'Start the ideas board'}
-      </button>
-    </Sheet>
-  )
-}
-
-function ShowForm({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: (name: string) => void }) {
-  const [name, setName] = useState('')
-  const [palette, setPalette] = useState(0)
-  const save = async () => {
-    const s = await createShow(name, palette)
-    setName('')
-    onDone(s.name)
-  }
-  return (
-    <Sheet open={open} onClose={onClose} label="New show">
-      <h2>New show</h2>
-      <div className="row" style={{ gap: 10, overflowX: 'auto', paddingBottom: 4 }}>
-        {[0, 1, 2, 3, 4, 5].map((p) => (
-          <button key={p} aria-label={`Cover style ${p + 1}`} aria-pressed={palette === p} onClick={() => setPalette(p)} style={{ borderRadius: 14, padding: 3, border: palette === p ? '2px solid var(--ink)' : '2px solid transparent' }}>
-            <Cover palette={p} size={56} radius={11} />
-          </button>
-        ))}
-      </div>
-      <label className="field">
-        Show name
-        <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Night Bus Essays" onKeyDown={(e) => e.key === 'Enter' && save()} />
-      </label>
-      <button className="pill" onClick={save}>
-        Create show
-      </button>
-    </Sheet>
-  )
-}
