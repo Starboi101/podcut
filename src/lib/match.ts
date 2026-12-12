@@ -34,7 +34,7 @@ export function similarity(quote: string, line: string) {
 
 export const lineAt = (lines: Line[], t: number) => {
   let k = -1
-  for (let i = 0; i < lines.length; i++) if (lines[i]!.start <= t + 0.05) k = i
+  for (let i = 0; i < lines.length; i++) if (lines[i]!.start <= t + 0.05 && !(lines[i]!.overlap && t > lines[i]!.end)) k = i
   return k
 }
 

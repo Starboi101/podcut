@@ -79,6 +79,7 @@ export interface Line {
   speaker: string
   text: string
   words?: TWord[] // exact word timings, when the transcript was automatic
+  overlap?: boolean // said over another line (crosstalk): its audio stays on that line's track
 }
 
 export type TranscriptStatus = 'none' | 'working' | 'done' | 'failed'

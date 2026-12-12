@@ -158,6 +158,7 @@ export function docFromVersion(episodeId: string, v: Version, pauses: Pause[] = 
     return edges.slice(0, -1).map((s, i) => ({ start: s, end: edges[i + 1]! }))
   }
   for (const l of lines) {
+    if (l.overlap) continue // crosstalk: the audio is already on the other voice's track
     const name = speakerName(l.speaker)
     let tr = bySpeaker.get(name)
     if (!tr) {

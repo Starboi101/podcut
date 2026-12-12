@@ -108,3 +108,48 @@ export function retimeWords(old: TWord[], text: string, start: number, end: numb
   }
   return out
 }
+
+// Words for a line, estimated by length when the transcript was pasted.
+export function wordsOf(l: Line): TWord[] {
+  if (l.words?.length) return l.words
+  const ws = l.text.split(/\s+/).filter(Boolean)
+  const total = ws.reduce((n, w) => n + w.length + 1, 0) || 1
+  let acc = 0
+  return ws.map((w) => {
+    const s = l.start + ((l.end - l.start) * acc) / total
+    acc += w.length + 1
+    return { w, s: +s.toFixed(3), e: +(l.start + ((l.end - l.start) * acc) / total).toFixed(3) }
+  })
+}
+
+// Give words from..to (inclusive) of line `i` to another speaker. The line is
+// split into up to three lines. With `both`, the words were said over the
+// line (crosstalk): the line stays whole and the other voice gets an extra
+// line on top of it.
+export function splitLine(lines: Line[], i: number, from: number, to: number, speaker: string, both: boolean): { lines: Line[]; moved: Line | null } {
+  const l = lines[i]
+  if (!l) return { lines, moved: null }
+  const ws = wordsOf(l)
+  const make = (part: TWord[], spk: string): Line => ({ start: part[0]!.s, end: part.at(-1)!.e, speaker: spk, text: part.map((w) => w.w).join(' '), words: part })
+  const picked = ws.slice(from, to + 1)
+  if (!picked.length) return { lines, moved: null }
+  const mid = make(picked, speaker)
+  const rest = [...ws.slice(0, from), ...ws.slice(to + 1)]
+  if (both) {
+    // Their words come out of this line's text, but the line keeps its time:
+    // the two voices share that stretch of audio.
+    const out = [...lines]
+    const kept = rest.length ? { ...l, text: rest.map((w) => w.w).join(' '), words: rest } : l
+    out.splice(i, 1, kept, { ...mid, overlap: true })
+    return { lines: out, moved: null }
+  }
+  const parts = [ws.slice(0, from), picked, ws.slice(to + 1)].filter((p) => p.length).map((p) => make(p, p === picked ? speaker : l.speaker))
+  // Parts butt up against each other and cover the original line's time.
+  parts.forEach((p, k) => {
+    if (k === 0) p.start = l.start
+    p.end = parts[k + 1]?.start ?? l.end
+  })
+  const out = [...lines]
+  out.splice(i, 1, ...parts)
+  return { lines: out, moved: parts.find((p) => p.words === picked) ?? null }
+}

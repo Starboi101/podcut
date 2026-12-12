@@ -11,7 +11,7 @@ import { useEdgeBack } from '../lib/gestures'
 import { lineAt, place, type Placement } from '../lib/match'
 import { audioUrl, getAudio, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
 import { moveLineSpeaker, renameSpeakerTracks } from '../lib/edit'
-import { parseTranscript, retimeWords } from '../lib/transcript'
+import { parseTranscript, retimeWords, splitLine, wordsOf } from '../lib/transcript'
 import { canTranscribe, isTranscribing, transcribeVersion, useTranscribeJob } from '../lib/transcribe'
 import type { Note, Version } from '../lib/types'
 import { usePlayer } from '../lib/usePlayer'
@@ -46,6 +46,7 @@ export default function RoughCut() {
   const [names, setNames] = useState<Record<string, string>>({})
   const [fixing, setFixing] = useState(false)
   const [fix, setFix] = useState<{ i: number; text: string; speaker: string; adding: boolean } | null>(null)
+  const [pick, setPick] = useState<{ a: number; b: number; to: string; adding: boolean; both: boolean } | null>(null)
   const active = lineAt(lines, player.t)
 
   // Follow the playing line.
@@ -106,6 +107,18 @@ export default function RoughCut() {
     if (speaker !== l.speaker) await moveLineSpeaker(ep.id, ver.audioKey, l.start, l.end, l.speaker, speaker)
     setSheet(null)
     flash('Line fixed')
+  }
+  const saveSplit = async () => {
+    if (!ver || !ep || !fix || !pick) return
+    const l = ver.transcript[fix.i]
+    const speaker = pick.to.trim().toUpperCase()
+    if (!l || !speaker) return
+    const { lines: transcript, moved } = splitLine(ver.transcript, fix.i, Math.min(pick.a, pick.b), Math.max(pick.a, pick.b), speaker, pick.both)
+    await saveVersion({ ...ver, transcript })
+    if (moved) await moveLineSpeaker(ep.id, ver.audioKey, moved.start, moved.end, l.speaker, speaker)
+    setPick(null)
+    setSheet(null)
+    flash(pick.both ? 'Marked as talking over' : 'Line split')
   }
   const noteHere = () => {
     const k = lineAt(lines, player.t)
@@ -281,17 +294,19 @@ export default function RoughCut() {
                 const n = placed.filter((x) => 'line' in x.p && x.p.line === i && !x.n.done).length
                 const who = l.speaker.includes('PICKUP') ? '#8A5A00' : speakers.indexOf(l.speaker) > 0 ? GUEST_INK[(speakers.indexOf(l.speaker) - 1) % GUEST_INK.length] : 'var(--accent)'
                 return (
-                  <div key={i} id={`line-${i}`} className={'tline' + (i === active ? ' active' : '') + (fixing ? ' fixing' : '')}>
+                  <div key={i} id={`line-${i}`} className={'tline' + (i === active ? ' active' : '') + (fixing ? ' fixing' : '') + (l.overlap ? ' over' : '')}>
                     <button
                       onClick={() => {
                         if (!fixing) return player.seek(l.start)
                         haptic()
                         setFix({ i, text: l.text, speaker: l.speaker, adding: false })
+                        setPick(null)
                         setSheet('line')
                       }}
                     >
                       <span className="meta">
                         <span style={{ color: who }}>{l.speaker}</span>
+                        {l.overlap && <span className="muted">· over</span>}
                         <span className="mono muted" style={{ fontWeight: 400 }}>
                           {fmt(l.start)}
                         </span>
@@ -517,8 +532,54 @@ export default function RoughCut() {
             </div>
             <label className="field">
               What they said
-              <textarea className="input" rows={4} value={fix.text} onChange={(e) => setFix({ ...fix, text: e.target.value })} />
+              <textarea className="input" rows={3} value={fix.text} onChange={(e) => setFix({ ...fix, text: e.target.value })} />
             </label>
+            <div className="field">
+              Someone else in this line? Tap their first and last word.
+              <div className="split-words">
+                {wordsOf(ver.transcript[fix.i]!).map((w, k) => {
+                  const on = pick && k >= Math.min(pick.a, pick.b) && k <= Math.max(pick.a, pick.b)
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      className={on ? 'on' : ''}
+                      onClick={() => {
+                        haptic()
+                        const others = speakers.filter((x) => x !== ver.transcript[fix.i]!.speaker)
+                        if (!pick || pick.a !== pick.b) setPick({ a: k, b: k, to: pick?.to || others[0] || '', adding: pick?.adding ?? !others.length, both: pick?.both ?? false })
+                        else setPick({ ...pick, b: k })
+                      }}
+                    >
+                      {w.w}
+                    </button>
+                  )
+                })}
+              </div>
+              {pick && (
+                <div className="rise" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                    {speakers
+                      .filter((x) => x !== ver.transcript[fix.i]!.speaker)
+                      .map((k) => (
+                        <button key={k} type="button" className="chip sm" aria-pressed={!pick.adding && pick.to === k} onClick={() => setPick({ ...pick, to: k, adding: false })}>
+                          {k}
+                        </button>
+                      ))}
+                    <button type="button" className="chip sm" aria-pressed={pick.adding} onClick={() => setPick({ ...pick, to: '', adding: true })}>
+                      + Someone else
+                    </button>
+                  </div>
+                  {pick.adding && <input className="input" placeholder="Their name" value={pick.to} onChange={(e) => setPick({ ...pick, to: e.target.value })} />}
+                  <button type="button" className="chip sm" aria-pressed={pick.both} onClick={() => setPick({ ...pick, both: !pick.both })} style={{ alignSelf: 'flex-start' }}>
+                    They talk over each other here
+                  </button>
+                  <button className="pill soft" disabled={!pick.to.trim()} onClick={saveSplit}>
+                    Give {Math.abs(pick.b - pick.a) + 1 === 1 ? 'this word' : `these ${Math.abs(pick.b - pick.a) + 1} words`} to {pick.to.trim().toUpperCase() || '…'}
+                  </button>
+                </div>
+              )}
+            </div>
             <div className="row" style={{ gap: 8 }}>
               <button className="pill soft" style={{ flex: 1 }} onClick={() => setSheet(null)}>
                 Cancel

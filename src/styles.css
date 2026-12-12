@@ -1852,3 +1852,27 @@ button.er-chip:active {
 .tline.fixing > button:first-child {
   padding-right: 14px;
 }
+
+/* Picking words to split a line */
+.split-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 0;
+  padding: 10px 8px;
+  border-radius: 12px;
+  background: var(--card);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.split-words button {
+  padding: 3px 4px;
+  border-radius: 6px;
+  transition: background-color 0.25s var(--spring), color 0.25s var(--spring);
+}
+.split-words button.on {
+  background: var(--accent);
+  color: #fff;
+}
+.tline.over {
+  margin-left: 22px;
+}
