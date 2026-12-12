@@ -62,6 +62,11 @@ export function clipWords(lines: Line[], start: number, end: number): Word[] {
   const out: Word[] = []
   lines.forEach((l, li) => {
     if (l.end <= start || l.start >= end) return
+    // Automatic transcripts know exactly when each word is spoken.
+    if (l.words?.length) {
+      for (const w of l.words) if (w.e > start && w.s < end) out.push({ t: w.s - start, end: w.e - start, text: w.w, line: li })
+      return
+    }
     const ws = l.text.split(/\s+/).filter(Boolean)
     const total = ws.reduce((n, w) => n + w.length + 1, 0)
     let acc = 0

@@ -5,6 +5,7 @@ import { analyse } from '../lib/audio'
 import { place } from '../lib/match'
 import { putAudio, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
 import { parseTranscript } from '../lib/transcript'
+import { canTranscribe, transcribeVersion, useTranscribeJob } from '../lib/transcribe'
 import type { Version } from '../lib/types'
 import { fmt, haptic, shareUrl, uid } from '../lib/util'
 import Missing from './Missing'
@@ -31,7 +32,13 @@ export default function Upload() {
   const [pasteOpen, setPasteOpen] = useState(false)
   const [paste, setPaste] = useState('')
   const [progress, setProgress] = useState({ label: '', pct: 0 })
-  const [made, setMade] = useState<Version | null>(null)
+  const [madeId, setMadeId] = useState<string | null>(null)
+  const [auto, setAuto] = useState(canTranscribe())
+  const [txId, setTxId] = useState<string | undefined>()
+  const [txErr, setTxErr] = useState('')
+  const job = useTranscribeJob(txId)
+  const skip = useRef<() => void>(() => {})
+  const made: Version | null = d.versions.find((v) => v.id === madeId) ?? null
   const [kept, setKept] = useState<Record<string, 'resolve' | 'keep'>>({})
   const input = useRef<HTMLInputElement>(null)
 
@@ -48,7 +55,8 @@ export default function Upload() {
     const audioKey = await putAudio(file)
     setProgress({ label: 'Reading the waveform', pct: 55 })
     const { duration, peaks } = await analyse(file)
-    setProgress({ label: paste.trim() ? 'Lining up the transcript' : 'Finishing up', pct: 85 })
+    const pasted = pasteOpen && paste.trim()
+    setProgress({ label: pasted ? 'Lining up the transcript' : 'Finishing up', pct: 85 })
     const v: Version = {
       id: uid(),
       episodeId: ep.id,
@@ -59,15 +67,25 @@ export default function Upload() {
       mime: file.type || 'audio/mpeg',
       duration,
       peaks,
-      transcript: paste.trim() ? parseTranscript(paste, duration) : [],
-      transcriptStatus: paste.trim() ? 'done' : 'none',
+      transcript: pasted ? parseTranscript(paste, duration) : [],
+      transcriptStatus: pasted ? 'done' : 'none',
+      ...(pasted ? { transcriptSource: 'pasted' as const } : {}),
       createdAt: Date.now(),
     }
     await saveVersion(v)
+    setMadeId(v.id)
+    if (auto && !pasted) {
+      // Wait for the transcript (so notes can follow the words), unless the
+      // user chooses to carry on and let it finish in the background.
+      setTxId(v.id)
+      const done = transcribeVersion(v.id).catch((e: Error) => setTxErr(e.message))
+      await Promise.race([done, new Promise<void>((r) => (skip.current = r))])
+      setTxId(undefined)
+    }
     setProgress({ label: 'Done', pct: 100 })
-    setMade(v)
-    setTimeout(() => setStep(d.notes.some((n) => n.episodeId === ep.id && !n.done) ? 'match' : 'done'), 450)
-    if (!d.notes.some((n) => n.episodeId === ep.id && !n.done)) await goLive(v)
+    const hasOpen = d.notes.some((n) => n.episodeId === ep.id && !n.done)
+    setTimeout(() => setStep(hasOpen ? 'match' : 'done'), 450)
+    if (!hasOpen) await goLive(v)
   }
 
   const goLive = async (v: Version) => {
@@ -151,17 +169,46 @@ export default function Upload() {
                     <textarea className="input mono" rows={4} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder={prev ? 'Cut the shoebox tangent\nNew pickup at 16:20\nTightened the cold open' : 'First assembly. Be honest!'} />
                   </label>
                   <div className="card rise" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <button className="row between" onClick={() => setPasteOpen(!pasteOpen)} aria-expanded={pasteOpen} style={{ textAlign: 'left', minHeight: 32 }}>
-                      <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                        <span style={{ fontSize: 14, fontWeight: 600 }}>Transcript (optional)</span>
-                        <span className="muted" style={{ fontSize: 12 }}>
-                          Paste one to get synced lines and notes that follow the words
-                        </span>
+                    <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <span style={{ fontSize: 14, fontWeight: 600 }}>Transcript</span>
+                      <span className="muted" style={{ fontSize: 12 }}>
+                        Synced lines, notes that follow the words, and a track per speaker
                       </span>
-                      <span style={{ transform: pasteOpen ? 'rotate(180deg)' : 'none', transition: 'transform .35s var(--spring)' }}>
-                        <Icon name="down" size={16} />
-                      </span>
-                    </button>
+                    </span>
+                    <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                      {canTranscribe() && (
+                        <button
+                          className="chip sm"
+                          aria-pressed={auto && !pasteOpen}
+                          onClick={() => {
+                            setAuto(true)
+                            setPasteOpen(false)
+                          }}
+                        >
+                          Write it for me
+                        </button>
+                      )}
+                      <button
+                        className="chip sm"
+                        aria-pressed={pasteOpen}
+                        onClick={() => {
+                          setAuto(false)
+                          setPasteOpen(true)
+                        }}
+                      >
+                        Paste my own
+                      </button>
+                      <button
+                        className="chip sm"
+                        aria-pressed={!auto && !pasteOpen}
+                        onClick={() => {
+                          setAuto(false)
+                          setPasteOpen(false)
+                        }}
+                      >
+                        Later
+                      </button>
+                    </div>
                     {pasteOpen && <textarea className="input mono rise" rows={6} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'0:00 HOST: The first time I heard the tape…\n0:42 GUEST: My mother kept that radio on…'} style={{ background: '#fff' }} />}
                   </div>
                   <button className="pill rise" onClick={start}>
@@ -176,14 +223,19 @@ export default function Upload() {
             <div className="rise" style={{ display: 'flex', flexDirection: 'column', gap: 16, paddingTop: 30 }}>
               <div className="row" style={{ gap: 12 }}>
                 <span className="spinner" />
-                <span style={{ fontSize: 17, fontWeight: 600 }}>{progress.label}</span>
+                <span style={{ fontSize: 17, fontWeight: 600 }}>{job ? job.label : progress.label}</span>
               </div>
               <div style={{ height: 6, borderRadius: 3, background: '#E4E2DC', overflow: 'hidden' }}>
-                <div style={{ height: 6, background: 'var(--accent)', width: `${progress.pct}%`, transition: 'width .8s var(--spring)' }} />
+                <div style={{ height: 6, background: 'var(--accent)', width: `${job ? 60 + job.pct * 0.38 : progress.pct}%`, transition: 'width .8s var(--spring)' }} />
               </div>
               <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-                Big files can take a moment on a phone. Keep this screen open.
+                {txId ? 'Writing the transcript usually takes well under a minute.' : 'Big files can take a moment on a phone. Keep this screen open.'}
               </p>
+              {txId && (
+                <button className="pill soft rise" onClick={() => skip.current()}>
+                  Carry on, finish it in the background
+                </button>
+              )}
             </div>
           )}
 
@@ -193,7 +245,7 @@ export default function Upload() {
                 Your notes in v{made.number}
               </h2>
               <p className="muted" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5 }}>
-                {made.transcript.length ? 'We matched each open note to the same words in the new cut.' : 'This cut has no transcript yet, so open notes stay at the same time. Paste a transcript later to match them by words.'}
+                {made.transcript.length ? 'We matched each open note to the same words in the new cut.' : 'This cut has no transcript yet, so open notes stay at the same time. Once it has one, notes can follow the words.'}
               </p>
               {openNotes.map((n, i) => {
                 const p = place(n, made, [...versions, made])
@@ -242,6 +294,11 @@ export default function Upload() {
                 The share link now plays v{made.number}
                 {made.summary ? ', with your note on what changed' : ''}.
               </p>
+              {txErr && (
+                <p className="rise" style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: '#8A5A00' }}>
+                  No transcript this time: {txErr} You can try again from the cut.
+                </p>
+              )}
               <div className="mono rise" style={{ animationDelay: '120ms', padding: '12px 14px', borderRadius: 12, border: '1px dashed #CFCBC2', fontSize: 12, wordBreak: 'break-all', width: '100%' }}>
                 {shareUrl(ep.shareSlug)}
               </div>

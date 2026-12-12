@@ -9,6 +9,10 @@ import { useSyncExternalStore } from 'react'
 const URL = import.meta.env.VITE_SUPABASE_URL || 'https://sepqcdvbeszcytiitutn.supabase.co'
 const KEY = import.meta.env.VITE_SUPABASE_KEY || 'sb_publishable_oorothVfs_A1UEXVO0Z9GA_GomD41pT'
 
+// Address of one of the project's Edge Functions, plus the public key to call it.
+export const fnUrl = (name: string) => (URL ? `${URL}/functions/v1/${name}` : '')
+export const publicKey = KEY
+
 export const sb = URL && KEY ? createClient(URL, KEY, { auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true } }) : null
 
 export type Coll = 'shows' | 'members' | 'episodes' | 'ideas' | 'versions' | 'notes'

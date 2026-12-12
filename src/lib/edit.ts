@@ -368,7 +368,7 @@ export async function exportWav(d: EditDoc): Promise<{ blob: Blob; duration: num
   return { blob: toWav(out), duration }
 }
 
-function toWav(b: AudioBuffer) {
+export function toWav(b: AudioBuffer) {
   const ch = b.numberOfChannels
   const n = b.length
   const buf = new ArrayBuffer(44 + n * ch * 2)
@@ -408,7 +408,9 @@ export function editTranscript(d: EditDoc, sources: Version[]): Line[] {
       const s = Math.max(l.start, c.srcIn)
       const e = Math.min(l.end, c.srcOut)
       if (e - s < (l.end - l.start) * 0.5) continue
-      lines.push({ start: c.at + (s - c.srcIn), end: c.at + (e - c.srcIn), speaker: l.speaker, text: l.text })
+      const shift = c.at - c.srcIn
+      const words = l.words?.filter((w) => w.s >= c.srcIn - 0.05 && w.e <= c.srcOut + 0.05).map((w) => ({ ...w, s: w.s + shift, e: w.e + shift }))
+      lines.push({ start: s + shift, end: e + shift, speaker: l.speaker, text: words?.length ? words.map((w) => w.w).join(' ') : l.text, ...(words?.length ? { words } : {}) })
     }
   }
   return lines.sort((a, b) => a.start - b.start)

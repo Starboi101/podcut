@@ -11,12 +11,13 @@ import { useEdgeBack } from '../lib/gestures'
 import { lineAt, place, type Placement } from '../lib/match'
 import { audioUrl, getAudio, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
 import { parseTranscript } from '../lib/transcript'
+import { canTranscribe, isTranscribing, transcribeVersion, useTranscribeJob } from '../lib/transcribe'
 import type { Note, Version } from '../lib/types'
 import { usePlayer } from '../lib/usePlayer'
 import { fmt, haptic, plural, shareUrl, uid, when } from '../lib/util'
 import Missing from './Missing'
 
-type SheetName = null | 'versions' | 'share' | 'compose' | 'player' | 'paste'
+type SheetName = null | 'versions' | 'share' | 'compose' | 'player' | 'paste' | 'speakers'
 
 export default function RoughCut() {
   const { id } = useParams()
@@ -39,6 +40,9 @@ export default function RoughCut() {
   const [draft, setDraft] = useState('')
   const [paste, setPaste] = useState('')
   const lines = ver?.transcript ?? []
+  const job = useTranscribeJob(ver?.id)
+  const speakers = useMemo(() => [...new Set((ver?.transcript ?? []).map((l) => l.speaker))], [ver?.transcript])
+  const [names, setNames] = useState<Record<string, string>>({})
   const active = lineAt(lines, player.t)
 
   // Follow the playing line.
@@ -78,6 +82,14 @@ export default function RoughCut() {
     setCompose({ at, quote })
     setDraft('')
     setSheet('compose')
+  }
+  const transcribe = () => {
+    if (!ver) return
+    haptic()
+    transcribeVersion(ver.id).then(
+      () => flash('Transcript ready'),
+      () => {},
+    )
   }
   const noteHere = () => {
     const k = lineAt(lines, player.t)
@@ -184,24 +196,60 @@ export default function RoughCut() {
         <main className="scroll" style={{ padding: '8px 12px 110px' }}>
           {tab === 'transcript' && (
             <div key={'t' + ver.id} className="rise" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              {lines.length === 0 && (
+              {lines.length === 0 && (job || (ver.transcriptStatus === 'working' && isTranscribing(ver.id))) && (
+                <div className="rise" style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '18px 8px' }}>
+                  <div className="row" style={{ gap: 12 }}>
+                    <span className="spinner" />
+                    <span style={{ fontSize: 15, fontWeight: 600 }}>{job?.label ?? 'Writing the transcript'}</span>
+                  </div>
+                  <div style={{ height: 4, borderRadius: 2, background: 'rgba(127,127,127,.2)', overflow: 'hidden' }}>
+                    <div style={{ height: 4, background: 'var(--accent)', width: `${job?.pct ?? 10}%`, transition: 'width .8s var(--spring)' }} />
+                  </div>
+                  <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
+                    Usually well under a minute. You can keep listening and leave notes by time meanwhile.
+                  </p>
+                </div>
+              )}
+              {lines.length === 0 && !job && !(ver.transcriptStatus === 'working' && isTranscribing(ver.id)) && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '18px 8px' }}>
                   <p className="muted" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
-                    No transcript for this cut yet. Automatic transcripts come once a transcription service is chosen. You can paste one now, or leave notes by time while you listen.
+                    {ver.transcriptError ? `The transcript didn’t work: ${ver.transcriptError}` : 'No transcript for this cut yet.'}
                   </p>
+                  {canTranscribe() && (
+                    <button className="pill" onClick={transcribe}>
+                      <Icon name="text" />
+                      {ver.transcriptError ? 'Try again' : 'Write the transcript for me'}
+                    </button>
+                  )}
                   <button className="pill soft" onClick={() => setSheet('paste')}>
                     <Icon name="text" />
                     Paste a transcript
                   </button>
-                  <button className="pill" onClick={noteHere}>
+                  <button className="pill soft" onClick={noteHere}>
                     <Icon name="note" />
                     Note at {fmt(player.t)}
                   </button>
                 </div>
               )}
+              {speakers.length > 0 && ver.transcriptSource === 'auto' && (
+                <div className="row between" style={{ padding: '4px 8px 8px', gap: 8 }}>
+                  <span className="mono muted" style={{ fontSize: 11 }}>
+                    {speakers.length === 1 ? '1 VOICE' : `${speakers.length} VOICES`} · AUTOMATIC
+                  </span>
+                  <button
+                    className="chip sm"
+                    onClick={() => {
+                      setNames(Object.fromEntries(speakers.map((k) => [k, k])))
+                      setSheet('speakers')
+                    }}
+                  >
+                    Name the voices
+                  </button>
+                </div>
+              )}
               {lines.map((l, i) => {
                 const n = placed.filter((x) => 'line' in x.p && x.p.line === i && !x.n.done).length
-                const who = l.speaker === 'GUEST' ? '#3D5A80' : l.speaker.includes('PICKUP') ? '#8A5A00' : 'var(--accent)'
+                const who = l.speaker.includes('PICKUP') ? '#8A5A00' : speakers.indexOf(l.speaker) > 0 ? GUEST_INK[(speakers.indexOf(l.speaker) - 1) % GUEST_INK.length] : 'var(--accent)'
                 return (
                   <div key={i} id={`line-${i}`} className={'tline' + (i === active ? ' active' : '')}>
                     <button onClick={() => player.seek(l.start)}>
@@ -365,6 +413,45 @@ export default function RoughCut() {
         </div>
       </Sheet>
 
+      <Sheet open={sheet === 'speakers'} onClose={() => setSheet(null)} label="Name the voices">
+        <h2>Name the voices</h2>
+        <p>The transcript tells voices apart, not who they are. Give each one a name and it shows on every line, and on its own track in the edit.</p>
+        {speakers.map((k) => {
+          const first = lines.find((l) => l.speaker === k)
+          return (
+            <label key={k} className="field">
+              <span className="row between" style={{ gap: 8 }}>
+                <span>{k}</span>
+                {first && (
+                  <button type="button" className="chip sm" onClick={() => player.seek(first.start)}>
+                    Hear {fmt(first.start)}
+                  </button>
+                )}
+              </span>
+              <input className="input" value={names[k] ?? k} onChange={(e) => setNames({ ...names, [k]: e.target.value })} />
+              {first && (
+                <span className="muted" style={{ fontSize: 12, fontStyle: 'italic' }}>
+                  “{first.text.slice(0, 90)}
+                  {first.text.length > 90 ? '…' : ''}”
+                </span>
+              )}
+            </label>
+          )
+        })}
+        <button
+          className="pill"
+          onClick={async () => {
+            const to = new Map(Object.entries(names).map(([k, n]) => [k, n.trim().toUpperCase() || k]))
+            const v = { ...ver, transcript: ver.transcript.map((l) => ({ ...l, speaker: to.get(l.speaker) ?? l.speaker })) }
+            await saveVersion(v)
+            setSheet(null)
+            flash('Voices named')
+          }}
+        >
+          Save names
+        </button>
+      </Sheet>
+
       <Sheet open={sheet === 'paste'} onClose={() => setSheet(null)} label="Paste a transcript">
         <h2>Paste a transcript</h2>
         <p>One line per paragraph. Lines can start with a time like 3:12 and a speaker like GUEST:. Lines without a time are spread across the cut by length.</p>
@@ -373,7 +460,7 @@ export default function RoughCut() {
           className="pill"
           disabled={!paste.trim()}
           onClick={async () => {
-            await saveVersion({ ...ver, transcript: parseTranscript(paste, player.duration || ver.duration), transcriptStatus: 'done' })
+            await saveVersion({ ...ver, transcript: parseTranscript(paste, player.duration || ver.duration), transcriptStatus: 'done', transcriptSource: 'pasted', transcriptError: undefined })
             setPaste('')
             setSheet(null)
             flash('Transcript added')
@@ -386,6 +473,8 @@ export default function RoughCut() {
     </div>
   )
 }
+
+const GUEST_INK = ['#3D5A80', '#2F7A6B', '#7A4E9C', '#9C4E5E']
 
 function VersionRow({ v, k, on, latest, notes, onPick }: { v: Version; k: number; on: boolean; latest: boolean; notes: number; onPick: () => void }) {
   return (
