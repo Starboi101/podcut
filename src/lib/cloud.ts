@@ -146,3 +146,21 @@ export async function removeAudio(key: string) {
 }
 
 export const audioPublicUrl = (key: string) => (sb ? sb.storage.from('audio').getPublicUrl(path(key)).data.publicUrl : null)
+
+// ---- Delete account ------------------------------------------------------------------
+
+// Removes this person's audio files, online records and sign-in. The database
+// functions only ever act on the signed-in user (auth.uid()).
+export async function deleteMyAccount() {
+  if (!sb) throw new Error('Online storage is not set up')
+  const { data: paths, error: e1 } = await sb.rpc('my_audio_paths')
+  if (e1) throw e1
+  const list = (paths as string[] | null) ?? []
+  for (let i = 0; i < list.length; i += 100) {
+    const { error } = await sb.storage.from('audio').remove(list.slice(i, i + 100))
+    if (error) throw error
+  }
+  const { error: e2 } = await sb.rpc('delete_my_account')
+  if (e2) throw e2
+  await sb.auth.signOut({ scope: 'local' })
+}

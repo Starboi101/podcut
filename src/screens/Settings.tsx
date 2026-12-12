@@ -3,8 +3,10 @@ import { NewMenu, type SheetName } from '../components/NewMenu'
 import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toast'
 import { clearDemo, demoShowIds, loadExample } from '../lib/sample'
-import { listenerName, pull, setMyName, useData } from '../lib/store'
-import { sendSignInLink, signOut, useAccount } from '../lib/cloud'
+import { listenerName, pull, setMyName, useData, wipeDevice } from '../lib/store'
+import { openSignUp, replayOnboarding, testDeleteAccount } from './Onboarding'
+import { TEST_SIGNIN, useTestAccount } from '../lib/testAccount'
+import { deleteMyAccount, sendSignInLink, signOut, useAccount } from '../lib/cloud'
 
 export default function Settings() {
   const d = useData()
@@ -30,6 +32,7 @@ export default function Settings() {
           </h1>
         </header>
         <main className="scroll" style={{ padding: '8px 16px 120px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <AccountControls flash={flash} />
           <AccountSection flash={flash} />
 
           <Section title="You">
@@ -40,6 +43,12 @@ export default function Settings() {
             <span className="muted" style={{ fontSize: 12 }}>
               Saved when you leave the box. Applies to new notes and ideas.
             </span>
+          </Section>
+
+          <Section title="Welcome tour">
+            <button className="pill soft" style={{ alignSelf: 'flex-start' }} onClick={replayOnboarding}>
+              Show the welcome screens again
+            </button>
           </Section>
 
           <Section title="Demo shows">
@@ -117,7 +126,7 @@ function AccountSection({ flash }: { flash: (t: string) => void }) {
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState('')
   const [busy, setBusy] = useState(false)
-  if (acc.state === 'off') return null
+  if (TEST_SIGNIN || acc.state === 'off' || !acc.userId) return null
   if (!acc.userId)
     return (
       <Section title="Online">
@@ -171,9 +180,6 @@ function AccountSection({ flash }: { flash: (t: string) => void }) {
           Sync now
         </button>
       </div>
-      <button className="link muted" style={{ alignSelf: 'flex-start', fontSize: 13 }} onClick={() => void signOut().then(() => flash('Signed out. Your shows stay on this phone.'))}>
-        Sign out
-      </button>
     </Section>
   )
 }
@@ -184,5 +190,130 @@ function Section({ title, children }: { title: string; children: React.ReactNode
       <h2 className="eyebrow">{title}</h2>
       {children}
     </section>
+  )
+}
+
+// Deletes the online account (shows, audio, sign-in) and wipes this phone, then
+// starts again from the welcome screens. Two taps, with a typed confirmation.
+function DeleteAccount({ flash }: { flash: (t: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [word, setWord] = useState('')
+  const [busy, setBusy] = useState(false)
+  if (!open)
+    return (
+      <button className="link" style={{ alignSelf: 'flex-start', fontSize: 13, color: '#9A2B12', fontWeight: 600 }} onClick={() => setOpen(true)}>
+        Delete account
+      </button>
+    )
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, borderRadius: 16, background: '#F7E6E0' }}>
+      <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
+        This deletes your account, every show, episode, idea and note saved online, and your uploaded audio. It also wipes podcut on this phone and takes you back to the welcome screens. It can’t be undone.
+      </p>
+      <label className="field" style={{ fontSize: 13 }}>
+        Type DELETE to confirm
+        <input className="input" value={word} onChange={(e) => setWord(e.target.value)} autoCapitalize="characters" placeholder="DELETE" />
+      </label>
+      <div className="row" style={{ gap: 8 }}>
+        <button
+          className="pill"
+          style={{ background: '#9A2B12', color: '#fff' }}
+          disabled={busy || word.trim().toUpperCase() !== 'DELETE'}
+          onClick={async () => {
+            setBusy(true)
+            try {
+              await deleteMyAccount()
+              await wipeDevice()
+              window.location.replace(window.location.pathname)
+            } catch (e) {
+              flash((e as Error).message || 'Couldn’t delete the account')
+              setBusy(false)
+            }
+          }}
+        >
+          {busy ? 'Deleting…' : 'Delete everything'}
+        </button>
+        <button className="pill soft" onClick={() => (setOpen(false), setWord(''))}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// Always at the top of the You page: who you are, and the ways out.
+function AccountControls({ flash }: { flash: (t: string) => void }) {
+  if (TEST_SIGNIN) return <TestAccountControls />
+  return <RealAccountControls flash={flash} />
+}
+
+// Test mode: a pretend account kept on this phone. Delete sends testers back to onboarding.
+function TestAccountControls() {
+  const email = useTestAccount()
+  return (
+    <Section title="Account">
+      {email ? (
+        <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{email}</span>
+      ) : (
+        <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
+          You’re not signed in.
+        </p>
+      )}
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        {!email && (
+          <button className="pill" onClick={openSignUp}>
+            Sign in or create account
+          </button>
+        )}
+        <button className="pill soft" style={{ color: '#9A2B12' }} onClick={testDeleteAccount}>
+          Delete account
+        </button>
+      </div>
+      <span className="muted mono" style={{ fontSize: 11 }}>
+        Test mode: sign-in is pretend and Delete account removes nothing. It takes you back to the welcome screens.
+      </span>
+    </Section>
+  )
+}
+
+function RealAccountControls({ flash }: { flash: (t: string) => void }) {
+  const acc = useAccount()
+  const [sure, setSure] = useState(false)
+  if (acc.userId)
+    return (
+      <Section title="Account">
+        <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{acc.email}</span>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <button className="pill soft" onClick={() => void signOut().then(() => flash('Signed out. Your shows stay on this phone.'))}>
+            Sign out
+          </button>
+        </div>
+        <DeleteAccount flash={flash} />
+      </Section>
+    )
+  return (
+    <Section title="Account">
+      <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
+        You’re not signed in. Everything is on this phone only.
+      </p>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        {acc.state !== 'off' && (
+          <button className="pill" onClick={openSignUp}>
+            Sign in or create account
+          </button>
+        )}
+        <button
+          className="pill soft"
+          style={{ color: sure ? '#fff' : '#9A2B12', background: sure ? '#9A2B12' : undefined }}
+          onClick={async () => {
+            if (!sure) return setSure(true)
+            await wipeDevice()
+            window.location.replace(window.location.pathname)
+          }}
+        >
+          {sure ? 'Tap again: wipe this phone and start over' : 'Reset app'}
+        </button>
+      </div>
+    </Section>
   )
 }

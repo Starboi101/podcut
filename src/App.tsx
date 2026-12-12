@@ -8,6 +8,7 @@ import Ideas from './screens/Ideas'
 import Library from './screens/Library'
 import Listener from './screens/Listener'
 import Missing from './screens/Missing'
+import { FirstRun } from './screens/Onboarding'
 import NotesInbox from './screens/NotesInbox'
 import RoughCut from './screens/RoughCut'
 import Settings from './screens/Settings'
@@ -32,6 +33,7 @@ export default function App() {
         <Route path="/i/:slug" element={<BoardListener />} />
         <Route path="*" element={<Missing text="Nothing here." />} />
       </Routes>
+      <FirstRun />
     </HashRouter>
   )
 }
