@@ -7,13 +7,22 @@ import type { Player } from '../lib/usePlayer'
 import { fmt } from '../lib/util'
 import { Icon, PauseIcon, PlayIcon } from './Icon'
 import { useClosing } from './Sheet'
-import { sizeOf, wordsOf } from '../lib/words'
 
-export function MiniPlayer({ title, player, peaks, onOpen, duration, lines = [] }: { title: string; player: Player; peaks: number[]; onOpen: () => void; duration: number; lines?: Line[] }) {
+// Orbit: a small planet whose ring turns while the cut plays.
+function Planet({ live }: { live: boolean }) {
+  return (
+    <span className={'orb-mini' + (live ? ' live' : '')} aria-hidden="true">
+      <span className="orb-ring">
+        <i className="orb-moon" />
+      </span>
+      <span className="orb-core" />
+    </span>
+  )
+}
+
+export function MiniPlayer({ title, player, onOpen, duration }: { title: string; player: Player; peaks?: number[]; onOpen: () => void; duration: number; lines?: Line[] }) {
   const total = player.duration || duration
   const ref = useRef<HTMLDivElement>(null)
-  const words = wordsOf(lines[lineAt(lines, player.t)], peaks, total)
-  const word = words.find((w) => player.t >= w.start && player.t < w.end) ?? words[0]
   // Swipe the mini player up to open the full one.
   const drag = useDrag({
     axis: 'y',
@@ -27,12 +36,10 @@ export function MiniPlayer({ title, player, peaks, onOpen, duration, lines = [] 
   return (
     <div ref={ref} className="mini rise" {...drag}>
       <button onClick={onOpen} aria-label="Open the full player" style={{ flex: 1, minWidth: 0, height: 52, display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left' }}>
-        <span className={'mini-word' + (player.playing ? ' live' : '')} aria-hidden="true">
-          <span key={word ? word.text + word.start : 'none'}>{word ? word.text.replace(/[.,!?;:"“”]/g, '') : '♪'}</span>
-        </span>
+        <Planet live={player.playing} />
         <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, flex: 1 }}>
           <span className="serif" style={{ fontSize: 15, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</span>
-          <span className="mono" style={{ fontSize: 11, color: '#B9B5AC' }}>
+          <span className="mono" style={{ fontSize: 11, color: '#B9B5C8' }}>
             {fmt(player.t)} / {fmt(total)}
           </span>
         </span>
@@ -44,21 +51,23 @@ export function MiniPlayer({ title, player, peaks, onOpen, duration, lines = [] 
   )
 }
 
-// Seek bar drawn as a squiggle: the played part wiggles while it plays.
-function SquiggleSeek({ progress, live, onSeek }: { progress: number; live: boolean; onSeek: (f: number) => void }) {
-  const pct = `${Math.max(0, Math.min(1, progress)) * 100}%`
+// Seek bar as a line of dots: played dots glow, the current one is a planet.
+const DOT_COUNT = 30
+function DotSeek({ progress, onSeek }: { progress: number; onSeek: (f: number) => void }) {
+  const p = Math.max(0, Math.min(1, progress))
+  const at = Math.round(p * (DOT_COUNT - 1))
   const seekFrom = (e: React.PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
     onSeek(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)))
   }
   return (
     <div
-      className="seekbar"
+      className="seekbar dotseek"
       role="slider"
       aria-label="Seek in the cut"
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={Math.round(progress * 100)}
+      aria-valuenow={Math.round(p * 100)}
       tabIndex={0}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId)
@@ -66,17 +75,44 @@ function SquiggleSeek({ progress, live, onSeek }: { progress: number; live: bool
       }}
       onPointerMove={(e) => e.buttons && seekFrom(e)}
       onKeyDown={(e) => {
-        if (e.key === 'ArrowRight') onSeek(Math.min(1, progress + 0.02))
-        if (e.key === 'ArrowLeft') onSeek(Math.max(0, progress - 0.02))
+        if (e.key === 'ArrowRight') onSeek(Math.min(1, p + 0.02))
+        if (e.key === 'ArrowLeft') onSeek(Math.max(0, p - 0.02))
       }}
     >
-      <span className="seek-rest" style={{ left: pct }} />
-      <span className="seek-played" style={{ width: pct }}>
-        <svg className={live ? 'live' : ''} width="1200" height="16" viewBox="0 0 1200 16" aria-hidden="true">
-          <path d={'M0 8' + ' q6 -7 12 0 t12 0'.repeat(50)} />
-        </svg>
-      </span>
-      <span className="seek-head" style={{ left: pct }} />
+      {Array.from({ length: DOT_COUNT }, (_, i) => (
+        <i key={i} className={i === at ? 'head' : i < at ? 'played' : ''} />
+      ))}
+    </div>
+  )
+}
+
+// The full player's centre: three rings with moons around a beating planet.
+// Everything turns only while the cut plays.
+const STARS = Array.from({ length: 24 }, (_, i) => ({ x: (i * 37) % 100, y: (i * 53) % 100, d: (i % 6) * 0.5 }))
+const SPARKS = Array.from({ length: 12 }, (_, i) => ({ a: i * 30 + (i % 3) * 7, d: i * 0.19 }))
+function Orbit({ live }: { live: boolean }) {
+  return (
+    <div className={'orbit' + (live ? ' live' : '')} aria-hidden="true">
+      <div className="orbit-sys">
+        <span className="orbit-ring r3">
+          <i className="orb-moon" />
+        </span>
+        <span className="orbit-ring r2">
+          <i className="orb-moon" />
+        </span>
+        <span className="orbit-ring r1">
+          <i className="orb-moon" />
+        </span>
+        {SPARKS.map((k, i) => (
+          <span key={i} className="orbit-spark" style={{ transform: `rotate(${k.a}deg)` }}>
+            <i style={{ animationDelay: `${k.d}s` }} />
+          </span>
+        ))}
+        <span className="orbit-core">
+          <i />
+          <b />
+        </span>
+      </div>
     </div>
   )
 }
@@ -90,7 +126,6 @@ export function FullPlayer({
   badge,
   lines,
   player,
-  peaks,
   duration,
   onNote,
   up,
@@ -101,7 +136,7 @@ export function FullPlayer({
   badge: string
   lines: Line[]
   player: Player
-  peaks: number[]
+  peaks?: number[]
   duration: number
   onNote?: () => void
   // Swipe up to bring another screen forward from behind (the Edit room).
@@ -170,7 +205,6 @@ export function FullPlayer({
   const total = player.duration || duration
   const k = lineAt(lines, player.t)
   const cur = lines[k]
-  const words = wordsOf(cur, peaks, total)
   const go = (dir: -1 | 1) => {
     if (lines.length) {
       const target = dir < 0 ? (cur && player.t - cur.start > 2 ? k : k - 1) : k + 1
@@ -191,26 +225,18 @@ export function FullPlayer({
             {badge} · {player.rate}×
           </span>
         </div>
-        <p key={k} className="spoken" aria-live="polite">
-          {words.length ? (
-            words.map((w, i) => {
-              const size = sizeOf(w, words.length)
-              const state = player.t >= w.end ? ' said' : player.t >= w.start ? ' now' : ''
-              return (
-                <span key={i} className={'sw' + state} style={{ fontSize: size, fontWeight: size > 38 ? 800 : 400, fontStyle: size > 38 ? 'italic' : 'normal', animationDelay: `${i * 35}ms` }}>
-                  {w.text}
-                </span>
-              )
-            })
-          ) : (
-            <span className="sw said" style={{ fontSize: 24, fontStyle: 'italic', color: '#8A867D' }}>
-              {lines.length ? '…' : 'No transcript for this cut yet. Paste one and the words will play here.'}
-            </span>
-          )}
+        <span className="orb-stars" aria-hidden="true">
+          {STARS.map((st, i) => (
+            <i key={i} style={{ left: `${st.x}%`, top: `${st.y}%`, animationDelay: `${st.d}s` }} />
+          ))}
+        </span>
+        <Orbit live={player.playing} />
+        <p key={k} className="orb-line" aria-live="polite">
+          {cur ? cur.text : lines.length ? '…' : 'No transcript for this cut yet.'}
         </p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <SquiggleSeek progress={player.t / (total || 1)} live={player.playing} onSeek={(f) => player.seek(f * total)} />
-          <div className="mono" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#B9B5AC' }}>
+          <DotSeek progress={player.t / (total || 1)} onSeek={(f) => player.seek(f * total)} />
+          <div className="mono" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#B9B5C8' }}>
             <span>{fmt(player.t)}</span>
             <span>-{fmt(total - player.t)}</span>
           </div>
@@ -219,8 +245,8 @@ export function FullPlayer({
           <button className="word-btn" onClick={() => go(-1)} aria-label={lines.length ? 'Previous line' : 'Back 15 seconds'}>
             ← {lines.length ? 'line' : '15s'}
           </button>
-          <button className="say-btn" onClick={player.toggle}>
-            {player.playing ? 'pause' : 'play'}
+          <button className="say-btn" onClick={player.toggle} aria-label={player.playing ? 'Pause' : 'Play'}>
+            {player.playing ? <PauseIcon /> : <PlayIcon />}
           </button>
           <button className="word-btn" onClick={() => go(1)} aria-label={lines.length ? 'Next line' : 'Forward 15 seconds'}>
             {lines.length ? 'line' : '15s'} →
