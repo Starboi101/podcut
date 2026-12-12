@@ -175,6 +175,7 @@ export default function Listener() {
         open={sheet === 'player'}
         onClose={() => setSheet(null)}
         palette={show?.palette ?? 0}
+        show={show?.name}
         title={ep.title}
         badge={`v${ver.number}`}
         lines={lines}

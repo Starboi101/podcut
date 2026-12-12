@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Cover } from './Cover'
 import { animate, ghostAt, parts, reset, takeOver, useDrag } from '../lib/gestures'
 import { lineAt } from '../lib/match'
@@ -52,162 +52,78 @@ export function MiniPlayer({ title, player, onOpen, duration }: { title: string;
   )
 }
 
-// Seek bar as a line of dots: played dots glow, the current one is a planet.
-const DOT_COUNT = 30
-function DotSeek({ progress, onSeek }: { progress: number; onSeek: (f: number) => void }) {
+// The show's art as a disc that takes whatever room the card has left.
+function Art({ palette, live }: { palette: number; live: boolean }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState(0)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setSize(Math.floor(Math.min(el.clientWidth, el.clientHeight, 280))))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return (
+    <div ref={box} className="calm-artbox">
+      {size > 40 && (
+        <span className={'calm-art' + (live ? ' live' : '')} style={{ width: size, height: size }}>
+          <Cover palette={palette} size={size} radius={size / 2} />
+        </span>
+      )}
+    </div>
+  )
+}
+
+// A thin line waveform that slides under a fixed playhead: what you've heard
+// on the left, what's coming dimmer on the right. Drag it to scrub.
+const BAR = 4 // px per bar
+function LineWave({ peaks, progress, onScrub }: { peaks: number[]; progress: number; onScrub: (f: number) => void }) {
+  const bars = useMemo(() => {
+    const n = Math.max(90, Math.min(360, peaks.length * 3))
+    return Array.from({ length: n }, (_, i) => {
+      const f = (i / n) * (peaks.length || 1)
+      const a = peaks[Math.floor(f)] ?? 0.4
+      const b = peaks[Math.min(peaks.length - 1, Math.floor(f) + 1)] ?? a
+      const v = a + (b - a) * (f % 1)
+      return Math.max(0.06, v * (0.75 + 0.25 * Math.sin(i * 2.3)))
+    })
+  }, [peaks])
+  const W = bars.length * BAR
   const p = Math.max(0, Math.min(1, progress))
-  const at = Math.round(p * (DOT_COUNT - 1))
-  const seekFrom = (e: React.PointerEvent<HTMLDivElement>) => {
-    const r = e.currentTarget.getBoundingClientRect()
-    onSeek(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)))
-  }
+  const drag = useRef<{ x: number; p: number } | null>(null)
+  const at = Math.round(p * bars.length)
   return (
     <div
-      className="seekbar dotseek"
+      className="linewave seekbar"
       role="slider"
-      aria-label="Seek in the cut"
+      aria-label="Scrub through the cut"
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(p * 100)}
       tabIndex={0}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId)
-        seekFrom(e)
+        drag.current = { x: e.clientX, p }
       }}
-      onPointerMove={(e) => e.buttons && seekFrom(e)}
+      onPointerMove={(e) => {
+        if (!drag.current) return
+        onScrub(Math.max(0, Math.min(1, drag.current.p - (e.clientX - drag.current.x) / W)))
+      }}
+      onPointerUp={() => (drag.current = null)}
+      onPointerCancel={() => (drag.current = null)}
       onKeyDown={(e) => {
-        if (e.key === 'ArrowRight') onSeek(Math.min(1, p + 0.02))
-        if (e.key === 'ArrowLeft') onSeek(Math.max(0, p - 0.02))
+        if (e.key === 'ArrowRight') onScrub(Math.min(1, p + 0.02))
+        if (e.key === 'ArrowLeft') onScrub(Math.max(0, p - 0.02))
       }}
     >
-      {Array.from({ length: DOT_COUNT }, (_, i) => (
-        <i key={i} className={i === at ? 'head' : i < at ? 'played' : ''} />
-      ))}
-    </div>
-  )
-}
-
-const STARS = Array.from({ length: 24 }, (_, i) => ({ x: (i * 37) % 100, y: (i * 53) % 100, d: (i % 6) * 0.5 }))
-
-// The full player's centre: the show's art inside a ring of bars that moves with
-// the sound. Bars are mirrored left and right, bass at the top, and glow warmer
-// the louder they are. Without live audio data it follows the waveform instead.
-const BARS = 64 // per half
-function Spectrum({ player, peaks, total, palette }: { player: Player; peaks: number[]; total: number; palette: number }) {
-  const canvas = useRef<HTMLCanvasElement>(null)
-  const wrap = useRef<HTMLDivElement>(null)
-  const [side, setSide] = useState(0)
-  const live = useRef({ player, peaks, total })
-  live.current = { player, peaks, total }
-  useEffect(() => {
-    const w = wrap.current
-    if (!w) return
-    const ro = new ResizeObserver(() => setSide(Math.floor(Math.min(w.clientWidth, w.clientHeight))))
-    ro.observe(w)
-    return () => ro.disconnect()
-  }, [])
-  useEffect(() => {
-    const c = canvas.current
-    if (!c || !side) return
-    const dpr = window.devicePixelRatio || 1
-    c.width = side * dpr
-    c.height = side * dpr
-    const g = c.getContext('2d')!
-    g.setTransform(dpr, 0, 0, dpr, 0, 0)
-    const bins = new Uint8Array(256)
-    const level = new Float32Array(BARS) // smoothed bar heights 0..1
-    let raf = 0
-    let spin = 0
-    const draw = (now: number) => {
-      const { player: pl, peaks: pk, total: tot } = live.current
-      const an = pl.playing ? pl.analyser() : null
-      let avg = 0
-      if (an) {
-        an.getByteFrequencyData(bins)
-        for (let k = 1; k < 96; k++) avg = Math.max(avg, bins[k]!)
-        avg /= 255 // the loudest band: how loud the voice is right now
-      }
-      const t = pl.t
-      for (let i = 0; i < BARS; i++) {
-        let v: number
-        if (an) {
-          // Log-spaced bins over the voice range (~80 Hz to ~7 kHz), with the
-          // quieter highs lifted, and a share of the overall level so the whole
-          // ring moves with the voice.
-          const k = Math.min(bins.length - 1, Math.round(1 + Math.pow(80, i / (BARS - 1))))
-          const f = (bins[k]! / 255) * (1 + (i / BARS) * 1.4)
-          v = Math.min(1, Math.max(f, avg * (0.3 + 0.55 * Math.abs(Math.sin(i * 0.47 + now / 260) * Math.sin(i * 0.19 - now / 470)))))
-        } else if (pl.playing) {
-          const loud = pk.length && tot ? (pk[Math.min(pk.length - 1, Math.floor((t / tot) * pk.length))] ?? 0.5) : 0.5
-          v = loud * (0.35 + 0.65 * Math.abs(Math.sin(i * 0.55 + now / 260) * Math.sin(i * 0.21 - now / 410))) * (1 - i / BARS / 2)
-        } else v = 0.04 + 0.03 * Math.sin(i * 0.5 + now / 900)
-        level[i] = level[i]! + (v - level[i]!) * (v > level[i]! ? 0.5 : 0.12)
-      }
-      const bass = (level[0]! + level[1]! + level[2]! + level[3]!) / 4
-      if (artRef.current) artRef.current.style.transform = `scale(${1 + bass * 0.07})`
-      spin += pl.playing ? 0.0016 : 0.0004
-      const cx = side / 2
-      const r0 = side * 0.3
-      const span = side * 0.17
-      g.clearRect(0, 0, side, side)
-      // Soft halo that breathes with the bass.
-      const halo = g.createRadialGradient(cx, cx, r0 * 0.9, cx, cx, Math.min(cx, r0 + span * (0.6 + bass)))
-      halo.addColorStop(0, `rgba(180,68,26,${0.18 + bass * 0.35})`)
-      halo.addColorStop(1, 'rgba(180,68,26,0)')
-      g.fillStyle = halo
-      g.beginPath()
-      g.arc(cx, cx, cx, 0, Math.PI * 2)
-      g.fill()
-      g.lineCap = 'round'
-      const step = Math.PI / BARS
-      const bw = Math.max(2, ((2 * Math.PI * r0) / (BARS * 2)) * 0.5)
-      for (let i = 0; i < BARS; i++) {
-        const v = level[i]!
-        const len = 3 + v * span
-        for (const dir of [1, -1]) {
-          const ang = -Math.PI / 2 + dir * (i + 0.5) * step + spin
-          const x0 = cx + Math.cos(ang) * r0
-          const y0 = cx + Math.sin(ang) * r0
-          const x1 = cx + Math.cos(ang) * (r0 + len)
-          const y1 = cx + Math.sin(ang) * (r0 + len)
-          g.strokeStyle = `hsl(${22 - v * 10}, ${70 + v * 25}%, ${48 + v * 22}%)`
-          g.lineWidth = bw
-          g.beginPath()
-          g.moveTo(x0, y0)
-          g.lineTo(x1, y1)
-          g.stroke()
-          // A small dot riding the tip.
-          if (v > 0.25) {
-            g.fillStyle = `rgba(255,236,220,${Math.min(1, v)})`
-            g.beginPath()
-            g.arc(cx + Math.cos(ang) * (r0 + len + bw * 1.6), cx + Math.sin(ang) * (r0 + len + bw * 1.6), bw * 0.45, 0, Math.PI * 2)
-            g.fill()
-          }
-        }
-      }
-      // Thin inner ring.
-      g.strokeStyle = 'rgba(255,255,255,.14)'
-      g.lineWidth = 1
-      g.beginPath()
-      g.arc(cx, cx, r0 - 6, 0, Math.PI * 2)
-      g.stroke()
-      raf = requestAnimationFrame(draw)
-    }
-    raf = requestAnimationFrame(draw)
-    return () => cancelAnimationFrame(raf)
-  }, [side])
-  const artRef = useRef<HTMLSpanElement>(null)
-  const art = Math.round(side * 0.5)
-  return (
-    <div ref={wrap} className="spectrum" aria-hidden="true">
-      <div className="spectrum-sys" style={{ width: side, height: side }}>
-        <canvas ref={canvas} style={{ width: side, height: side }} />
-        {side > 0 && (
-          <span ref={artRef} className="spectrum-art" style={{ width: art, height: art, marginLeft: -art / 2, marginTop: -art / 2 }}>
-            <Cover palette={palette} size={art} radius={art / 2} />
-          </span>
-        )}
-      </div>
+      <svg width={W} height="56" viewBox={`0 0 ${W} 56`} style={{ transform: `translateX(${-p * W}px)` }} aria-hidden="true">
+        {bars.map((v, i) => {
+          const h = Math.max(1.5, v * 46)
+          return <rect key={i} x={i * BAR + 1} y={28 - h / 2} width="1.5" height={h} rx="0.75" className={i < at ? 'heard' : ''} />
+        })}
+      </svg>
+      <span className="linewave-base" />
+      <span className="linewave-head" />
     </div>
   )
 }
@@ -218,6 +134,7 @@ export function FullPlayer({
   open,
   onClose,
   palette = 0,
+  show,
   title,
   peaks = [],
   badge,
@@ -230,6 +147,7 @@ export function FullPlayer({
   open: boolean
   onClose: () => void
   palette?: number
+  show?: string
   title: string
   badge: string
   lines: Line[]
@@ -310,74 +228,84 @@ export function FullPlayer({
       if (l) player.seek(l.start)
     } else player.seek(player.t + dir * 15)
   }
+  const goEdit = () => {
+    if (!up) return
+    els.current = parts(ref.current, up.ghost)
+    styleAll([els.current.ghost], { transition: 'none' })
+    ghostAt(els.current.ghost, 0)
+    requestAnimationFrame(() => requestAnimationFrame(goUp))
+  }
+  const nextSpeed = () => player.setRate(SPEEDS[(SPEEDS.indexOf(player.rate) + 1) % SPEEDS.length]!)
   return (
     <>
       <button className={'backdrop' + (closing ? ' closing' : '')} aria-label="Close the player" onClick={onClose} />
-      <div ref={ref} className={'player' + (closing ? ' closing' : '')} role="dialog" aria-label="Player" {...drag}>
-        <button onClick={onClose} aria-label="Close the player" style={{ alignSelf: 'center', width: 64, height: 24, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <span style={{ width: 40, height: 5, borderRadius: 3, background: '#4A4844' }} />
+      <div ref={ref} className={'player calm' + (closing ? ' closing' : '')} role="dialog" aria-label="Player" {...drag}>
+        <button onClick={onClose} aria-label="Close the player" className="calm-grip">
+          <span />
         </button>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, textAlign: 'center' }}>
-          <span style={{ fontSize: 15, fontWeight: 600 }}>{title}</span>
-          <span className="mono" style={{ fontSize: 11, padding: '3px 8px', borderRadius: 6, background: '#2A2926', color: 'var(--peach)' }}>
-            {badge} · {player.rate}×
+        <div className="calm-card">
+          <div className="calm-title">
+            <span className="serif">{title}</span>
+            <span className="mono">
+              {show ? `${show} · ` : ''}
+              {badge}
+            </span>
+          </div>
+          <Art palette={palette} live={player.playing} />
+          <LineWave peaks={peaks} progress={player.t / (total || 1)} onScrub={(f) => player.seek(f * total)} />
+          <span className="mono calm-time">
+            {fmt(player.t)} / {fmt(total)}
           </span>
-        </div>
-        <span className="orb-stars" aria-hidden="true">
-          {STARS.map((st, i) => (
-            <i key={i} style={{ left: `${st.x}%`, top: `${st.y}%`, animationDelay: `${st.d}s` }} />
-          ))}
-        </span>
-        <Spectrum player={player} peaks={peaks} total={total} palette={palette} />
-        <p key={k} className="orb-line" aria-live="polite">
-          {cur ? cur.text : lines.length ? '…' : 'No transcript for this cut yet.'}
-        </p>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <DotSeek progress={player.t / (total || 1)} onSeek={(f) => player.seek(f * total)} />
-          <div className="mono" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#B9B5C8' }}>
-            <span>{fmt(player.t)}</span>
-            <span>-{fmt(total - player.t)}</span>
+          <div className="calm-keys">
+            <button className="calm-small mono" onClick={nextSpeed} aria-label={`Speed ${player.rate}×, tap to change`}>
+              {player.rate}×
+            </button>
+            <button className="calm-skip" onClick={() => go(-1)} aria-label={lines.length ? 'Previous line' : 'Back 15 seconds'}>
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M11 6v12L2.5 12zM21 6v12l-8.5-6z" />
+              </svg>
+            </button>
+            <button className={'calm-play' + (player.playing ? ' on' : '')} onClick={player.toggle} aria-label={player.playing ? 'Pause' : 'Play'}>
+              {player.playing ? <PauseIcon size={26} /> : <PlayIcon size={28} />}
+            </button>
+            <button className="calm-skip" onClick={() => go(1)} aria-label={lines.length ? 'Next line' : 'Forward 15 seconds'}>
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M13 6v12l8.5-6zM3 6v12l8.5-6z" />
+              </svg>
+            </button>
+            <button className={'calm-small' + (player.loop ? ' on' : '')} onClick={() => player.setLoop(!player.loop)} aria-label="Repeat" aria-pressed={player.loop}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M17 2l4 4-4 4" />
+                <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+                <path d="M7 22l-4-4 4-4" />
+                <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+              </svg>
+            </button>
           </div>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <button className="word-btn" onClick={() => go(-1)} aria-label={lines.length ? 'Previous line' : 'Back 15 seconds'}>
-            ← {lines.length ? 'line' : '15s'}
-          </button>
-          <button className="say-btn" onClick={player.toggle} aria-label={player.playing ? 'Pause' : 'Play'}>
-            {player.playing ? <PauseIcon /> : <PlayIcon />}
-          </button>
-          <button className="word-btn" onClick={() => go(1)} aria-label={lines.length ? 'Next line' : 'Forward 15 seconds'}>
-            {lines.length ? 'line' : '15s'} →
-          </button>
-        </div>
-        <div className="row" style={{ justifyContent: 'center', gap: 4 }}>
-          {SPEEDS.map((sp) => (
-            <button key={sp} onClick={() => player.setRate(sp)} aria-pressed={player.rate === sp} className={'speed' + (player.rate === sp ? ' on' : '')}>
-              {sp}×
-            </button>
-          ))}
-        </div>
-        {onNote && (
-          <button className="pill light" onClick={onNote}>
-            <Icon name="note" />
-            Leave a note at {fmt(player.t)}
-          </button>
-        )}
-        {up && (
-          <button
-            className="swipe-hint"
-            onClick={() => {
-              els.current = parts(ref.current, up.ghost)
-              styleAll([els.current.ghost], { transition: 'none' })
-              ghostAt(els.current.ghost, 0)
-              requestAnimationFrame(() => requestAnimationFrame(goUp))
-            }}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M6 15l6-6 6 6" />
-            </svg>
-            {up.label}
-          </button>
+        {(onNote || up) && (
+          <div className="calm-actions">
+            {onNote && (
+              <button onClick={onNote}>
+                <Icon name="note" />
+                <span>leave a note</span>
+                <em className="mono">at {fmt(player.t)}</em>
+              </button>
+            )}
+            {onNote && up && <i aria-hidden="true" />}
+            {up && (
+              <button onClick={goEdit}>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                  <path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0" />
+                  <circle cx="16" cy="7" r="2" />
+                  <circle cx="10" cy="12" r="2" />
+                  <circle cx="18" cy="17" r="2" />
+                </svg>
+                <span>edit</span>
+                <em className="mono">or swipe up</em>
+              </button>
+            )}
+          </div>
         )}
       </div>
     </>
