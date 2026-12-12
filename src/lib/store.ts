@@ -469,3 +469,14 @@ export function useShared(slug: string | undefined): SharedView {
     },
   }
 }
+
+// ---- Start over ----------------------------------------------------------------------
+
+/** Wipes everything podcut keeps on this device (records, audio, settings), so the
+ *  next open is a first open: onboarding and the demo shows come back. */
+export async function wipeDevice() {
+  const { clear } = await import('idb-keyval')
+  await clear(records)
+  await clear(audio)
+  for (const k of Object.keys(localStorage)) if (k.startsWith('podcut') || k.startsWith('sb-')) localStorage.removeItem(k)
+}

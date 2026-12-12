@@ -3,9 +3,9 @@ import { NewMenu, type SheetName } from '../components/NewMenu'
 import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toast'
 import { clearDemo, demoShowIds, loadExample } from '../lib/sample'
-import { listenerName, pull, setMyName, useData } from '../lib/store'
+import { listenerName, pull, setMyName, useData, wipeDevice } from '../lib/store'
 import { replayOnboarding } from './Onboarding'
-import { sendSignInLink, signOut, useAccount } from '../lib/cloud'
+import { deleteMyAccount, sendSignInLink, signOut, useAccount } from '../lib/cloud'
 
 export default function Settings() {
   const d = useData()
@@ -178,6 +178,7 @@ function AccountSection({ flash }: { flash: (t: string) => void }) {
           Sync now
         </button>
       </div>
+      <DeleteAccount flash={flash} />
       <button className="link muted" style={{ alignSelf: 'flex-start', fontSize: 13 }} onClick={() => void signOut().then(() => flash('Signed out. Your shows stay on this phone.'))}>
         Sign out
       </button>
@@ -191,5 +192,53 @@ function Section({ title, children }: { title: string; children: React.ReactNode
       <h2 className="eyebrow">{title}</h2>
       {children}
     </section>
+  )
+}
+
+// Deletes the online account (shows, audio, sign-in) and wipes this phone, then
+// starts again from the welcome screens. Two taps, with a typed confirmation.
+function DeleteAccount({ flash }: { flash: (t: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [word, setWord] = useState('')
+  const [busy, setBusy] = useState(false)
+  if (!open)
+    return (
+      <button className="link" style={{ alignSelf: 'flex-start', fontSize: 13, color: '#9A2B12', fontWeight: 600 }} onClick={() => setOpen(true)}>
+        Delete account
+      </button>
+    )
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, borderRadius: 16, background: '#F7E6E0' }}>
+      <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
+        This deletes your account, every show, episode, idea and note saved online, and your uploaded audio. It also wipes podcut on this phone and takes you back to the welcome screens. It can’t be undone.
+      </p>
+      <label className="field" style={{ fontSize: 13 }}>
+        Type DELETE to confirm
+        <input className="input" value={word} onChange={(e) => setWord(e.target.value)} autoCapitalize="characters" placeholder="DELETE" />
+      </label>
+      <div className="row" style={{ gap: 8 }}>
+        <button
+          className="pill"
+          style={{ background: '#9A2B12', color: '#fff' }}
+          disabled={busy || word.trim().toUpperCase() !== 'DELETE'}
+          onClick={async () => {
+            setBusy(true)
+            try {
+              await deleteMyAccount()
+              await wipeDevice()
+              window.location.replace(window.location.pathname)
+            } catch (e) {
+              flash((e as Error).message || 'Couldn’t delete the account')
+              setBusy(false)
+            }
+          }}
+        >
+          {busy ? 'Deleting…' : 'Delete everything'}
+        </button>
+        <button className="pill soft" onClick={() => (setOpen(false), setWord(''))}>
+          Cancel
+        </button>
+      </div>
+    </div>
   )
 }
