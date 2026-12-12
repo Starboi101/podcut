@@ -38,6 +38,14 @@ export function replayOnboarding() {
   setOpen(true)
 }
 
+/** Opens the onboarding straight at the sign-up step. */
+export function openSignUp() {
+  localStorage.removeItem(DONE_KEY)
+  localStorage.setItem(STEP_KEY, '2')
+  localStorage.removeItem(EMAIL_KEY)
+  setOpen(true)
+}
+
 function finish() {
   localStorage.setItem(DONE_KEY, '1')
   localStorage.removeItem(STEP_KEY)
