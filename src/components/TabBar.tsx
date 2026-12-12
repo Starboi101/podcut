@@ -5,7 +5,7 @@ import { haptic } from '../lib/util'
 export type TabId = 'library' | 'ideas' | 'notes' | 'settings'
 
 // Orbit: each tab is a little constellation of dots. The tab you're on lights up
-// and slowly turns; New is the orange one in the middle of the island.
+// and slowly turns. New sits beside the island as an orange button.
 type Dot = [x: number, y: number, size: number]
 const DOTS: Record<TabId | 'new', Dot[]> = {
   library: [[2, 2, 8], [14, 2, 8], [2, 14, 8], [14, 14, 8]],
@@ -49,10 +49,12 @@ export function TabBar({ current, onNew }: { current: TabId; onNew: () => void }
     </Link>
   )
   return (
-    <nav className="island rise" aria-label="Main">
-      {TABS.slice(0, 2).map(tab)}
+    <>
+      <nav className="island rise" aria-label="Main">
+        {TABS.map(tab)}
+      </nav>
       <button
-        className="orb-tab tap"
+        className="island-new rise"
         aria-label="New: record an idea, upload a cut, make a clip or a show"
         onClick={() => {
           haptic()
@@ -60,9 +62,7 @@ export function TabBar({ current, onNew }: { current: TabId; onNew: () => void }
         }}
       >
         <Constellation id="new" on={false} />
-        <span className="orb-label">new</span>
       </button>
-      {TABS.slice(2).map(tab)}
-    </nav>
+    </>
   )
 }

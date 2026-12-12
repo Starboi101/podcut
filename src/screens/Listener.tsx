@@ -174,6 +174,7 @@ export default function Listener() {
       <FullPlayer
         open={sheet === 'player'}
         onClose={() => setSheet(null)}
+        palette={show?.palette ?? 0}
         title={ep.title}
         badge={`v${ver.number}`}
         lines={lines}

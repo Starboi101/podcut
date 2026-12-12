@@ -1,4 +1,5 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Cover } from './Cover'
 import { animate, ghostAt, parts, reset, takeOver, useDrag } from '../lib/gestures'
 import { lineAt } from '../lib/match'
 import { clamp, rubber, styleAll } from '../lib/motion'
@@ -86,32 +87,126 @@ function DotSeek({ progress, onSeek }: { progress: number; onSeek: (f: number) =
   )
 }
 
-// The full player's centre: three rings with moons around a beating planet.
-// Everything turns only while the cut plays.
 const STARS = Array.from({ length: 24 }, (_, i) => ({ x: (i * 37) % 100, y: (i * 53) % 100, d: (i % 6) * 0.5 }))
-const SPARKS = Array.from({ length: 12 }, (_, i) => ({ a: i * 30 + (i % 3) * 7, d: i * 0.19 }))
-function Orbit({ live }: { live: boolean }) {
+
+// The full player's centre: the show's art inside a ring of bars that moves with
+// the sound. Bars are mirrored left and right, bass at the top, and glow warmer
+// the louder they are. Without live audio data it follows the waveform instead.
+const BARS = 64 // per half
+function Spectrum({ player, peaks, total, palette }: { player: Player; peaks: number[]; total: number; palette: number }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const wrap = useRef<HTMLDivElement>(null)
+  const [side, setSide] = useState(0)
+  const live = useRef({ player, peaks, total })
+  live.current = { player, peaks, total }
+  useEffect(() => {
+    const w = wrap.current
+    if (!w) return
+    const ro = new ResizeObserver(() => setSide(Math.floor(Math.min(w.clientWidth, w.clientHeight))))
+    ro.observe(w)
+    return () => ro.disconnect()
+  }, [])
+  useEffect(() => {
+    const c = canvas.current
+    if (!c || !side) return
+    const dpr = window.devicePixelRatio || 1
+    c.width = side * dpr
+    c.height = side * dpr
+    const g = c.getContext('2d')!
+    g.setTransform(dpr, 0, 0, dpr, 0, 0)
+    const bins = new Uint8Array(256)
+    const level = new Float32Array(BARS) // smoothed bar heights 0..1
+    let raf = 0
+    let spin = 0
+    const draw = (now: number) => {
+      const { player: pl, peaks: pk, total: tot } = live.current
+      const an = pl.playing ? pl.analyser() : null
+      let avg = 0
+      if (an) {
+        an.getByteFrequencyData(bins)
+        for (let k = 1; k < 96; k++) avg = Math.max(avg, bins[k]!)
+        avg /= 255 // the loudest band: how loud the voice is right now
+      }
+      const t = pl.t
+      for (let i = 0; i < BARS; i++) {
+        let v: number
+        if (an) {
+          // Log-spaced bins over the voice range (~80 Hz to ~7 kHz), with the
+          // quieter highs lifted, and a share of the overall level so the whole
+          // ring moves with the voice.
+          const k = Math.min(bins.length - 1, Math.round(1 + Math.pow(80, i / (BARS - 1))))
+          const f = (bins[k]! / 255) * (1 + (i / BARS) * 1.4)
+          v = Math.min(1, Math.max(f, avg * (0.3 + 0.55 * Math.abs(Math.sin(i * 0.47 + now / 260) * Math.sin(i * 0.19 - now / 470)))))
+        } else if (pl.playing) {
+          const loud = pk.length && tot ? (pk[Math.min(pk.length - 1, Math.floor((t / tot) * pk.length))] ?? 0.5) : 0.5
+          v = loud * (0.35 + 0.65 * Math.abs(Math.sin(i * 0.55 + now / 260) * Math.sin(i * 0.21 - now / 410))) * (1 - i / BARS / 2)
+        } else v = 0.04 + 0.03 * Math.sin(i * 0.5 + now / 900)
+        level[i] = level[i]! + (v - level[i]!) * (v > level[i]! ? 0.5 : 0.12)
+      }
+      const bass = (level[0]! + level[1]! + level[2]! + level[3]!) / 4
+      if (artRef.current) artRef.current.style.transform = `scale(${1 + bass * 0.07})`
+      spin += pl.playing ? 0.0016 : 0.0004
+      const cx = side / 2
+      const r0 = side * 0.3
+      const span = side * 0.17
+      g.clearRect(0, 0, side, side)
+      // Soft halo that breathes with the bass.
+      const halo = g.createRadialGradient(cx, cx, r0 * 0.9, cx, cx, Math.min(cx, r0 + span * (0.6 + bass)))
+      halo.addColorStop(0, `rgba(180,68,26,${0.18 + bass * 0.35})`)
+      halo.addColorStop(1, 'rgba(180,68,26,0)')
+      g.fillStyle = halo
+      g.beginPath()
+      g.arc(cx, cx, cx, 0, Math.PI * 2)
+      g.fill()
+      g.lineCap = 'round'
+      const step = Math.PI / BARS
+      const bw = Math.max(2, ((2 * Math.PI * r0) / (BARS * 2)) * 0.5)
+      for (let i = 0; i < BARS; i++) {
+        const v = level[i]!
+        const len = 3 + v * span
+        for (const dir of [1, -1]) {
+          const ang = -Math.PI / 2 + dir * (i + 0.5) * step + spin
+          const x0 = cx + Math.cos(ang) * r0
+          const y0 = cx + Math.sin(ang) * r0
+          const x1 = cx + Math.cos(ang) * (r0 + len)
+          const y1 = cx + Math.sin(ang) * (r0 + len)
+          g.strokeStyle = `hsl(${22 - v * 10}, ${70 + v * 25}%, ${48 + v * 22}%)`
+          g.lineWidth = bw
+          g.beginPath()
+          g.moveTo(x0, y0)
+          g.lineTo(x1, y1)
+          g.stroke()
+          // A small dot riding the tip.
+          if (v > 0.25) {
+            g.fillStyle = `rgba(255,236,220,${Math.min(1, v)})`
+            g.beginPath()
+            g.arc(cx + Math.cos(ang) * (r0 + len + bw * 1.6), cx + Math.sin(ang) * (r0 + len + bw * 1.6), bw * 0.45, 0, Math.PI * 2)
+            g.fill()
+          }
+        }
+      }
+      // Thin inner ring.
+      g.strokeStyle = 'rgba(255,255,255,.14)'
+      g.lineWidth = 1
+      g.beginPath()
+      g.arc(cx, cx, r0 - 6, 0, Math.PI * 2)
+      g.stroke()
+      raf = requestAnimationFrame(draw)
+    }
+    raf = requestAnimationFrame(draw)
+    return () => cancelAnimationFrame(raf)
+  }, [side])
+  const artRef = useRef<HTMLSpanElement>(null)
+  const art = Math.round(side * 0.5)
   return (
-    <div className={'orbit' + (live ? ' live' : '')} aria-hidden="true">
-      <div className="orbit-sys">
-        <span className="orbit-ring r3">
-          <i className="orb-moon" />
-        </span>
-        <span className="orbit-ring r2">
-          <i className="orb-moon" />
-        </span>
-        <span className="orbit-ring r1">
-          <i className="orb-moon" />
-        </span>
-        {SPARKS.map((k, i) => (
-          <span key={i} className="orbit-spark" style={{ transform: `rotate(${k.a}deg)` }}>
-            <i style={{ animationDelay: `${k.d}s` }} />
+    <div ref={wrap} className="spectrum" aria-hidden="true">
+      <div className="spectrum-sys" style={{ width: side, height: side }}>
+        <canvas ref={canvas} style={{ width: side, height: side }} />
+        {side > 0 && (
+          <span ref={artRef} className="spectrum-art" style={{ width: art, height: art, marginLeft: -art / 2, marginTop: -art / 2 }}>
+            <Cover palette={palette} size={art} radius={art / 2} />
           </span>
-        ))}
-        <span className="orbit-core">
-          <i />
-          <b />
-        </span>
+        )}
       </div>
     </div>
   )
@@ -122,7 +217,9 @@ const SPEEDS = [0.8, 1, 1.25, 1.5, 2]
 export function FullPlayer({
   open,
   onClose,
+  palette = 0,
   title,
+  peaks = [],
   badge,
   lines,
   player,
@@ -132,6 +229,7 @@ export function FullPlayer({
 }: {
   open: boolean
   onClose: () => void
+  palette?: number
   title: string
   badge: string
   lines: Line[]
@@ -230,7 +328,7 @@ export function FullPlayer({
             <i key={i} style={{ left: `${st.x}%`, top: `${st.y}%`, animationDelay: `${st.d}s` }} />
           ))}
         </span>
-        <Orbit live={player.playing} />
+        <Spectrum player={player} peaks={peaks} total={total} palette={palette} />
         <p key={k} className="orb-line" aria-live="polite">
           {cur ? cur.text : lines.length ? '…' : 'No transcript for this cut yet.'}
         </p>

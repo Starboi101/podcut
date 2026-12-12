@@ -792,7 +792,7 @@ a {
 .island {
   position: absolute;
   left: 14px;
-  right: 14px;
+  right: 90px;
   bottom: calc(14px + var(--sab));
   height: 64px;
   display: flex;
@@ -850,8 +850,29 @@ a {
   background: var(--peach);
   box-shadow: 0 0 10px var(--peach);
 }
-.orb-icon.new > i {
-  background: #e0481a;
+.island-new {
+  position: absolute;
+  right: 14px;
+  bottom: calc(14px + var(--sab));
+  width: 64px;
+  height: 64px;
+  border-radius: 32px;
+  background: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 24px rgba(180, 68, 26, 0.35);
+  z-index: 5;
+  transition: transform 0.25s var(--bounce);
+}
+.island-new:active {
+  transform: scale(0.9) rotate(45deg);
+}
+.island-new .orb-icon > i {
+  background: #fff;
+}
+.island-new .orb-icon {
+  animation: ob-spin 9s linear infinite;
 }
 .orb-tab:active .orb-icon {
   transform: scale(0.85);
@@ -880,19 +901,6 @@ a {
   }
   50% {
     opacity: 1;
-  }
-}
-@keyframes ob-spark {
-  0% {
-    transform: translateX(30%) scale(1);
-    opacity: 0;
-  }
-  15% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateX(95%) scale(0.3);
-    opacity: 0;
   }
 }
 
@@ -949,113 +957,34 @@ a {
   background: #fff;
   animation: ob-twinkle 3s ease-in-out infinite;
 }
-.orbit {
+.spectrum {
   position: relative;
   flex: 1;
-  min-height: 120px;
-  pointer-events: none;
+  min-height: 140px;
   display: flex;
   align-items: center;
   justify-content: center;
+  pointer-events: none;
 }
-.orbit-sys {
+.spectrum-sys {
   position: relative;
-  height: 100%;
-  max-height: 300px;
-  max-width: 100%;
-  aspect-ratio: 1;
+  max-width: 340px;
+  max-height: 340px;
 }
-.orbit-ring {
-  position: absolute;
-  border-radius: 50%;
-  border: 1.5px dashed rgba(240, 162, 124, 0.35);
-  animation: ob-spin linear infinite paused;
+.spectrum-sys canvas {
+  display: block;
 }
-.orbit .r1 {
-  inset: 19%;
-  animation-duration: 8s;
-}
-.orbit .r2 {
-  inset: 9.5%;
-  animation-duration: 14s;
-  animation-direction: reverse;
-}
-.orbit .r2 .orb-moon {
-  background: #8fb2d8;
-  box-shadow: 0 0 14px #8fb2d8;
-}
-.orbit .r3 {
-  inset: 0;
-  animation-duration: 22s;
-  border-color: rgba(255, 255, 255, 0.12);
-}
-.orbit .r3 .orb-moon {
-  width: 5px;
-  height: 5px;
-  margin-left: -2.5px;
-  top: -3px;
-  background: #fff;
-  box-shadow: none;
-}
-.orbit .r1 .orb-moon {
-  width: 11px;
-  height: 11px;
-  margin-left: -5.5px;
-  top: -6px;
-}
-.orbit.live .orbit-ring {
-  animation-play-state: running;
-}
-.orbit-core {
-  position: absolute;
-  inset: 31%;
-  border-radius: 50%;
-  background: #1f1e1c;
-  overflow: hidden;
-  box-shadow: 0 0 60px rgba(180, 68, 26, 0.55);
-}
-.orbit-core i {
-  position: absolute;
-  width: 115%;
-  height: 115%;
-  left: -27%;
-  top: 40%;
-  border-radius: 50%;
-  background: var(--accent);
-}
-.orbit-core b {
-  position: absolute;
-  width: 37%;
-  height: 37%;
-  right: 12%;
-  top: 12%;
-  border-radius: 50%;
-  border: 7px solid #e9c9a8;
-  box-sizing: border-box;
-}
-.orbit.live .orbit-core {
-  animation: ob-beat 1.1s ease-in-out infinite;
-}
-.orbit-spark {
+.spectrum-art {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 50%;
-  height: 0;
-  transform-origin: 0 0;
-}
-.orbit-spark i {
-  position: absolute;
-  left: 0;
-  top: -2px;
-  width: 5px;
-  height: 5px;
   border-radius: 50%;
-  background: var(--peach);
-  opacity: 0;
+  overflow: hidden;
+  box-shadow: 0 0 40px rgba(180, 68, 26, 0.45);
+  will-change: transform;
 }
-.orbit.live .orbit-spark i {
-  animation: ob-spark 2.2s ease-out infinite;
+.spectrum-art .cover {
+  box-shadow: none !important;
 }
 .orb-line {
   position: relative;
