@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { ShareAccess } from '../lib/types'
 import { haptic } from '../lib/util'
+import { useAccount } from '../lib/cloud'
 import { Icon } from './Icon'
 import { Sheet } from './Sheet'
 
@@ -36,6 +37,7 @@ export function ShareSheet({
   onClip?: () => void
   privateSub?: string
 }) {
+  const online = !!useAccount().userId
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     try {
@@ -75,7 +77,7 @@ export function ShareSheet({
           </div>
           <div className="row between">
             <span className="muted" style={{ fontSize: 12 }}>
-              Opens in podcut on this phone for now
+              {online ? 'Anyone with the link can open it' : 'Sign in (you tab) so this opens for anyone'}
             </span>
             <Link to={previewTo} style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent)', textDecoration: 'underline', whiteSpace: 'nowrap' }}>
               Preview as listener

@@ -144,7 +144,7 @@ export default function Library() {
                 Your private place for episodes in progress
               </h2>
               <p className="muted rise" style={{ margin: '0 0 6px', fontSize: 14, lineHeight: 1.5, animationDelay: '80ms' }}>
-                Nothing here is public. Everything stays on this phone. Start anywhere:
+                Nothing here is public until you share it. Start anywhere:
               </p>
               {(
                 [

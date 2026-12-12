@@ -16,6 +16,7 @@ export function usePlayer(audioKey: string | null | undefined, knownDuration = 0
   useEffect(() => {
     const a = new Audio()
     a.preload = 'auto'
+    a.crossOrigin = 'anonymous' // cloud audio must be CORS-clean for the spectrum and Web Audio
     el.current = a
     let raf = 0
     const tick = () => {

@@ -3,7 +3,8 @@ import { NewMenu, type SheetName } from '../components/NewMenu'
 import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toast'
 import { clearDemo, demoShowIds, loadExample } from '../lib/sample'
-import { listenerName, setMyName, useData } from '../lib/store'
+import { listenerName, pull, setMyName, useData } from '../lib/store'
+import { sendSignInLink, signOut, useAccount } from '../lib/cloud'
 
 export default function Settings() {
   const d = useData()
@@ -29,6 +30,8 @@ export default function Settings() {
           </h1>
         </header>
         <main className="scroll" style={{ padding: '8px 16px 120px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <AccountSection flash={flash} />
+
           <Section title="You">
             <label className="field">
               Your name on notes and ideas
@@ -105,6 +108,73 @@ export default function Settings() {
       <NewMenu sheet={sheet} setSheet={setSheet} flash={flash} />
       {toast}
     </div>
+  )
+}
+
+// Sign in so your shows are kept online, sync across devices, and links open for anyone.
+function AccountSection({ flash }: { flash: (t: string) => void }) {
+  const acc = useAccount()
+  const [email, setEmail] = useState('')
+  const [sent, setSent] = useState('')
+  const [busy, setBusy] = useState(false)
+  if (acc.state === 'off') return null
+  if (!acc.userId)
+    return (
+      <Section title="Online">
+        <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
+          Sign in to keep your shows online. They sync to your other devices and your share links open for anyone. Demo shows stay on this phone.
+        </p>
+        {sent ? (
+          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
+            Check <b>{sent}</b> and tap the link in the email. Open it in this same browser. Nothing there? Check spam, or{' '}
+            <button className="link" style={{ color: 'var(--accent)', fontWeight: 600 }} onClick={() => setSent('')}>
+              try again
+            </button>
+            .
+          </p>
+        ) : (
+          <>
+            <input className="input" type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <button
+              className="pill"
+              disabled={busy || !/.+@.+\..+/.test(email)}
+              onClick={async () => {
+                setBusy(true)
+                try {
+                  await sendSignInLink(email)
+                  setSent(email.trim())
+                } catch (e) {
+                  flash((e as Error).message || 'Couldn’t send the link')
+                } finally {
+                  setBusy(false)
+                }
+              }}
+            >
+              {busy ? 'Sending…' : 'Email me a sign-in link'}
+            </button>
+          </>
+        )}
+      </Section>
+    )
+  const label = acc.state === 'syncing' ? 'Syncing…' : acc.state === 'offline' ? 'Offline, will retry' : acc.pending ? `${acc.pending} changes waiting` : 'All saved online'
+  return (
+    <Section title="Online">
+      <div className="row between" style={{ gap: 10 }}>
+        <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+          <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{acc.email}</span>
+          <span className="mono muted" style={{ fontSize: 11 }}>
+            <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: 4, marginRight: 6, background: acc.state === 'offline' ? '#C46B6B' : acc.state === 'syncing' || acc.pending ? '#C9A24A' : '#4F9A8E' }} />
+            {label}
+          </span>
+        </span>
+        <button className="pill soft" style={{ flexShrink: 0 }} onClick={() => void pull().then(() => flash('Up to date'))}>
+          Sync now
+        </button>
+      </div>
+      <button className="link muted" style={{ alignSelf: 'flex-start', fontSize: 13 }} onClick={() => void signOut().then(() => flash('Signed out. Your shows stay on this phone.'))}>
+        Sign out
+      </button>
+    </Section>
   )
 }
 

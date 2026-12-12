@@ -6,7 +6,7 @@ import { FullPlayer, MiniPlayer } from '../components/Players'
 import { Sheet } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { lineAt } from '../lib/match'
-import { audioUrl, listenerName, saveNote, useData } from '../lib/store'
+import { audioUrl, listenerName, useShared } from '../lib/store'
 import { usePlayer } from '../lib/usePlayer'
 import { fmt, haptic, uid } from '../lib/util'
 import Missing from './Missing'
@@ -15,7 +15,7 @@ import Missing from './Missing'
 // transcript, and a way to leave notes after typing their name once.
 export default function Listener() {
   const { slug } = useParams()
-  const d = useData()
+  const d = useShared(slug)
   const nav = useNavigate()
   const [toast, flash] = useToast()
   const ep = d.episodes.find((e) => e.shareSlug === slug)
@@ -50,8 +50,8 @@ export default function Listener() {
   if (!d.ready) return null
   if (!ep || !ver) return (
       <Missing
-        text="This link can’t open here yet."
-        detail="For now podcut keeps everything inside the app on the phone that made it, so share links only open from there. On iPhone the home-screen app and Safari don’t share storage, so open the cut in podcut and tap Share, then Preview as listener. Links that work for anyone come with online storage."
+        text={d.found ? 'There’s no cut on this link yet.' : 'This link can’t be found.'}
+        detail={d.found ? 'The creator hasn’t shared a cut here yet, or turned the link off.' : 'Check you have the whole link and are online. If the creator only keeps this show on their phone, ask them to sign in to podcut so their links work for everyone.'}
       />
     )
   if (ep.shareAccess === 'private') return <Missing text="The creator has turned this link off." />
@@ -72,7 +72,7 @@ export default function Listener() {
   }
   const send = async () => {
     if (!compose || !draft.trim()) return
-    await saveNote({ id: uid(), episodeId: ep.id, versionId: ver.id, at: compose.at, quote: compose.quote, author: listenerName.get(), authorIsOwner: false, text: draft.trim(), done: false, createdAt: Date.now() })
+    await d.addNote({ id: uid(), episodeId: ep.id, versionId: ver.id, at: compose.at, quote: compose.quote, author: listenerName.get(), authorIsOwner: false, text: draft.trim(), done: false, createdAt: Date.now() })
     if (!lastHeard) markHeard()
     setSheet(null)
     flash('Note sent to the creator')

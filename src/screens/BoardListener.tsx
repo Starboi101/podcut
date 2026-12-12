@@ -5,7 +5,7 @@ import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
 import { Sheet } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { Wave } from '../components/Wave'
-import { audioUrl, listenerName, saveIdea, useData } from '../lib/store'
+import { audioUrl, listenerName, useShared } from '../lib/store'
 import type { Idea } from '../lib/types'
 import { usePlayer } from '../lib/usePlayer'
 import { fmt, uid } from '../lib/util'
@@ -17,7 +17,7 @@ export default function BoardListener() {
   const { slug } = useParams()
   const [params] = useSearchParams()
   const focus = params.get('idea')
-  const d = useData()
+  const d = useShared(slug ?? undefined)
   const nav = useNavigate()
   const [toast, flash] = useToast()
   const ep = d.episodes.find((e) => e.shareSlug === slug)
@@ -44,8 +44,8 @@ export default function BoardListener() {
   if (!ep)
     return (
       <Missing
-        text="This link can’t open here yet."
-        detail="For now podcut keeps everything inside the app on the phone that made it, so links only open from there. Links that work for anyone come with online storage."
+        text="This link can’t be found."
+        detail="Check you have the whole link and are online. If the creator only keeps this show on their phone, ask them to sign in to podcut so their links work for everyone."
       />
     )
   if (!boardOpen && !focusOpen) return <Missing text="This board is private." detail="The creator hasn’t turned on the link for this ideas board." />
@@ -181,7 +181,7 @@ export default function BoardListener() {
           disabled={!draft.trim()}
           onClick={async () => {
             if (!noteFor) return
-            await saveIdea({ ...noteFor, notes: [...noteFor.notes, { id: uid(), author: listenerName.get(), text: draft.trim(), createdAt: Date.now() }] })
+            await d.addIdeaNote(noteFor, { id: uid(), author: listenerName.get(), text: draft.trim(), createdAt: Date.now() })
             setSheet(null)
             flash('Note sent to the creator')
           }}
