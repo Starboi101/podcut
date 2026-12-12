@@ -4,6 +4,7 @@ import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toast'
 import { clearDemo, demoShowIds, loadExample } from '../lib/sample'
 import { listenerName, pull, setMyName, useData } from '../lib/store'
+import { replayOnboarding } from './Onboarding'
 import { sendSignInLink, signOut, useAccount } from '../lib/cloud'
 
 export default function Settings() {
@@ -40,6 +41,12 @@ export default function Settings() {
             <span className="muted" style={{ fontSize: 12 }}>
               Saved when you leave the box. Applies to new notes and ideas.
             </span>
+          </Section>
+
+          <Section title="Welcome tour">
+            <button className="pill soft" style={{ alignSelf: 'flex-start' }} onClick={replayOnboarding}>
+              Show the welcome screens again
+            </button>
           </Section>
 
           <Section title="Demo shows">
