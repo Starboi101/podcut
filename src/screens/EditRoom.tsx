@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { EpisodeTitle, EpisodeTop } from '../components/EpisodeHeader'
 import { Ghost } from '../components/Ghost'
@@ -37,10 +37,10 @@ import { putAudio, saveEpisode, saveVersion, useData } from '../lib/store'
 import { fmt, haptic, plural, uid } from '../lib/util'
 import Missing from './Missing'
 
-const LANE = 56
-const GAP = 8
-const RULER = 26
-const HEAD = 104
+const LANE = 54
+const GAP = 4
+const RULER = 22
+const HEAD = 92
 
 type Drag = { id: string; mode: 'move' | 'in' | 'out'; x0: number; y0: number; orig: Clip; base: EditDoc; moved: boolean }
 
@@ -66,6 +66,11 @@ export default function EditRoom() {
   const [newKind, setNewKind] = useState<TrackKind>('voice')
   const [sureRemove, setSureRemove] = useState(false)
   const liveT = useRef(0)
+  const posRef = useRef(0) // playhead time while paused
+  const scrollEnd = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const overHead = useRef<HTMLSpanElement>(null)
+  const [tab, setTab] = useState<'clip' | 'tracks' | 'save'>('clip')
+  const [viewW, setViewW] = useState(280)
   const playheadRef = useRef<HTMLSpanElement>(null)
   const timeRef = useRef<HTMLSpanElement>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -117,7 +122,7 @@ export default function EditRoom() {
       const start = saved ?? docFromVersion(ep.id, latest)
       setDoc(start)
       const len = docLength(start) || 1
-      setPps(Math.max(4, Math.min(40, (window.innerWidth - 110) / len)))
+      setPps(Math.max(4, Math.min(40, ((Math.min(window.innerWidth, 520) - HEAD) * 0.62) / len)))
       start.clips.forEach((c) => void bufferFor(c.audioKey).catch(() => {}))
     })
   }, [ep, latest, doc])
@@ -130,18 +135,18 @@ export default function EditRoom() {
       const now = engine.current.time()
       liveT.current = now
       // Move the playhead and clock directly, so the timeline doesn't redraw every frame.
-      if (playheadRef.current) playheadRef.current.style.transform = `translateX(${now * pps}px)`
       if (timeRef.current) timeRef.current.textContent = fmt(now)
-      if (doc && now >= docLength(doc)) {
-        setT(engine.current.stop())
+      const total = doc ? docLength(doc) : 0
+      if (overHead.current && total) overHead.current.style.left = `${(now / total) * 100}%`
+      if (doc && now >= total) {
+        const v = engine.current.stop()
+        posRef.current = v
+        setT(v)
         setPlaying(false)
         return
       }
-      const sc = scroller.current
-      if (sc) {
-        const x = now * pps
-        if (x > sc.scrollLeft + sc.clientWidth * 0.8 || x < sc.scrollLeft) sc.scrollTo({ left: x - sc.clientWidth * 0.2, behavior: 'smooth' })
-      }
+      // The playhead stays still and the tracks glide under it.
+      if (scroller.current) scroller.current.scrollLeft = now * pps
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -181,11 +186,26 @@ export default function EditRoom() {
   const downRef = useRef<(ev: React.PointerEvent, c: Clip, mode: Drag['mode']) => void>(() => {})
   const downStable = useCallback((ev: React.PointerEvent, c: Clip, mode: Drag['mode']) => downRef.current(ev, c, mode), [])
 
+  // Measure the visible width of the tracks, for the fixed playhead.
+  const hasDoc = Boolean(doc)
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setViewW(el.clientWidth))
+    ro.observe(el)
+    setViewW(el.clientWidth)
+    return () => ro.disconnect()
+  }, [hasDoc])
+  // Zooming keeps the same moment under the playhead.
+  useLayoutEffect(() => {
+    if (scroller.current && !engine.current.playing) scroller.current.scrollLeft = posRef.current * pps
+  }, [pps, viewW])
+
   if (!d.ready) return null
   if (!ep) return <Missing />
 
   const selected = doc?.clips.find((c) => c.id === sel)
-  const nowT = () => (engine.current.playing ? engine.current.time() : t)
+  const nowT = () => (engine.current.playing ? engine.current.time() : posRef.current)
   const length = doc ? docLength(doc) : 0
   const width = Math.max(length + 20, 30) * pps
 
@@ -193,12 +213,16 @@ export default function EditRoom() {
     if (!doc) return
     haptic()
     if (playing) {
-      setT(engine.current.stop())
+      const v = engine.current.stop()
+      posRef.current = v
+      setT(v)
       setPlaying(false)
     } else {
       setBusy('Loading audio')
       try {
-        await engine.current.play(doc, t >= length - 0.05 ? 0 : t)
+        const from = posRef.current >= length - 0.05 ? 0 : posRef.current
+        if (from === 0 && scroller.current) scroller.current.scrollLeft = 0
+        await engine.current.play(doc, from)
         setPlaying(true)
       } catch {
         flash('Could not load the audio for this edit.')
@@ -206,11 +230,27 @@ export default function EditRoom() {
       setBusy(null)
     }
   }
-  const seek = (to: number) => {
+  const seek = (to: number, smooth = true) => {
     const v = Math.max(0, Math.min(length, to))
+    posRef.current = v
     setT(v)
     if (playing && doc) void engine.current.play(doc, v)
-    else engine.current.from = v
+    else {
+      engine.current.from = v
+      scroller.current?.scrollTo({ left: v * pps, behavior: smooth ? 'smooth' : 'auto' })
+    }
+  }
+  // Scrolling the tracks while paused scrubs the playhead.
+  const onScroll = () => {
+    const sc = scroller.current
+    if (!sc || engine.current.playing) return
+    const v = Math.max(0, Math.min(length, sc.scrollLeft / pps))
+    posRef.current = v
+    engine.current.from = v
+    if (timeRef.current) timeRef.current.textContent = fmt(v)
+    if (overHead.current && length) overHead.current.style.left = `${(v / length) * 100}%`
+    clearTimeout(scrollEnd.current)
+    scrollEnd.current = setTimeout(() => setT(v), 140)
   }
   const undo = () => {
     if (!past.length || !doc) return
@@ -381,6 +421,7 @@ export default function EditRoom() {
   }
 
   const ticks = pps > 20 ? 5 : pps > 8 ? 15 : pps > 3 ? 30 : 60
+  const OFF = Math.round(viewW * 0.32)
   const openTrack = (tr: Track) => {
     setAddTrack(tr.id)
     setTrackName(tr.name)
@@ -389,34 +430,33 @@ export default function EditRoom() {
   }
   const curTrack = doc?.tracks.find((x) => x.id === addTrack)
   const speakers = doc?.tracks.filter((x) => x.kind === 'voice').length ?? 0
+  const fromV = versions.find((v) => v.id === doc?.fromVersion)?.number ?? latest?.number
 
   return (
     <div ref={frameRef} className="frame">
       <Ghost kind="library" />
       {latest && <Ghost kind="cut" title={ep.title} />}
-      <div className={'page dark' + (sheet ? ' dimmed' : '')}>
-        <header className={'top' + (latest ? ' edit-pull' : '')} style={{ paddingBottom: 6 }} {...(latest ? pull : {})}>
+      <div className={'page dark er-page' + (sheet ? ' dimmed' : '')}>
+        <header className={'top' + (latest ? ' edit-pull' : '')} style={{ paddingBottom: 2 }} {...(latest ? pull : {})}>
           {latest && <span className="edit-grip" aria-hidden="true" title="Pull down for the rough cut" />}
           <EpisodeTop
             ep={ep}
             stage="edit"
             action={
               latest ? (
-                <button className="icon-btn" aria-label="Export the edit" onClick={() => setSheet('export')}>
-                  <Icon name="upload" />
+                <button className="er-save" onClick={() => setSheet('export')}>
+                  Save
                 </button>
               ) : (
                 <span style={{ width: 40 }} />
               )
             }
           />
-          <div style={{ color: '#FAFAF8' }}>
-            <EpisodeTitle ep={ep} sub={latest ? `edit room · from ${'v' + (versions.find((v) => v.id === doc?.fromVersion)?.number ?? latest.number)} · ${speakers === 1 ? 'solo' : `${speakers} voices`}` : 'edit room'} size={20} />
-          </div>
         </header>
 
         {!latest ? (
           <main className="scroll" style={{ padding: '12px 20px 40px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <EpisodeTitle ep={ep} sub="edit room" size={20} />
             <p className="rise" style={{ margin: 0, color: '#B9B5AC', fontSize: 14, lineHeight: 1.5 }}>
               The edit room lays your latest cut out on tracks, one for each voice. Upload a rough cut first, then come back here.
             </p>
@@ -431,134 +471,199 @@ export default function EditRoom() {
           </div>
         ) : (
           <>
+            <div className="er-titleblock">
+              <span className="er-title">{ep.title}</span>
+              <span className="er-chips">
+                <span className="er-chip">{speakers === 1 ? 'SOLO' : `${speakers} VOICES`}</span>
+                <span className="er-chip accent">
+                  v{fromV} → v{latest.number + 1}
+                </span>
+              </span>
+            </div>
+
+            <div className="er-tl-wrap">
+              <div className="er-timeline">
+                <div className="er-heads" style={{ width: HEAD }}>
+                  <div className="er-zoom" style={{ height: RULER }}>
+                    <button aria-label="Zoom out" onClick={() => setPps(Math.max(1, pps / 1.6))}>
+                      −
+                    </button>
+                    <button aria-label="Zoom in" onClick={() => setPps(Math.min(120, pps * 1.6))}>
+                      +
+                    </button>
+                  </div>
+                  {doc.tracks.map((tr) => (
+                    <button key={tr.id} className={'er-head' + (tr.muted ? ' muted' : '')} style={{ height: LANE, marginBottom: GAP }} onClick={() => openTrack(tr)} aria-label={`${tr.name} track settings`}>
+                      <span className="er-dot" style={{ background: tr.color }} />
+                      <span className="er-name">{tr.name}</span>
+                      {tr.muted && <span className="er-sub">muted</span>}
+                    </button>
+                  ))}
+                </div>
+                <div ref={scroller} className="er-lanes" onScroll={onScroll}>
+                  <div style={{ display: 'flex', width: OFF + width + (viewW - OFF) }}>
+                    <div style={{ width: OFF, flexShrink: 0 }} />
+                    <div
+                      style={{ position: 'relative', width, flexShrink: 0, height: RULER + doc.tracks.length * (LANE + GAP) }}
+                      onPointerMove={onMove}
+                      onPointerUp={onUp}
+                      onPointerCancel={onUp}
+                      onClick={(ev) => {
+                        if (drag.current) return
+                        const r = ev.currentTarget.getBoundingClientRect()
+                        seek((ev.clientX - r.left) / pps)
+                        setSel(null)
+                      }}
+                    >
+                      <div className="mono er-ruler" aria-hidden="true" style={{ height: RULER }}>
+                        {Array.from({ length: Math.ceil(width / pps / ticks) + 1 }, (_, i) => i * ticks).map((sec) => (
+                          <span key={sec} style={{ left: sec * pps }}>
+                            {fmt(sec)}
+                          </span>
+                        ))}
+                      </div>
+                      {doc.tracks.map((tr, li) => (
+                        <div key={tr.id} className="er-lane" style={{ top: RULER + li * (LANE + GAP), height: LANE, opacity: tr.muted ? 0.3 : 1 }}>
+                          {doc.clips
+                            .filter((c) => c.track === tr.id)
+                            .map((c) => (
+                              <ClipView key={c.id} c={c} tr={tr} on={sel === c.id} pps={pps} dragging={dragging} peaks={peaksFor(c.audioKey)} onDown={downStable} />
+                            ))}
+                        </div>
+                      ))}
+                      {snapLine !== null && <span aria-hidden="true" className="er-snap" style={{ top: RULER - 4, left: snapLine * pps }} />}
+                    </div>
+                    <div style={{ width: viewW - OFF, flexShrink: 0 }} />
+                  </div>
+                </div>
+              </div>
+              <span ref={playheadRef} aria-hidden="true" className="er-playhead" style={{ left: HEAD + OFF }} />
+            </div>
+
+            <div className="er-clock mono">
+              <span ref={timeRef}>{fmt(playing ? liveT.current : t)}</span> / {fmt(length)}
+            </div>
             <div className="er-transport">
-              <span className="er-time">
-                <span ref={timeRef}>{fmt(playing ? liveT.current : t)}</span>
-                <small> / {fmt(length)}</small>
-              </span>
-              <span className="er-words">
-                <button className="er-word" onClick={undo} disabled={!past.length}>
-                  undo
-                </button>
-                <button className="er-word" onClick={redo} disabled={!future.length}>
-                  redo
-                </button>
-              </span>
-              <button className="say-btn er-play" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Play'}>
-                {busy === 'Loading audio' ? <span className="spinner" /> : playing ? 'pause' : 'play'}
+              <button className="er-key" aria-label="Back to the start" onClick={() => seek(0)}>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M6 5v14M18 5L8 12l10 7z" />
+                </svg>
+              </button>
+              <button className="er-key wide" onClick={doSplit}>
+                Split here
+              </button>
+              <button className="er-key" aria-label={playing ? 'Pause' : 'Play'} onClick={togglePlay}>
+                {busy === 'Loading audio' ? (
+                  <span className="spinner" />
+                ) : playing ? (
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M7 5h4v14H7zM13 5h4v14h-4z" />
+                  </svg>
+                ) : (
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M7 4.5l13 7.5-13 7.5z" />
+                  </svg>
+                )}
               </button>
             </div>
 
-            <div className="er-timeline">
-              <div className="er-heads" style={{ width: HEAD }}>
-                <div className="er-zoom" style={{ height: RULER }}>
-                  <button aria-label="Zoom out" onClick={() => setPps(Math.max(1, pps / 1.6))}>
-                    −
+            <section className="er-panel">
+              <div className="er-panel-top">
+                <span className="er-chips">
+                  {tab === 'clip' && (
+                    <>
+                      <button className="er-chip" disabled={!selected} onClick={() => doDelete(true)}>
+                        RIPPLE
+                      </button>
+                      <button className="er-chip" disabled={!selected} onClick={() => doDelete(false)}>
+                        DELETE
+                      </button>
+                      <button className="er-chip" disabled={!selected} onClick={doDuplicate}>
+                        COPY
+                      </button>
+                    </>
+                  )}
+                  {tab === 'tracks' && (
+                    <button
+                      className="er-chip"
+                      onClick={() => {
+                        setNewKind('voice')
+                        setTrackName('')
+                        setSheet('newtrack')
+                      }}
+                    >
+                      + TRACK
+                    </button>
+                  )}
+                  {tab === 'save' && <span className="er-chip">{fmt(length)} MIX</span>}
+                </span>
+                <span className="er-chips">
+                  <button className="er-chip" disabled={!past.length} onClick={undo}>
+                    UNDO
                   </button>
-                  <button aria-label="Zoom in" onClick={() => setPps(Math.min(120, pps * 1.6))}>
-                    +
+                  <button className="er-chip" disabled={!future.length} onClick={redo}>
+                    REDO
                   </button>
-                </div>
-                {doc.tracks.map((tr) => (
-                  <button key={tr.id} className={'er-head' + (tr.muted ? ' muted' : '')} style={{ height: LANE, marginBottom: GAP }} onClick={() => openTrack(tr)} aria-label={`${tr.name} track settings`}>
-                    <span className="er-dot" style={{ background: tr.color }} />
-                    <span className="er-name">{tr.name}</span>
-                    {tr.muted && <span className="er-sub">muted</span>}
-                  </button>
-                ))}
-                <button
-                  className="er-add"
-                  onClick={() => {
-                    setNewKind('voice')
-                    setTrackName('')
-                    setSheet('newtrack')
-                  }}
-                >
-                  + track
-                </button>
+                </span>
               </div>
-              <div ref={scroller} className="er-lanes">
-                <div
-                  style={{ position: 'relative', width, height: RULER + doc.tracks.length * (LANE + GAP) }}
-                  onPointerMove={onMove}
-                  onPointerUp={onUp}
-                  onPointerCancel={onUp}
-                  onClick={(ev) => {
-                    if (drag.current) return
-                    const r = ev.currentTarget.getBoundingClientRect()
-                    seek((ev.clientX - r.left) / pps)
-                    setSel(null)
-                  }}
-                >
-                  <div className="mono er-ruler" aria-hidden="true" style={{ height: RULER }}>
-                    {Array.from({ length: Math.ceil(width / pps / ticks) + 1 }, (_, i) => i * ticks).map((sec) => (
-                      <span key={sec} style={{ left: sec * pps }}>
-                        {fmt(sec)}
-                      </span>
-                    ))}
-                  </div>
-                  {doc.tracks.map((tr, li) => (
-                    <div key={tr.id} className="er-lane" style={{ top: RULER + li * (LANE + GAP), height: LANE, opacity: tr.muted ? 0.35 : 1 }}>
-                      {doc.clips
-                        .filter((c) => c.track === tr.id)
-                        .map((c) => (
-                          <ClipView key={c.id} c={c} tr={tr} on={sel === c.id} pps={pps} dragging={dragging} peaks={peaksFor(c.audioKey)} onDown={downStable} />
-                        ))}
+
+              <div className="er-panel-body" key={tab}>
+                {tab === 'clip' &&
+                  (selected ? (
+                    <>
+                      <TickSlider label="Volume" value={selected.gain} min={0} max={2} show={`${Math.round(selected.gain * 100)}%`} accent onChange={(v) => setDoc(updateClip(doc, selected.id, { gain: v }))} onDone={(before) => commit(doc, before)} doc={doc} />
+                      <TickSlider label="Fade in" value={selected.fadeIn} min={0} max={Math.min(10, clipLen(selected) / 2)} show={`${selected.fadeIn.toFixed(1)}s`} onChange={(v) => setDoc(updateClip(doc, selected.id, { fadeIn: v }))} onDone={(before) => commit(doc, before)} doc={doc} />
+                      <TickSlider label="Fade out" value={selected.fadeOut} min={0} max={Math.min(10, clipLen(selected) / 2)} show={`${selected.fadeOut.toFixed(1)}s`} onChange={(v) => setDoc(updateClip(doc, selected.id, { fadeOut: v }))} onDone={(before) => commit(doc, before)} doc={doc} />
+                    </>
+                  ) : (
+                    <p className="er-hint">Tap a clip to shape it. Drag it to move it, even to another voice, and pull its white edges to trim. Scroll the tracks to scrub.</p>
+                  ))}
+                {tab === 'tracks' &&
+                  doc.tracks.map((tr) => (
+                    <div key={tr.id} className="er-trackrow">
+                      <span className="er-dot" style={{ background: tr.color }} />
+                      <button className="er-trackname" onClick={() => openTrack(tr)}>
+                        {tr.name}
+                        <span className="mono">{tr.kind === 'voice' ? 'VOICE' : tr.kind === 'music' ? 'MUSIC' : 'ROOM'}</span>
+                      </button>
+                      <button className={'er-chip' + (tr.muted ? ' accent' : '')} aria-pressed={tr.muted} onClick={() => commit(updateTrack(doc, tr.id, { muted: !tr.muted }))}>
+                        {tr.muted ? 'MUTED' : 'MUTE'}
+                      </button>
                     </div>
                   ))}
-                  {snapLine !== null && <span aria-hidden="true" className="er-snap" style={{ top: RULER - 4, left: snapLine * pps }} />}
-                  <span ref={playheadRef} aria-hidden="true" className="er-playhead" style={{ transform: `translateX(${(playing ? liveT.current : t) * pps}px)` }}>
-                    <span />
-                  </span>
-                </div>
+                {tab === 'save' && (
+                  <>
+                    <button className="er-key wide accent" style={{ width: '100%' }} onClick={() => doExport(true)} disabled={Boolean(busy)}>
+                      {busy === 'Mixing the edit' ? 'Mixing…' : `Save as v${latest.number + 1}`}
+                    </button>
+                    <div className="row" style={{ gap: 8 }}>
+                      <button className="er-key wide" style={{ flex: 1 }} onClick={() => doExport(false)} disabled={Boolean(busy)}>
+                        Download WAV
+                      </button>
+                      <button className="er-key wide" style={{ flex: 1 }} onClick={() => setSheet('reset')}>
+                        Start over
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
-            </div>
 
-            <main className="scroll" style={{ padding: '6px 16px 40px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className="er-tools">
-                <button className="er-tool" onClick={doSplit}>
-                  split
-                </button>
-                <button className="er-tool" onClick={() => doDelete(true)} disabled={!selected}>
-                  ripple
-                </button>
-                <button className="er-tool" onClick={() => doDelete(false)} disabled={!selected}>
-                  delete
-                </button>
-                <button className="er-tool" onClick={doDuplicate} disabled={!selected}>
-                  copy
-                </button>
-              </div>
-              {selected ? (
-                <div key={selected.id} className="er-inspect rise">
-                  <div className="row between">
-                    <span className="serif" style={{ fontSize: 15, fontStyle: 'italic', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '68%' }}>
-                      “{selected.name}”
-                    </span>
-                    <span className="mono" style={{ fontSize: 11, color: '#B9B5AC' }}>
-                      {fmt(selected.at)} · {clipLen(selected).toFixed(1)}s
-                    </span>
-                  </div>
-                  <Slider label="Volume" value={selected.gain} min={0} max={2} step={0.05} show={`${Math.round(selected.gain * 100)}%`} onChange={(v) => setDoc(updateClip(doc, selected.id, { gain: v }))} onDone={(before) => commit(doc, before)} doc={doc} />
-                  <div className="row" style={{ gap: 14 }}>
-                    <div style={{ flex: 1 }}>
-                      <Slider label="Fade in" value={selected.fadeIn} min={0} max={Math.min(10, clipLen(selected) / 2)} step={0.1} show={`${selected.fadeIn.toFixed(1)}s`} onChange={(v) => setDoc(updateClip(doc, selected.id, { fadeIn: v }))} onDone={(before) => commit(doc, before)} doc={doc} />
-                    </div>
-                    <div style={{ flex: 1 }}>
-                      <Slider label="Fade out" value={selected.fadeOut} min={0} max={Math.min(10, clipLen(selected) / 2)} step={0.1} show={`${selected.fadeOut.toFixed(1)}s`} onChange={(v) => setDoc(updateClip(doc, selected.id, { fadeOut: v }))} onDone={(before) => commit(doc, before)} doc={doc} />
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <p className="er-hint">Tap a clip to shape it, drag to move it between voices, pull its edges to trim. Tap a track’s name to rename, mute or add audio.</p>
-              )}
-              <button className="say-btn" style={{ width: '100%', fontSize: 22, height: 58 }} onClick={() => setSheet('export')}>
-                save as v{latest.number + 1}
-              </button>
-              <button onClick={() => setSheet('reset')} style={{ alignSelf: 'center', fontSize: 12.5, color: '#8A867D', textDecoration: 'underline', minHeight: 36 }}>
-                Start over from v{latest.number}
-              </button>
-            </main>
+              <Overview doc={doc} length={length} t={t} headRef={overHead} onSeek={(f, smooth) => seek(f * length, smooth)} peaksFor={peaksFor} />
+
+              <nav className="er-tabs" aria-label="Edit tools">
+                {(
+                  [
+                    ['clip', 'Clip'],
+                    ['tracks', 'Tracks'],
+                    ['save', 'Save'],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}>
+                    {label}
+                  </button>
+                ))}
+              </nav>
+            </section>
           </>
         )}
       </div>
@@ -735,10 +840,108 @@ export default function EditRoom() {
   )
 }
 
+// A whole-edit strip under the tools: tap or drag it to jump anywhere.
+function Overview({ doc, length, t, headRef, onSeek, peaksFor }: { doc: EditDoc; length: number; t: number; headRef: React.RefObject<HTMLSpanElement | null>; onSeek: (f: number, smooth: boolean) => void; peaksFor: (k: string) => { peaks: number[]; duration: number } | null }) {
+  const N = 90
+  const bars = useMemo(() => {
+    const out = new Array<number>(N).fill(0)
+    if (!length) return out
+    for (const c of doc.clips) {
+      const tr = doc.tracks.find((x) => x.id === c.track)
+      if (!tr || tr.muted) continue
+      const pk = peaksFor(c.audioKey)
+      for (let i = 0; i < N; i++) {
+        const at = ((i + 0.5) / N) * length
+        if (at < c.at || at > clipEnd(c)) continue
+        const src = c.srcIn + (at - c.at)
+        const v = pk ? (pk.peaks[Math.min(pk.peaks.length - 1, Math.floor((src / (pk.duration || 1)) * pk.peaks.length))] ?? 0.3) : 0.4
+        out[i] = Math.max(out[i]!, v * c.gain * tr.gain)
+      }
+    }
+    return out
+  }, [doc, length, peaksFor])
+  const at = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))
+  }
+  return (
+    <div
+      className="er-overview"
+      role="slider"
+      aria-label="Jump in the edit"
+      aria-valuenow={Math.round(length ? (t / length) * 100 : 0)}
+      tabIndex={0}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        onSeek(at(e), false)
+      }}
+      onPointerMove={(e) => e.buttons && onSeek(at(e), false)}
+    >
+      <svg viewBox={`0 0 ${N} 20`} preserveAspectRatio="none" aria-hidden="true">
+        {bars.map((v, i) => {
+          const h = Math.max(1.2, Math.min(1, v) * 18)
+          return <rect key={i} x={i + 0.35} width={0.3} y={10 - h / 2} height={h} />
+        })}
+      </svg>
+      <span className="er-ov-edge" style={{ left: 3 }} />
+      <span className="er-ov-edge" style={{ right: 3 }} />
+      <span ref={headRef} className="er-ov-head" style={{ left: `${length ? (t / length) * 100 : 0}%` }} />
+    </div>
+  )
+}
+
+// A flat slider drawn as tick marks with one bright marker. Drag anywhere on it.
+function TickSlider({ label, value, min, max, show, accent, onChange, onDone, doc }: { label: string; value: number; min: number; max: number; show: string; accent?: boolean; onChange: (v: number) => void; onDone: (before: EditDoc) => void; doc: EditDoc }) {
+  const g = useRef<{ x: number; v: number; w: number; before: EditDoc } | null>(null)
+  const f = max > min ? (value - min) / (max - min) : 0
+  const set = (v: number) => onChange(Math.max(min, Math.min(max, Math.round(v * 100) / 100)))
+  return (
+    <div
+      className="er-tick"
+      role="slider"
+      tabIndex={0}
+      aria-label={label}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={value}
+      aria-valuetext={show}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        const r = e.currentTarget.querySelector('.er-ticks')!.getBoundingClientRect()
+        g.current = { x: e.clientX, v: value, w: r.width, before: doc }
+      }}
+      onPointerMove={(e) => {
+        if (!g.current) return
+        set(g.current.v + ((e.clientX - g.current.x) / g.current.w) * (max - min))
+      }}
+      onPointerUp={() => {
+        if (g.current) onDone(g.current.before)
+        g.current = null
+      }}
+      onPointerCancel={() => (g.current = null)}
+      onKeyDown={(e) => {
+        const step = (max - min) / 20
+        if (e.key === 'ArrowRight') set(value + step)
+        if (e.key === 'ArrowLeft') set(value - step)
+      }}
+      onKeyUp={(e) => (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && onDone(doc)}
+    >
+      <span className="er-tick-label">{label}</span>
+      <span className="er-ticks">
+        {Array.from({ length: 13 }, (_, i) => (
+          <i key={i} />
+        ))}
+        <b className={accent ? 'accent' : ''} style={{ left: `${f * 100}%` }} />
+      </span>
+      <span className="er-tick-value mono">{show}</span>
+    </div>
+  )
+}
+
 // One clip. Memoised so dragging a clip only redraws that clip.
 const ClipView = memo(function ClipView({ c, tr, on, pps, dragging, peaks, onDown }: { c: Clip; tr: Track; on: boolean; pps: number; dragging: boolean; peaks: { peaks: number[]; duration: number } | null; onDown: (ev: React.PointerEvent, c: Clip, mode: 'move' | 'in' | 'out') => void }) {
   const w = Math.max(10, clipLen(c) * pps - 3)
-  const bars = Math.max(2, Math.min(160, Math.floor(w / 4)))
+  const bars = Math.max(2, Math.min(220, Math.floor(w / 4)))
   return (
     <div
       role="button"
@@ -757,12 +960,12 @@ const ClipView = memo(function ClipView({ c, tr, on, pps, dragging, peaks, onDow
       }}
     >
       {peaks && (
-        <svg className="er-wave" viewBox={`0 0 ${bars} 20`} preserveAspectRatio="none" aria-hidden="true">
+        <svg className="er-wave" viewBox={`0 0 ${bars} 40`} preserveAspectRatio="none" aria-hidden="true">
           {Array.from({ length: bars }, (_, i) => {
             const at = c.srcIn + ((i + 0.5) / bars) * clipLen(c)
             const k = Math.min(peaks.peaks.length - 1, Math.max(0, Math.floor((at / (peaks.duration || 1)) * peaks.peaks.length)))
-            const h = Math.max(1.5, (peaks.peaks[k] ?? 0.3) * 18 * c.gain)
-            return <rect key={i} x={i + 0.2} width={0.6} y={10 - h / 2} height={h} rx={0.3} />
+            const h = Math.max(2, Math.min(38, (peaks.peaks[k] ?? 0.3) * 36 * c.gain))
+            return <rect key={i} x={i + 0.32} width={0.36} y={20 - h / 2} height={h} />
           })}
         </svg>
       )}
@@ -786,34 +989,5 @@ function FadeShape({ len, fadeIn, fadeOut }: { len: number; fadeIn: number; fade
     <svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>
       <path d={`M0 100 L${a} 0 L${b} 0 L100 100`} fill="rgba(255,255,255,0.10)" stroke="rgba(255,255,255,0.55)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
     </svg>
-  )
-}
-
-function Slider({ label, value, min, max, step, show, onChange, onDone, doc }: { label: string; value: number; min: number; max: number; step: number; show: string; onChange: (v: number) => void; onDone: (before: EditDoc) => void; doc: EditDoc }) {
-  const before = useRef<EditDoc | null>(null)
-  return (
-    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 600, color: '#B9B5AC' }}>
-      <span className="row between">
-        <span>{label}</span>
-        <span className="mono" style={{ color: '#FAFAF8' }}>
-          {show}
-        </span>
-      </span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onPointerDown={() => (before.current = doc)}
-        onChange={(e) => onChange(Number(e.target.value))}
-        onPointerUp={() => {
-          if (before.current) onDone(before.current)
-          before.current = null
-        }}
-        onKeyUp={() => onDone(doc)}
-        style={{ width: '100%', accentColor: '#F0A27C' }}
-      />
-    </label>
   )
 }
