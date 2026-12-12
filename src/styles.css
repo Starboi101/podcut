@@ -1876,3 +1876,15 @@ button.er-chip:active {
 .tline.over {
   margin-left: 22px;
 }
+
+/* Transcript toolbar (voices, Fix mistakes, Name the voices) stays pinned while scrolling */
+.tbar {
+  position: sticky;
+  top: -8px;
+  z-index: 3;
+  gap: 8px;
+  margin: -8px -12px 0;
+  padding: 12px 20px 10px;
+  background: var(--bg);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.06);
+}

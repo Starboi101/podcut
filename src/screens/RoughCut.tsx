@@ -261,7 +261,7 @@ export default function RoughCut() {
                 </div>
               )}
               {speakers.length > 0 && (
-                <div className="row between" style={{ padding: '4px 8px 8px', gap: 8 }}>
+                <div className="row between tbar">
                   <span className="mono muted" style={{ fontSize: 11 }}>
                     {fixing ? 'TAP A LINE TO FIX IT' : `${speakers.length === 1 ? '1 VOICE' : `${speakers.length} VOICES`}`}
                   </span>
