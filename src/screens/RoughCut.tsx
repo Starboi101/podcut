@@ -285,7 +285,7 @@ export default function RoughCut() {
         <MiniPlayer title={`${ep.title} · v${ver.number}`} player={player} peaks={ver.peaks} duration={ver.duration} lines={ver.transcript ?? []} onOpen={() => setSheet('player')} />
       </div>
 
-      <FullPlayer open={sheet === 'player'} onClose={() => setSheet(null)} palette={d.shows.find((s) => s.id === ep.showId)?.palette ?? 0} title={ep.title} badge={`v${ver.number}`} lines={lines} player={player} peaks={ver.peaks} duration={ver.duration} onNote={noteHere} up={{ label: 'Swipe up for the edit room', ghost: 'edit', go: () => nav(`/e/${ep.id}/edit`, { replace: true }) }} />
+      <FullPlayer open={sheet === 'player'} onClose={() => setSheet(null)} palette={d.shows.find((s) => s.id === ep.showId)?.palette ?? 0} show={d.shows.find((s) => s.id === ep.showId)?.name} title={ep.title} badge={`v${ver.number}`} lines={lines} player={player} peaks={ver.peaks} duration={ver.duration} onNote={noteHere} up={{ label: 'Swipe up for the edit room', ghost: 'edit', go: () => nav(`/e/${ep.id}/edit`, { replace: true }) }} />
 
       <Sheet open={sheet === 'versions'} onClose={() => setSheet(null)} label="Versions">
         <h2>Versions</h2>

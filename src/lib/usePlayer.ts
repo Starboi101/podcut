@@ -9,14 +9,11 @@ export function usePlayer(audioKey: string | null | undefined, knownDuration = 0
   const [playing, setPlaying] = useState(false)
   const [rate, setRateState] = useState(1)
   const [ready, setReady] = useState(false)
-  // Web Audio route for the spectrum. Built on the first play tap (a user gesture,
-  // so phones allow the sound to start) and reused after that.
-  const graph = useRef<{ ctx: AudioContext; an: AnalyserNode } | null>(null)
+  const [loop, setLoopState] = useState(false)
 
   useEffect(() => {
     const a = new Audio()
     a.preload = 'auto'
-    a.crossOrigin = 'anonymous' // cloud audio must be CORS-clean for the spectrum and Web Audio
     el.current = a
     let raf = 0
     const tick = () => {
@@ -39,8 +36,6 @@ export function usePlayer(audioKey: string | null | undefined, knownDuration = 0
     a.onseeked = () => setT(a.currentTime)
     return () => {
       cancelAnimationFrame(raf)
-      void graph.current?.ctx.close().catch(() => {})
-      graph.current = null
       a.pause()
       a.removeAttribute('src')
       el.current = null
@@ -67,27 +62,7 @@ export function usePlayer(audioKey: string | null | undefined, knownDuration = 0
 
   useEffect(() => setDuration(knownDuration), [knownDuration])
 
-  const play = useCallback(() => {
-    const a = el.current
-    if (!a) return
-    if (!graph.current) {
-      try {
-        const ctx = new AudioContext()
-        const an = ctx.createAnalyser()
-        an.fftSize = 512
-        an.smoothingTimeConstant = 0.78
-        ctx.createMediaElementSource(a).connect(an)
-        an.connect(ctx.destination)
-        graph.current = { ctx, an }
-      } catch {
-        /* no Web Audio: play straight from the element, the spectrum fakes it */
-      }
-    }
-    if (graph.current && graph.current.ctx.state !== 'running') void graph.current.ctx.resume().catch(() => {})
-    void a.play().catch(() => setPlaying(false))
-  }, [])
-  // The live analyser, or null when sound isn't going through Web Audio.
-  const analyser = useCallback(() => (graph.current?.ctx.state === 'running' ? graph.current.an : null), [])
+  const play = useCallback(() => void el.current?.play().catch(() => setPlaying(false)), [])
   const pause = useCallback(() => el.current?.pause(), [])
   const toggle = useCallback(() => (el.current?.paused ? play() : pause()), [play, pause])
   const seek = useCallback((s: number) => {
@@ -96,11 +71,15 @@ export function usePlayer(audioKey: string | null | undefined, knownDuration = 0
     a.currentTime = Math.max(0, Math.min(s, (Number.isFinite(a.duration) ? a.duration : s) - 0.01))
     setT(a.currentTime)
   }, [])
+  const setLoop = useCallback((on: boolean) => {
+    if (el.current) el.current.loop = on
+    setLoopState(on)
+  }, [])
   const setRate = useCallback((r: number) => {
     if (el.current) el.current.playbackRate = r
     setRateState(r)
   }, [])
-  return { t, duration, playing, rate, ready, play, pause, toggle, seek, setRate, analyser }
+  return { t, duration, playing, rate, ready, loop, play, pause, toggle, seek, setRate, setLoop }
 }
 
 export type Player = ReturnType<typeof usePlayer>
