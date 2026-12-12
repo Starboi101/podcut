@@ -1,0 +1,257 @@
+import { useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Icon } from '../components/Icon'
+import { analyse } from '../lib/audio'
+import { place } from '../lib/match'
+import { putAudio, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
+import { parseTranscript } from '../lib/transcript'
+import type { Version } from '../lib/types'
+import { fmt, haptic, shareUrl, uid } from '../lib/util'
+import Missing from './Missing'
+
+type Step = 'pick' | 'work' | 'match' | 'done'
+const STEPS: [Step, string][] = [
+  ['pick', 'FILE'],
+  ['work', 'SAVE'],
+  ['match', 'NOTES'],
+  ['done', 'LIVE'],
+]
+
+export default function Upload() {
+  const { id } = useParams()
+  const d = useData()
+  const nav = useNavigate()
+  const ep = d.episodes.find((e) => e.id === id)
+  const versions = d.versions.filter((v) => v.episodeId === id).sort((a, b) => b.number - a.number)
+  const prev = versions[0]
+  const nextNum = (prev?.number ?? 0) + 1
+  const [step, setStep] = useState<Step>('pick')
+  const [file, setFile] = useState<File | null>(null)
+  const [summary, setSummary] = useState('')
+  const [pasteOpen, setPasteOpen] = useState(false)
+  const [paste, setPaste] = useState('')
+  const [progress, setProgress] = useState({ label: '', pct: 0 })
+  const [made, setMade] = useState<Version | null>(null)
+  const [kept, setKept] = useState<Record<string, 'resolve' | 'keep'>>({})
+  const input = useRef<HTMLInputElement>(null)
+
+  const openNotes = useMemo(() => (made ? d.notes.filter((n) => n.episodeId === id && !n.done && n.versionId !== made.id) : []), [d.notes, made, id])
+
+  if (!d.ready) return null
+  if (!ep) return <Missing />
+
+  const start = async () => {
+    if (!file) return
+    haptic()
+    setStep('work')
+    setProgress({ label: 'Saving the audio on this phone', pct: 20 })
+    const audioKey = await putAudio(file)
+    setProgress({ label: 'Reading the waveform', pct: 55 })
+    const { duration, peaks } = await analyse(file)
+    setProgress({ label: paste.trim() ? 'Lining up the transcript' : 'Finishing up', pct: 85 })
+    const v: Version = {
+      id: uid(),
+      episodeId: ep.id,
+      number: nextNum,
+      summary: summary.trim(),
+      fileName: file.name,
+      audioKey,
+      mime: file.type || 'audio/mpeg',
+      duration,
+      peaks,
+      transcript: paste.trim() ? parseTranscript(paste, duration) : [],
+      transcriptStatus: paste.trim() ? 'done' : 'none',
+      createdAt: Date.now(),
+    }
+    await saveVersion(v)
+    setProgress({ label: 'Done', pct: 100 })
+    setMade(v)
+    setTimeout(() => setStep(d.notes.some((n) => n.episodeId === ep.id && !n.done) ? 'match' : 'done'), 450)
+    if (!d.notes.some((n) => n.episodeId === ep.id && !n.done)) await goLive(v)
+  }
+
+  const goLive = async (v: Version) => {
+    await saveEpisode({ ...ep, stage: ep.stage === 'ideas' ? 'cut' : ep.stage, liveVersionId: v.id })
+  }
+
+  const finish = async () => {
+    if (!made) return
+    for (const n of openNotes) if (kept[n.id] === 'resolve') await saveNote({ ...n, done: true })
+    await goLive(made)
+    haptic()
+    setStep('done')
+  }
+
+  const k = STEPS.findIndex((s) => s[0] === step)
+  return (
+    <div className="frame">
+      <div className="page">
+        <header className="top" style={{ paddingBottom: 6 }}>
+          <div className="row between">
+            <button className="icon-btn" aria-label="Close" onClick={() => nav(-1)}>
+              <Icon name="close" />
+            </button>
+            <span style={{ fontSize: 14, fontWeight: 600 }}>{versions.length ? 'Upload a new version' : 'Upload the first cut'}</span>
+            <span style={{ width: 40 }} />
+          </div>
+          <div className="row" style={{ gap: 6 }} aria-hidden="true">
+            {STEPS.map(([s, label], i) => (
+              <div key={s} style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ height: 4, borderRadius: 2, background: '#E4E2DC', overflow: 'hidden' }}>
+                  <div style={{ height: 4, borderRadius: 2, background: i <= k ? 'var(--ink)' : 'transparent', width: i <= k ? '100%' : '0%', transition: 'width .6s var(--spring)' }} />
+                </div>
+                <span className="mono" style={{ fontSize: 10, color: i <= k ? 'var(--ink)' : 'var(--muted)' }}>
+                  {label}
+                </span>
+              </div>
+            ))}
+          </div>
+        </header>
+
+        <main className="scroll" style={{ padding: '18px 20px 40px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {step === 'pick' && (
+            <div className="rise" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <h1 className="serif" style={{ margin: 0, fontSize: 26, lineHeight: 1.2 }}>
+                {ep.title}
+              </h1>
+              <p className="muted" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
+                This upload becomes <span className="mono" style={{ color: 'var(--ink)' }}>v{nextNum}</span>.{' '}
+                {prev ? `Your share link plays it as soon as it’s ready. v${prev.number} stays in the version history.` : 'Every new upload becomes the next version.'}
+              </p>
+              <input ref={input} type="file" accept="audio/*,.m4a,.wav,.mp3,.aif,.aiff" hidden onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+              {!file ? (
+                <button onClick={() => input.current?.click()} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '34px 20px', borderRadius: 20, border: '1.5px dashed #CFCBC2', background: 'var(--card)' }}>
+                  <span style={{ width: 52, height: 52, borderRadius: 26, background: 'var(--ink)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon name="upload" size={22} stroke={2.2} />
+                  </span>
+                  <span style={{ fontSize: 16, fontWeight: 600 }}>Choose an audio file</span>
+                  <span className="muted" style={{ fontSize: 12.5 }}>
+                    WAV, MP3, M4A or AIFF, from Files or Voice Memos
+                  </span>
+                </button>
+              ) : (
+                <div className="card rise row between" style={{ padding: '12px 14px' }}>
+                  <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                    <span className="mono" style={{ fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {file.name}
+                    </span>
+                    <span className="mono muted" style={{ fontSize: 11 }}>
+                      {(file.size / 1048576).toFixed(1)} MB
+                    </span>
+                  </span>
+                  <button className="chip sm" onClick={() => input.current?.click()}>
+                    Change
+                  </button>
+                </div>
+              )}
+              {file && (
+                <>
+                  <label className="field rise">
+                    {prev ? 'What changed? Listeners see this on the link.' : 'A note for listeners (optional)'}
+                    <textarea className="input mono" rows={4} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder={prev ? 'Cut the shoebox tangent\nNew pickup at 16:20\nTightened the cold open' : 'First assembly. Be honest!'} />
+                  </label>
+                  <div className="card rise" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <button className="row between" onClick={() => setPasteOpen(!pasteOpen)} aria-expanded={pasteOpen} style={{ textAlign: 'left', minHeight: 32 }}>
+                      <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                        <span style={{ fontSize: 14, fontWeight: 600 }}>Transcript (optional)</span>
+                        <span className="muted" style={{ fontSize: 12 }}>
+                          Paste one to get synced lines and notes that follow the words
+                        </span>
+                      </span>
+                      <span style={{ transform: pasteOpen ? 'rotate(180deg)' : 'none', transition: 'transform .35s var(--spring)' }}>
+                        <Icon name="down" size={16} />
+                      </span>
+                    </button>
+                    {pasteOpen && <textarea className="input mono rise" rows={6} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'0:00 HOST: The first time I heard the tape…\n0:42 GUEST: My mother kept that radio on…'} style={{ background: '#fff' }} />}
+                  </div>
+                  <button className="pill rise" onClick={start}>
+                    Upload v{nextNum}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {step === 'work' && (
+            <div className="rise" style={{ display: 'flex', flexDirection: 'column', gap: 16, paddingTop: 30 }}>
+              <div className="row" style={{ gap: 12 }}>
+                <span className="spinner" />
+                <span style={{ fontSize: 17, fontWeight: 600 }}>{progress.label}</span>
+              </div>
+              <div style={{ height: 6, borderRadius: 3, background: '#E4E2DC', overflow: 'hidden' }}>
+                <div style={{ height: 6, background: 'var(--accent)', width: `${progress.pct}%`, transition: 'width .8s var(--spring)' }} />
+              </div>
+              <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+                Big files can take a moment on a phone. Keep this screen open.
+              </p>
+            </div>
+          )}
+
+          {step === 'match' && made && (
+            <div className="rise" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <h2 className="serif" style={{ margin: 0, fontSize: 24 }}>
+                Your notes in v{made.number}
+              </h2>
+              <p className="muted" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5 }}>
+                {made.transcript.length ? 'We matched each open note to the same words in the new cut.' : 'This cut has no transcript yet, so open notes stay at the same time. Paste a transcript later to match them by words.'}
+              </p>
+              {openNotes.map((n, i) => {
+                const p = place(n, made, [...versions, made])
+                const status = !p ? '' : p.kind === 'carried' ? `Found at ${fmt(p.at)}` : p.kind === 'time' ? `Kept at ${fmt(p.at)}` : 'Line not in this cut'
+                const lost = p?.kind === 'lost'
+                const choice = kept[n.id]
+                return (
+                  <div key={n.id} className="card rise" style={{ animationDelay: `${i * 60}ms`, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div className="row between">
+                      <span style={{ fontSize: 13, fontWeight: 600 }}>{n.author}</span>
+                      <span className="badge" style={{ background: lost ? '#F7EBCF' : '#DDEFEC', color: lost ? '#6E4700' : '#1F5F5B' }}>
+                        {status}
+                      </span>
+                    </div>
+                    <span className="mono" style={{ fontSize: 13 }}>
+                      {n.text}
+                    </span>
+                    {lost && (
+                      <div className="row" style={{ gap: 6, marginTop: 4 }}>
+                        <button className="chip sm" aria-pressed={choice === 'resolve'} onClick={() => setKept({ ...kept, [n.id]: 'resolve' })}>
+                          Mark resolved
+                        </button>
+                        <button className="chip sm" aria-pressed={choice !== 'resolve'} onClick={() => setKept({ ...kept, [n.id]: 'keep' })}>
+                          Keep open
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+              <button className="pill" onClick={finish} style={{ marginTop: 6 }}>
+                Make v{made.number} live
+              </button>
+            </div>
+          )}
+
+          {step === 'done' && made && (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, paddingTop: 40, textAlign: 'center' }}>
+              <span style={{ width: 72, height: 72, borderRadius: 36, background: 'var(--accent)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', animation: 'rc-pop .6s var(--bounce)' }}>
+                <Icon name="check" size={30} stroke={2.6} />
+              </span>
+              <h2 className="serif rise" style={{ margin: 0, fontSize: 26 }}>
+                v{made.number} is live
+              </h2>
+              <p className="muted rise" style={{ margin: 0, fontSize: 14, lineHeight: 1.5, animationDelay: '60ms' }}>
+                The share link now plays v{made.number}
+                {made.summary ? ', with your note on what changed' : ''}.
+              </p>
+              <div className="mono rise" style={{ animationDelay: '120ms', padding: '12px 14px', borderRadius: 12, border: '1px dashed #CFCBC2', fontSize: 12, wordBreak: 'break-all', width: '100%' }}>
+                {shareUrl(ep.shareSlug)}
+              </div>
+              <Link to={`/e/${ep.id}/cut`} replace className="pill tap rise" style={{ width: '100%', animationDelay: '180ms' }}>
+                Open the cut
+              </Link>
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,471 @@
+// The app's data. Everything is kept on this device in IndexedDB (records plus
+// audio files) so it works offline and feels instant. When you're signed in,
+// every change is also sent to Supabase (cloud.ts) and pulled back on your
+// other devices; share links read from there so they open for anyone.
+// The rest of the app only talks to the functions exported here.
+
+import { createStore, get, set, del } from 'idb-keyval'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import * as cloud from './cloud'
+import type { Episode, Idea, IdeaNote, Member, Note, Show, Version } from './types'
+import { uid } from './util'
+
+const records = createStore('podcut', 'records')
+const audio = createStore('podcut-audio', 'audio')
+
+export interface Data {
+  ready: boolean
+  me: { id: string; name: string }
+  shows: Show[]
+  members: Member[]
+  episodes: Episode[]
+  ideas: Idea[]
+  versions: Version[]
+  notes: Note[]
+}
+
+type Coll = cloud.Coll
+const COLLS: Coll[] = ['shows', 'members', 'episodes', 'ideas', 'versions', 'notes']
+
+let data: Data = {
+  ready: false,
+  me: { id: '', name: 'You' },
+  shows: [],
+  members: [],
+  episodes: [],
+  ideas: [],
+  versions: [],
+  notes: [],
+}
+const listeners = new Set<() => void>()
+const emit = () => listeners.forEach((l) => l())
+
+export async function load() {
+  let me = await get<Data['me']>('me', records)
+  if (!me) {
+    me = { id: uid(), name: 'You' }
+    await set('me', me, records)
+  }
+  const next: Data = { ...data, me, ready: true }
+  for (const c of COLLS) (next[c] as unknown[]) = (await get(c, records)) ?? []
+  data = next
+  emit()
+  void startCloud()
+}
+
+export const useData = () =>
+  useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => data,
+  )
+
+export const getData = () => data
+
+async function write<C extends Coll>(c: C, list: Data[C], changed: { id: string }[] = []) {
+  const before = data[c] as { id: string }[]
+  data = { ...data, [c]: list }
+  emit()
+  await set(c, list, records)
+  // Tell the cloud: removed items are deleted, changed ones uploaded.
+  const keep = new Set((list as { id: string }[]).map((x) => x.id))
+  for (const x of before) if (!keep.has(x.id)) queue({ del: x.id }, c, x)
+  for (const x of changed) queue({ up: x.id, coll: c }, c, x)
+}
+
+async function upsert<C extends Coll>(c: C, item: Data[C][number]) {
+  const list = data[c] as { id: string }[]
+  const i = list.findIndex((x) => x.id === item.id)
+  const next = i < 0 ? [...list, item] : list.map((x, k) => (k === i ? item : x))
+  await write(c, next as Data[C], [item as { id: string }])
+}
+
+async function remove<C extends Coll>(c: C, id: string) {
+  await write(c, (data[c] as { id: string }[]).filter((x) => x.id !== id) as Data[C])
+}
+
+// ---- Shows -----------------------------------------------------------------
+
+export async function createShow(name: string, palette?: number) {
+  const now = Date.now()
+  const show: Show = {
+    id: uid(),
+    ownerId: data.me.id,
+    name: name.trim() || 'Untitled show',
+    palette: palette ?? data.shows.length % 6,
+    createdAt: now,
+  }
+  await upsert('shows', show)
+  const member: Member = { id: uid(), showId: show.id, userId: data.me.id, role: 'owner', createdAt: now }
+  await upsert('members', member)
+  return show
+}
+
+export const saveShow = (s: Show) => upsert('shows', s)
+
+export async function deleteShow(id: string) {
+  for (const e of data.episodes.filter((e) => e.showId === id)) await deleteEpisode(e.id)
+  for (const i of data.ideas.filter((i) => i.showId === id)) await deleteIdea(i)
+  await write('members', data.members.filter((m) => m.showId !== id))
+  await remove('shows', id)
+}
+
+// ---- Episodes --------------------------------------------------------------
+
+export async function createEpisode(showId: string, title: string, stage: Episode['stage'] = 'ideas') {
+  const now = Date.now()
+  const ep: Episode = {
+    id: uid(),
+    showId,
+    ownerId: data.me.id,
+    title: title.trim() || 'Untitled episode',
+    stage,
+    shareSlug: uid(8),
+    shareAccess: 'link',
+    allowDownloads: false,
+    liveVersionId: null,
+    createdAt: now,
+    updatedAt: now,
+  }
+  await upsert('episodes', ep)
+  return ep
+}
+
+export const saveEpisode = (e: Episode) => upsert('episodes', { ...e, updatedAt: Date.now() })
+
+export async function touchEpisode(id: string) {
+  const e = data.episodes.find((x) => x.id === id)
+  if (e) await saveEpisode(e)
+}
+
+export async function deleteEpisode(id: string) {
+  for (const v of data.versions.filter((v) => v.episodeId === id)) await deleteAudio(v.audioKey)
+  for (const i of data.ideas.filter((i) => i.episodeId === id)) if (i.audioKey) await deleteAudio(i.audioKey)
+  await write('versions', data.versions.filter((v) => v.episodeId !== id))
+  await write('ideas', data.ideas.filter((i) => i.episodeId !== id))
+  await write('notes', data.notes.filter((n) => n.episodeId !== id))
+  await remove('episodes', id)
+}
+
+// ---- Ideas -----------------------------------------------------------------
+
+export async function saveIdea(i: Idea) {
+  await upsert('ideas', i)
+  await touchEpisode(i.episodeId)
+}
+
+export async function deleteIdea(i: Idea) {
+  if (i.audioKey) await deleteAudio(i.audioKey)
+  await remove('ideas', i.id)
+}
+
+// ---- Versions and notes -----------------------------------------------------
+
+export const saveVersion = (v: Version) => upsert('versions', v)
+
+export const saveNote = (n: Note) => upsert('notes', n)
+
+export const deleteNote = (id: string) => remove('notes', id)
+
+// ---- Audio files -------------------------------------------------------------
+
+export async function putAudio(blob: Blob) {
+  const key = uid(16)
+  await set(key, blob, audio)
+  if (signedIn()) {
+    outbox.audio.push(key)
+    saveOutbox()
+  }
+  return key
+}
+
+// From this device, or downloaded once from the cloud and kept.
+export async function getAudio(key: string) {
+  const local = await get<Blob>(key, audio)
+  if (local) return local
+  const url = cloud.audioPublicUrl(key)
+  if (!url) return undefined
+  try {
+    const r = await fetch(url)
+    if (!r.ok) return undefined
+    const blob = await r.blob()
+    await set(key, blob, audio)
+    return blob
+  } catch {
+    return undefined
+  }
+}
+
+export async function deleteAudio(key: string) {
+  await del(key, audio)
+  if (signedIn()) {
+    outbox.audioDel.push(key)
+    saveOutbox()
+  }
+}
+
+// A playable address: the file on this device, or else streamed from the cloud.
+const urlCache = new Map<string, string>()
+export async function audioUrl(key: string) {
+  const hit = urlCache.get(key)
+  if (hit) return hit
+  const blob = await get<Blob>(key, audio)
+  if (!blob) return cloud.audioPublicUrl(key)
+  const url = URL.createObjectURL(blob)
+  urlCache.set(key, url)
+  return url
+}
+
+// ---- Listener name (people opening a share link) ------------------------------
+
+export const listenerName = {
+  get: () => localStorage.getItem('podcut.listenerName') ?? '',
+  set: (n: string) => localStorage.setItem('podcut.listenerName', n),
+}
+
+export async function setMyName(name: string) {
+  const me = { ...data.me, name: name.trim() || 'You' }
+  data = { ...data, me }
+  emit()
+  await set('me', me, records)
+}
+
+// ---- Sync with the cloud ---------------------------------------------------------
+
+// Changes waiting to go up. Kept in localStorage so nothing is lost offline.
+interface Outbox {
+  ups: Record<string, Coll>
+  dels: string[]
+  audio: string[]
+  audioDel: string[]
+}
+const OUTBOX = 'podcut.outbox'
+const outbox: Outbox = { ups: {}, dels: [], audio: [], audioDel: [], ...JSON.parse(localStorage.getItem(OUTBOX) ?? '{}') }
+const saveOutbox = () => {
+  localStorage.setItem(OUTBOX, JSON.stringify(outbox))
+  cloud.setAccount({ pending: Object.keys(outbox.ups).length + outbox.dels.length + outbox.audio.length })
+  scheduleFlush()
+}
+const signedIn = () => !!cloud.getAccount().userId
+
+// The demo shows never leave this phone.
+const demoIds = () => new Set<string>(JSON.parse(localStorage.getItem('podcut.demoShows') ?? '[]'))
+function localOnly(c: Coll, x: { id: string }, demo = demoIds()) {
+  if (!demo.size) return false
+  const r = x as unknown as Record<string, string>
+  if (c === 'shows') return demo.has(x.id)
+  if (r.showId) return demo.has(r.showId)
+  const ep = data.episodes.find((e) => e.id === r.episodeId)
+  return !!ep && demo.has(ep.showId)
+}
+
+function queue(op: { up: string; coll: Coll } | { del: string }, c: Coll, x: { id: string }) {
+  if (!signedIn() || localOnly(c, x)) return
+  if ('up' in op) {
+    outbox.ups[op.up] = op.coll
+    outbox.dels = outbox.dels.filter((id) => id !== op.up)
+  } else {
+    delete outbox.ups[op.del]
+    if (!outbox.dels.includes(op.del)) outbox.dels.push(op.del)
+  }
+  saveOutbox()
+}
+
+let flushTimer = 0
+function scheduleFlush() {
+  clearTimeout(flushTimer)
+  flushTimer = window.setTimeout(() => void flush(), 800)
+}
+
+let flushing: Promise<void> | null = null
+async function flush() {
+  if (!signedIn()) return
+  if (flushing) return flushing
+  flushing = (async () => {
+    try {
+      cloud.setAccount({ state: 'syncing' })
+      for (const key of [...outbox.audio]) {
+        const blob = await get<Blob>(key, audio)
+        if (blob) await cloud.uploadAudio(key, blob)
+        outbox.audio = outbox.audio.filter((k) => k !== key)
+        saveOutboxQuiet()
+      }
+      for (const key of [...outbox.audioDel]) {
+        await cloud.removeAudio(key)
+        outbox.audioDel = outbox.audioDel.filter((k) => k !== key)
+        saveOutboxQuiet()
+      }
+      const ups = Object.entries(outbox.ups)
+      const rows: cloud.Row[] = []
+      for (const [id, c] of ups) {
+        const item = (data[c] as { id: string }[]).find((x) => x.id === id)
+        if (item) rows.push({ id, coll: c, data: item as unknown as Record<string, unknown> })
+      }
+      await cloud.pushRows(rows)
+      for (const [id] of ups) delete outbox.ups[id]
+      const dels = [...outbox.dels]
+      await cloud.deleteRows(dels)
+      outbox.dels = outbox.dels.filter((id) => !dels.includes(id))
+      saveOutboxQuiet()
+      cloud.setAccount({ state: 'synced', lastSync: Date.now() })
+    } catch {
+      cloud.setAccount({ state: 'offline' })
+    } finally {
+      flushing = null
+    }
+  })()
+  return flushing
+}
+const saveOutboxQuiet = () => {
+  localStorage.setItem(OUTBOX, JSON.stringify(outbox))
+  cloud.setAccount({ pending: Object.keys(outbox.ups).length + outbox.dels.length + outbox.audio.length })
+}
+
+// Bring this phone up to date: the cloud wins, except for changes not yet sent
+// and the demo shows.
+export async function pull() {
+  if (!signedIn()) return
+  await flush()
+  try {
+    cloud.setAccount({ state: 'syncing' })
+    const rows = await cloud.pullRows()
+    const demo = demoIds()
+    const next = { ...data }
+    for (const c of COLLS) {
+      const fromCloud = rows.filter((r) => r.coll === c).map((r) => r.data as unknown as { id: string })
+      const local = (data[c] as { id: string }[]).filter((x) => localOnly(c, x, demo) || outbox.ups[x.id])
+      const localIds = new Set(local.map((x) => x.id))
+      ;(next[c] as unknown[]) = [...fromCloud.filter((x) => !localIds.has(x.id) && !outbox.dels.includes(x.id)), ...local]
+    }
+    data = next
+    emit()
+    for (const c of COLLS) await set(c, data[c], records)
+    cloud.setAccount({ state: 'synced', lastSync: Date.now() })
+  } catch {
+    cloud.setAccount({ state: 'offline' })
+  }
+}
+
+// First sign-in on this phone: your shows become yours online, then upload them.
+async function adopt(userId: string) {
+  const prev = localStorage.getItem('podcut.cloudUser')
+  if (prev && prev !== userId) {
+    // A different account was used here before: its shows live in its own
+    // cloud, so start this one from its cloud (keeping only the demo).
+    const demo = demoIds()
+    const next = { ...data }
+    for (const c of COLLS) (next[c] as unknown[]) = (data[c] as { id: string }[]).filter((x) => localOnly(c, x, demo))
+    data = next
+    Object.assign(outbox, { ups: {}, dels: [], audio: [], audioDel: [] })
+  }
+  const old = data.me.id
+  const swap = <T extends object>(x: T): T => {
+    const r = x as Record<string, unknown>
+    return (r.ownerId === old ? { ...r, ownerId: userId } : r.userId === old ? { ...r, userId } : r) as T
+  }
+  const next = { ...data, me: { ...data.me, id: userId } }
+  for (const c of COLLS) (next[c] as unknown[]) = (data[c] as object[]).map(swap)
+  data = next
+  emit()
+  await set('me', data.me, records)
+  for (const c of COLLS) await set(c, data[c], records)
+  const demo = demoIds()
+  for (const c of COLLS)
+    for (const x of data[c] as { id: string }[]) {
+      if (localOnly(c, x, demo)) continue
+      outbox.ups[x.id] = c
+      const key = (x as { audioKey?: string | null }).audioKey
+      if (key && !outbox.audio.includes(key)) outbox.audio.push(key)
+    }
+  localStorage.setItem('podcut.cloudUser', userId)
+  saveOutbox()
+}
+
+async function signedInAs(session: { user: { id: string; email?: string } }) {
+  const id = session.user.id
+  cloud.setAccount({ userId: id, email: session.user.email ?? null })
+  if (localStorage.getItem('podcut.cloudUser') !== id || data.me.id !== id) await adopt(id)
+  await pull()
+}
+
+let started = false
+async function startCloud() {
+  if (started || !cloud.sb) return
+  started = true
+  cloud.sb.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_IN' && session && cloud.getAccount().userId !== session.user.id) void signedInAs(session)
+    if (event === 'SIGNED_OUT') cloud.setAccount({ state: 'signed-out', userId: null, email: null })
+  })
+  const session = await cloud.currentSession()
+  if (session) await signedInAs(session)
+  // Catch up when the app comes back to the front, and now and then.
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void pull())
+  window.setInterval(() => document.visibilityState === 'visible' && void pull(), 60_000)
+}
+
+// ---- Share links: from this phone, or from the cloud for anyone --------------------
+
+export interface SharedView {
+  ready: boolean
+  found: boolean
+  mine: boolean
+  episodes: Episode[]
+  shows: Show[]
+  versions: Version[]
+  notes: Note[]
+  ideas: Idea[]
+  addNote: (n: Note) => Promise<void>
+  addIdeaNote: (idea: Idea, n: IdeaNote) => Promise<void>
+}
+
+export function useShared(slug: string | undefined): SharedView {
+  const d = useData()
+  const localEp = d.episodes.find((e) => e.shareSlug === slug)
+  const [remote, setRemote] = useState<{ loaded: boolean; data: cloud.Shared | null }>({ loaded: false, data: null })
+  const refresh = useCallback(async () => {
+    if (!slug) return
+    try {
+      setRemote({ loaded: true, data: await cloud.fetchShared(slug) })
+    } catch {
+      setRemote({ loaded: true, data: null })
+    }
+  }, [slug])
+  const needRemote = d.ready && !localEp && !!slug
+  useEffect(() => {
+    if (needRemote) void refresh()
+  }, [needRemote, refresh])
+  if (localEp)
+    return {
+      ready: true,
+      found: true,
+      mine: true,
+      episodes: d.episodes,
+      shows: d.shows,
+      versions: d.versions,
+      notes: d.notes,
+      ideas: d.ideas,
+      addNote: (n) => saveNote(n),
+      addIdeaNote: (idea, n) => saveIdea({ ...idea, notes: [...idea.notes, n] }),
+    }
+  const r = remote.data
+  return {
+    ready: d.ready && (remote.loaded || !cloud.sb),
+    found: !!r,
+    mine: false,
+    episodes: r ? [r.episode as unknown as Episode] : [],
+    shows: r?.show ? [r.show as unknown as Show] : [],
+    versions: (r?.versions ?? []) as unknown as Version[],
+    notes: (r?.notes ?? []) as unknown as Note[],
+    ideas: (r?.ideas ?? []) as unknown as Idea[],
+    addNote: async (n) => {
+      await cloud.addListenerNote(slug!, n as unknown as Record<string, unknown>)
+      await refresh()
+    },
+    addIdeaNote: async (idea, n) => {
+      await cloud.addIdeaNote(slug!, idea.id, n as unknown as Record<string, unknown>)
+      await refresh()
+    },
+  }
+}
