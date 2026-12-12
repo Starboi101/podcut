@@ -83,13 +83,80 @@ export const clipLen = (c: Clip) => c.srcOut - c.srcIn
 export const clipEnd = (c: Clip) => c.at + clipLen(c)
 export const docLength = (d: EditDoc) => Math.max(0, ...d.clips.map(clipEnd))
 
+// ---- Pauses --------------------------------------------------------------------
+
+export interface Pause {
+  start: number
+  end: number
+}
+
+// Find the quiet gaps in a recording (at least `min` seconds long). Loudness is
+// measured in 20 ms slices and compared with the recording's own quiet floor and
+// speaking level, so it works for close mics and noisy rooms alike.
+export function findPauses(buf: AudioBuffer, min = 0.7): Pause[] {
+  const ch = buf.getChannelData(0)
+  const win = Math.max(1, Math.round(buf.sampleRate * 0.02))
+  const n = Math.floor(ch.length / win)
+  if (n < 10) return []
+  const rms = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    let sum = 0
+    for (let j = i * win; j < (i + 1) * win; j += 2) sum += ch[j]! * ch[j]!
+    rms[i] = Math.sqrt(sum / (win / 2))
+  }
+  const sorted = [...rms].sort((a, b) => a - b)
+  const floor = sorted[Math.floor(n * 0.05)]!
+  const speech = sorted[Math.floor(n * 0.9)]!
+  if (speech <= 0) return []
+  const thr = Math.max(floor * 2, floor + (speech - floor) * 0.1)
+  const out: Pause[] = []
+  const secs = win / buf.sampleRate
+  let from = -1
+  for (let i = 0; i <= n; i++) {
+    const quiet = i < n && rms[i]! <= thr
+    if (quiet && from < 0) from = i
+    if (!quiet && from >= 0) {
+      const a = from * secs
+      const b = i * secs
+      if (b - a >= min && a > 0.05 && i < n) out.push({ start: a, end: b }) // ignore lead-in / tail silence
+      from = -1
+    }
+  }
+  return out
+}
+
+// Where to cut: the middle of each pause, moved onto a sentence end when the
+// transcript has one nearby. Very short pieces are not cut off.
+export function cutPoints(pauses: Pause[], lines: Line[], duration: number, minClip = 2): number[] {
+  const ends = lines.slice(0, -1).map((l) => l.end) // where one line (a sentence or turn) ends
+  const cuts: number[] = []
+  for (const p of pauses) {
+    const mid = (p.start + p.end) / 2
+    const near = ends.filter((e) => e >= p.start - 0.4 && e <= p.end + 0.4).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid))[0]
+    const at = near ?? mid
+    const prev = cuts.length ? cuts[cuts.length - 1]! : 0
+    if (at - prev >= minClip && duration - at >= minClip) cuts.push(at)
+  }
+  return cuts
+}
+
 // Start an edit from a rough cut: one track per speaker (a solo show gets one),
-// then music and room tone.
-export function docFromVersion(episodeId: string, v: Version): EditDoc {
+// then music and room tone. With `pauses`, each speaker's talk is also split at
+// its pauses, so a long solo take arrives as pieces you can move or drop.
+export function docFromVersion(episodeId: string, v: Version, pauses: Pause[] = []): EditDoc {
   const clips: Clip[] = []
   const tracks: Track[] = []
   const bySpeaker = new Map<string, Track>()
-  const lines: Line[] = v.transcript.length ? v.transcript : [{ start: 0, end: v.duration, speaker: '', text: 'Rough cut' }]
+  const real = v.transcript.length > 0
+  const lines: Line[] = real ? v.transcript : [{ start: 0, end: v.duration, speaker: '', text: '' }]
+  const cuts = cutPoints(pauses, real ? v.transcript : [], v.duration)
+  const cutBetween = (a: number, b: number) => cuts.some((c) => c > a + 0.05 && c < b - 0.05)
+  // Pieces of one line: the line split wherever a cut falls inside it.
+  const piecesOf = (l: Line) => {
+    const inner = cuts.filter((c) => c > l.start + 0.05 && c < l.end - 0.05)
+    const edges = [l.start, ...inner, l.end]
+    return edges.slice(0, -1).map((s, i) => ({ start: s, end: edges[i + 1]! }))
+  }
   for (const l of lines) {
     const name = speakerName(l.speaker)
     let tr = bySpeaker.get(name)
@@ -98,15 +165,30 @@ export function docFromVersion(episodeId: string, v: Version): EditDoc {
       tracks.push(tr)
       bySpeaker.set(name, tr)
     }
-    const last = [...clips].reverse().find((c) => c.track === tr!.id)
-    if (last && Math.abs(last.srcOut - l.start) < 0.05) {
-      last.srcOut = l.end
-      last.name += ' ' + l.text
-    } else clips.push({ id: uid(), track: tr.id, audioKey: v.audioKey, name: l.text, srcIn: l.start, srcOut: l.end, at: l.start, gain: 1, fadeIn: 0, fadeOut: 0 })
+    for (const [i, p] of piecesOf(l).entries()) {
+      const last = [...clips].reverse().find((c) => c.track === tr!.id)
+      if (last && Math.abs(last.srcOut - p.start) < 0.05 && !cutBetween(last.srcIn, p.end)) {
+        last.srcOut = p.end
+        if (i === 0) last.name += ' ' + l.text
+      } else clips.push({ id: uid(), track: tr.id, audioKey: v.audioKey, name: real ? (i === 0 ? l.text : '… ' + l.text) : '', srcIn: p.start, srcOut: p.end, at: p.start, gain: 1, fadeIn: 0, fadeOut: 0 })
+    }
   }
+  // No transcript: number the pieces.
+  if (!real) clips.forEach((c, i) => (c.name = clips.length > 1 ? `Part ${i + 1}` : 'Rough cut'))
   tracks.push(newTrack('music', 'Music', tracks))
   tracks.push(newTrack('room', 'Room tone', tracks))
   return { episodeId, fromVersion: v.id, tracks, clips, updatedAt: Date.now() }
+}
+
+// Decode the cut, find its pauses, and lay it out. Falls back to no pauses.
+export async function startDoc(episodeId: string, v: Version): Promise<EditDoc> {
+  let pauses: Pause[] = []
+  try {
+    pauses = findPauses(await bufferFor(v.audioKey))
+  } catch {
+    /* keep going without pauses */
+  }
+  return docFromVersion(episodeId, v, pauses)
 }
 
 // ---- Saving --------------------------------------------------------------------

@@ -127,7 +127,8 @@ function squash(levels: number[], n: number) {
 }
 
 // A soft, gently pulsing tone used as the audio for the example episode.
-export function exampleAudio(seconds: number, seed: number) {
+// `quiet` lists moments that get about a second of silence, like a speaker's pauses.
+export function exampleAudio(seconds: number, seed: number, quiet: number[] = []) {
   const rate = 8000
   const n = rate * seconds
   const buf = new ArrayBuffer(44 + n * 2)
@@ -147,8 +148,9 @@ export function exampleAudio(seconds: number, seed: number) {
   v.setUint32(40, n * 2, true)
   for (let i = 0; i < n; i++) {
     const t = i / rate
-    const env = 0.5 + 0.5 * Math.sin(t * 0.9 + seed) * Math.sin(t * 0.23)
-    const s = (Math.sin(2 * Math.PI * 196 * t) * 0.5 + Math.sin(2 * Math.PI * 294 * t) * 0.3) * env * 0.12
+    const env = 0.6 + 0.4 * Math.sin(t * 0.9 + seed) * Math.sin(t * 0.23)
+    const hush = quiet.some((q) => Math.abs(t - q) < 0.5) ? 0 : 1
+    const s = (Math.sin(2 * Math.PI * 196 * t) * 0.5 + Math.sin(2 * Math.PI * 294 * t) * 0.3) * env * 0.12 * hush
     v.setInt16(44 + i * 2, s * 32767, true)
   }
   return new Blob([buf], { type: 'audio/wav' })

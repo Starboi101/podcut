@@ -10,7 +10,7 @@ import {
   bufferFor,
   clipEnd,
   clipLen,
-  docFromVersion,
+  startDoc,
   docLength,
   duplicate,
   editTranscript,
@@ -118,8 +118,8 @@ export default function EditRoom() {
   // Load or start the edit.
   useEffect(() => {
     if (!ep || !latest || doc) return
-    void loadDoc(ep.id).then((saved) => {
-      const start = saved ?? docFromVersion(ep.id, latest)
+    void loadDoc(ep.id).then(async (saved) => {
+      const start = saved ?? (await startDoc(ep.id, latest))
       setDoc(start)
       const len = docLength(start) || 1
       setPps(Math.max(4, Math.min(40, ((Math.min(window.innerWidth, 520) - HEAD) * 0.62) / len)))
@@ -833,14 +833,14 @@ export default function EditRoom() {
 
       <Sheet open={sheet === 'reset'} onClose={() => setSheet(null)} label="Start over">
         <h2>Start over from v{latest?.number}?</h2>
-        <p>This clears your edit and lays v{latest?.number} out again, one track per voice. You can still undo it.</p>
+        <p>This clears your edit and lays v{latest?.number} out again: one track per voice, cut into pieces at the pauses. You can still undo it.</p>
         <button
           className="pill"
           onClick={() => {
             if (!latest || !doc) return
-            commit(docFromVersion(ep.id, latest))
             setSel(null)
             setSheet(null)
+            void startDoc(ep.id, latest).then(commit)
           }}
         >
           Start over

@@ -73,17 +73,18 @@ const timed = (rows: Rows, total: number): Line[] => {
 }
 
 async function version(ep: Episode, n: number, rows: Rows, secs: number, summary: string, age: number, seed: number): Promise<Version> {
+  const lines = timed(rows, secs)
   const v: Version = {
     id: uid(),
     episodeId: ep.id,
     number: n,
     summary,
     fileName: `${ep.title.split('·')[0]!.trim().toLowerCase().replace(/\s+/g, '')}_cut_v${n}.wav`,
-    audioKey: await putAudio(exampleAudio(secs, seed)),
+    audioKey: await putAudio(exampleAudio(secs, seed, lines.slice(1).map((l) => l.start))),
     mime: 'audio/wav',
     duration: secs,
     peaks: fakePeaks(120, seed),
-    transcript: timed(rows, secs),
+    transcript: lines,
     transcriptStatus: 'done',
     createdAt: Date.now() - age,
   }
