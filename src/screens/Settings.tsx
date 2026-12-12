@@ -4,7 +4,8 @@ import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toast'
 import { clearDemo, demoShowIds, loadExample } from '../lib/sample'
 import { listenerName, pull, setMyName, useData, wipeDevice } from '../lib/store'
-import { openSignUp, replayOnboarding } from './Onboarding'
+import { openSignUp, replayOnboarding, testDeleteAccount } from './Onboarding'
+import { TEST_SIGNIN, useTestAccount } from '../lib/testAccount'
 import { deleteMyAccount, sendSignInLink, signOut, useAccount } from '../lib/cloud'
 
 export default function Settings() {
@@ -125,7 +126,7 @@ function AccountSection({ flash }: { flash: (t: string) => void }) {
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState('')
   const [busy, setBusy] = useState(false)
-  if (acc.state === 'off' || !acc.userId) return null
+  if (TEST_SIGNIN || acc.state === 'off' || !acc.userId) return null
   if (!acc.userId)
     return (
       <Section title="Online">
@@ -242,6 +243,40 @@ function DeleteAccount({ flash }: { flash: (t: string) => void }) {
 
 // Always at the top of the You page: who you are, and the ways out.
 function AccountControls({ flash }: { flash: (t: string) => void }) {
+  if (TEST_SIGNIN) return <TestAccountControls />
+  return <RealAccountControls flash={flash} />
+}
+
+// Test mode: a pretend account kept on this phone. Delete sends testers back to onboarding.
+function TestAccountControls() {
+  const email = useTestAccount()
+  return (
+    <Section title="Account">
+      {email ? (
+        <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{email}</span>
+      ) : (
+        <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
+          You’re not signed in.
+        </p>
+      )}
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        {!email && (
+          <button className="pill" onClick={openSignUp}>
+            Sign in or create account
+          </button>
+        )}
+        <button className="pill soft" style={{ color: '#9A2B12' }} onClick={testDeleteAccount}>
+          Delete account
+        </button>
+      </div>
+      <span className="muted mono" style={{ fontSize: 11 }}>
+        Test mode: sign-in is pretend and Delete account removes nothing. It takes you back to the welcome screens.
+      </span>
+    </Section>
+  )
+}
+
+function RealAccountControls({ flash }: { flash: (t: string) => void }) {
   const acc = useAccount()
   const [sure, setSure] = useState(false)
   if (acc.userId)

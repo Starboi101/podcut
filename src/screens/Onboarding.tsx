@@ -6,6 +6,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { sendSignInLink, useAccount } from '../lib/cloud'
+import { TEST_SIGNIN, setTestAccount } from '../lib/testAccount'
 import '../onboarding.css'
 
 const DONE_KEY = 'podcut.onboarded'
@@ -36,6 +37,15 @@ export function replayOnboarding() {
   localStorage.removeItem(DONE_KEY)
   localStorage.removeItem(STEP_KEY)
   setOpen(true)
+}
+
+/** Test "Delete account": deletes nothing, just forgets the pretend account and starts onboarding again. */
+export function testDeleteAccount() {
+  setTestAccount(null)
+  localStorage.removeItem(EMAIL_KEY)
+  localStorage.removeItem(MAKING_KEY)
+  localStorage.removeItem(PLAN_KEY)
+  replayOnboarding()
 }
 
 /** Opens the onboarding straight at the sign-up step. */
@@ -103,11 +113,21 @@ function Onboarding() {
     localStorage.setItem(MAKING_KEY, JSON.stringify(picks))
   }, [picks])
 
-  const online = acc.state !== 'off'
+  const online = TEST_SIGNIN || acc.state !== 'off'
+  const social = (name: string) => {
+    if (!TEST_SIGNIN) return setSoon(name)
+    setTestAccount(`${name} test account`)
+    go(3)
+  }
   const okEmail = /.+@.+\..+/.test(email)
 
   async function send() {
     if (!okEmail || busy) return
+    if (TEST_SIGNIN) {
+      setTestAccount(email.trim())
+      go(3)
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -201,13 +221,13 @@ function Onboarding() {
           {!sent ? (
             <div className="ob-form">
               <div className="ob-two ob-rise d2">
-                <button className="ob-btn ob-black ob-tap ob-small" onClick={() => setSoon('Apple')}>
+                <button className="ob-btn ob-black ob-tap ob-small" onClick={() => social('Apple')}>
                   <svg width="15" height="18" viewBox="0 0 17 20" fill="currentColor" aria-hidden="true">
                     <path d="M14 10.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.9-.8-3.1-.8C4.4 5.4 2.9 6.4 2 7.8c-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8s1.9.8 3.1.8c1.3 0 2.1-1.2 2.9-2.4.9-1.3 1.3-2.7 1.3-2.7S14 14 14 10.6zM11.8 3.6c.6-.8 1.1-1.9 1-3-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.9 1 .1 2.1-.5 2.7-1.3z" />
                   </svg>
                   Apple
                 </button>
-                <button className="ob-btn ob-white ob-tap ob-small" onClick={() => setSoon('Google')}>
+                <button className="ob-btn ob-white ob-tap ob-small" onClick={() => social('Google')}>
                   <span className="ob-g" aria-hidden="true">G</span>Google
                 </button>
               </div>
@@ -230,9 +250,9 @@ function Onboarding() {
                   />
                   {error && <p className="ob-note err">{error}</p>}
                   <button className={'ob-btn ob-tap ob-rise d4 ' + (okEmail ? 'ob-orange' : 'ob-off')} disabled={!okEmail || busy} onClick={() => void send()}>
-                    {busy ? 'Sending…' : 'Send magic link'}
+                    {busy ? 'Sending…' : TEST_SIGNIN ? 'Continue' : 'Send magic link'}
                   </button>
-                  <p className="ob-fine ob-mono">No password. We email you a link to sign in.</p>
+                  <p className="ob-fine ob-mono">{TEST_SIGNIN ? 'Test sign-in: any email works, nothing is sent.' : 'No password. We email you a link to sign in.'}</p>
                 </>
               ) : (
                 <p className="ob-note">Online accounts aren’t set up on this copy of the app.</p>
