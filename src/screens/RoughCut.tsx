@@ -10,14 +10,15 @@ import { useToast } from '../components/Toast'
 import { useEdgeBack } from '../lib/gestures'
 import { lineAt, place, type Placement } from '../lib/match'
 import { audioUrl, getAudio, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
-import { parseTranscript } from '../lib/transcript'
+import { moveLineSpeaker, renameSpeakerTracks } from '../lib/edit'
+import { parseTranscript, retimeWords } from '../lib/transcript'
 import { canTranscribe, isTranscribing, transcribeVersion, useTranscribeJob } from '../lib/transcribe'
 import type { Note, Version } from '../lib/types'
 import { usePlayer } from '../lib/usePlayer'
 import { fmt, haptic, plural, shareUrl, uid, when } from '../lib/util'
 import Missing from './Missing'
 
-type SheetName = null | 'versions' | 'share' | 'compose' | 'player' | 'paste' | 'speakers'
+type SheetName = null | 'versions' | 'share' | 'compose' | 'player' | 'paste' | 'speakers' | 'line'
 
 export default function RoughCut() {
   const { id } = useParams()
@@ -43,6 +44,8 @@ export default function RoughCut() {
   const job = useTranscribeJob(ver?.id)
   const speakers = useMemo(() => [...new Set((ver?.transcript ?? []).map((l) => l.speaker))], [ver?.transcript])
   const [names, setNames] = useState<Record<string, string>>({})
+  const [fixing, setFixing] = useState(false)
+  const [fix, setFix] = useState<{ i: number; text: string; speaker: string; adding: boolean } | null>(null)
   const active = lineAt(lines, player.t)
 
   // Follow the playing line.
@@ -90,6 +93,19 @@ export default function RoughCut() {
       () => flash('Transcript ready'),
       () => {},
     )
+  }
+  const saveFix = async () => {
+    if (!ver || !ep || !fix) return
+    const l = ver.transcript[fix.i]
+    if (!l) return
+    const text = fix.text.trim().replace(/\s+/g, ' ')
+    const speaker = fix.speaker.trim().toUpperCase() || l.speaker
+    const words = l.words && text !== l.text ? retimeWords(l.words, text, l.start, l.end) : l.words
+    const transcript = ver.transcript.map((x, k) => (k === fix.i ? { ...x, text, speaker, ...(words ? { words } : {}) } : x))
+    await saveVersion({ ...ver, transcript })
+    if (speaker !== l.speaker) await moveLineSpeaker(ep.id, ver.audioKey, l.start, l.end, l.speaker, speaker)
+    setSheet(null)
+    flash('Line fixed')
   }
   const noteHere = () => {
     const k = lineAt(lines, player.t)
@@ -231,28 +247,49 @@ export default function RoughCut() {
                   </button>
                 </div>
               )}
-              {speakers.length > 0 && ver.transcriptSource === 'auto' && (
+              {speakers.length > 0 && (
                 <div className="row between" style={{ padding: '4px 8px 8px', gap: 8 }}>
                   <span className="mono muted" style={{ fontSize: 11 }}>
-                    {speakers.length === 1 ? '1 VOICE' : `${speakers.length} VOICES`} · AUTOMATIC
+                    {fixing ? 'TAP A LINE TO FIX IT' : `${speakers.length === 1 ? '1 VOICE' : `${speakers.length} VOICES`}`}
                   </span>
-                  <button
-                    className="chip sm"
-                    onClick={() => {
-                      setNames(Object.fromEntries(speakers.map((k) => [k, k])))
-                      setSheet('speakers')
-                    }}
-                  >
-                    Name the voices
-                  </button>
+                  <span className="row" style={{ gap: 6 }}>
+                    <button
+                      className="chip sm"
+                      aria-pressed={fixing}
+                      onClick={() => {
+                        haptic()
+                        setFixing(!fixing)
+                      }}
+                    >
+                      {fixing ? 'Done' : 'Fix mistakes'}
+                    </button>
+                    {!fixing && (
+                      <button
+                        className="chip sm"
+                        onClick={() => {
+                          setNames(Object.fromEntries(speakers.map((k) => [k, k])))
+                          setSheet('speakers')
+                        }}
+                      >
+                        Name the voices
+                      </button>
+                    )}
+                  </span>
                 </div>
               )}
               {lines.map((l, i) => {
                 const n = placed.filter((x) => 'line' in x.p && x.p.line === i && !x.n.done).length
                 const who = l.speaker.includes('PICKUP') ? '#8A5A00' : speakers.indexOf(l.speaker) > 0 ? GUEST_INK[(speakers.indexOf(l.speaker) - 1) % GUEST_INK.length] : 'var(--accent)'
                 return (
-                  <div key={i} id={`line-${i}`} className={'tline' + (i === active ? ' active' : '')}>
-                    <button onClick={() => player.seek(l.start)}>
+                  <div key={i} id={`line-${i}`} className={'tline' + (i === active ? ' active' : '') + (fixing ? ' fixing' : '')}>
+                    <button
+                      onClick={() => {
+                        if (!fixing) return player.seek(l.start)
+                        haptic()
+                        setFix({ i, text: l.text, speaker: l.speaker, adding: false })
+                        setSheet('line')
+                      }}
+                    >
                       <span className="meta">
                         <span style={{ color: who }}>{l.speaker}</span>
                         <span className="mono muted" style={{ fontWeight: 400 }}>
@@ -262,9 +299,11 @@ export default function RoughCut() {
                       </span>
                       <span className="text">{l.text}</span>
                     </button>
-                    <button onClick={() => startNote(l.start, l.text)} aria-label="Leave a note on this line" className="muted" style={{ width: 44, height: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <Icon name="note" stroke={1.8} />
-                    </button>
+                    {!fixing && (
+                      <button onClick={() => startNote(l.start, l.text)} aria-label="Leave a note on this line" className="muted" style={{ width: 44, height: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <Icon name="note" stroke={1.8} />
+                      </button>
+                    )}
                   </div>
                 )
               })}
@@ -443,6 +482,7 @@ export default function RoughCut() {
           onClick={async () => {
             const to = new Map(Object.entries(names).map(([k, n]) => [k, n.trim().toUpperCase() || k]))
             const v = { ...ver, transcript: ver.transcript.map((l) => ({ ...l, speaker: to.get(l.speaker) ?? l.speaker })) }
+            await renameSpeakerTracks(ep.id, to)
             await saveVersion(v)
             setSheet(null)
             flash('Voices named')
@@ -450,6 +490,45 @@ export default function RoughCut() {
         >
           Save names
         </button>
+      </Sheet>
+
+      <Sheet open={sheet === 'line'} onClose={() => setSheet(null)} label="Fix this line">
+        {fix && ver.transcript[fix.i] && (
+          <>
+            <div className="row between">
+              <h2 style={{ margin: 0 }}>Fix this line</h2>
+              <button className="chip sm" onClick={() => player.seek(ver.transcript[fix.i]!.start)}>
+                Hear {fmt(ver.transcript[fix.i]!.start)}
+              </button>
+            </div>
+            <div className="field">
+              Who’s speaking
+              <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                {speakers.map((k) => (
+                  <button key={k} className="chip sm" aria-pressed={!fix.adding && fix.speaker === k} onClick={() => setFix({ ...fix, speaker: k, adding: false })}>
+                    {k}
+                  </button>
+                ))}
+                <button className="chip sm" aria-pressed={fix.adding} onClick={() => setFix({ ...fix, speaker: '', adding: true })}>
+                  + Someone else
+                </button>
+              </div>
+              {fix.adding && <input className="input rise" autoFocus placeholder="Their name" value={fix.speaker} onChange={(e) => setFix({ ...fix, speaker: e.target.value })} />}
+            </div>
+            <label className="field">
+              What they said
+              <textarea className="input" rows={4} value={fix.text} onChange={(e) => setFix({ ...fix, text: e.target.value })} />
+            </label>
+            <div className="row" style={{ gap: 8 }}>
+              <button className="pill soft" style={{ flex: 1 }} onClick={() => setSheet(null)}>
+                Cancel
+              </button>
+              <button className="pill" style={{ flex: 2 }} disabled={!fix.text.trim() || !fix.speaker.trim()} onClick={saveFix}>
+                Save
+              </button>
+            </div>
+          </>
+        )}
       </Sheet>
 
       <Sheet open={sheet === 'paste'} onClose={() => setSheet(null)} label="Paste a transcript">

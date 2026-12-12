@@ -1843,3 +1843,12 @@ button.er-chip:active {
   margin: 12px 0;
   background: #2c2a36;
 }
+
+/* Fix mode: lines read as editable */
+.tline.fixing .text {
+  text-decoration: underline dashed rgba(127, 127, 127, 0.45);
+  text-underline-offset: 5px;
+}
+.tline.fixing > button:first-child {
+  padding-right: 14px;
+}
