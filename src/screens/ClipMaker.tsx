@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
 import { Sheet } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { clipWords, DEFAULT_LOOK, drawFrame, FONTS, FORMATS, renderVideo, STYLES, THEMES, type CapMode, type Look } from '../lib/clipArt'
 import { audioUrl, useData } from '../lib/store'
 import { usePlayer } from '../lib/usePlayer'
+import type { Line } from '../lib/types'
 import { fmt, haptic } from '../lib/util'
 import Missing from './Missing'
 
@@ -27,10 +28,18 @@ export default function ClipMaker() {
   const [toast, flash] = useToast()
   const ep = d.episodes.find((e) => e.id === id)
   const show = d.shows.find((s) => s.id === ep?.showId)
-  const ver = useMemo(() => {
+  // The sound comes from a voice memo (?idea=…) or the episode's live cut.
+  const [params] = useSearchParams()
+  const ideaId = params.get('idea')
+  const ver = useMemo((): { audioKey: string; duration: number; peaks: number[]; transcript: Line[]; label: string; memo: boolean } | undefined => {
+    if (ideaId) {
+      const i = d.ideas.find((x) => x.id === ideaId && x.audioKey)
+      return i ? { audioKey: i.audioKey!, duration: i.duration, peaks: i.peaks ?? [], transcript: [], label: i.title || 'Voice memo', memo: true } : undefined
+    }
     const vs = d.versions.filter((v) => v.episodeId === id).sort((a, b) => b.number - a.number)
-    return vs.find((v) => v.id === ep?.liveVersionId) ?? vs[0]
-  }, [d.versions, id, ep?.liveVersionId])
+    const v = vs.find((x) => x.id === ep?.liveVersionId) ?? vs[0]
+    return v ? { audioKey: v.audioKey, duration: v.duration, peaks: v.peaks, transcript: v.transcript, label: `v${v.number}`, memo: false } : undefined
+  }, [d.versions, d.ideas, id, ep?.liveVersionId, ideaId])
   const player = usePlayer(ver?.audioKey, ver?.duration)
   const total = player.duration || ver?.duration || 0
 
@@ -104,7 +113,7 @@ export default function ClipMaker() {
   if (!d.ready) return null
   if (!ep || !show) return <Missing />
   if (!ver)
-    return <Missing text="Upload a rough cut first." detail="Clips are made from the latest cut of an episode. Upload one, then come back to make a clip." />
+    return ideaId ? <Missing text="That voice memo isn't here." detail="It may have been deleted. Pick another memo or a cut." /> : <Missing text="Upload a rough cut first." detail="Clips are made from the latest cut of an episode or from a voice memo." />
 
   const setLookPart = (p: Partial<Look>) => setLook({ ...look, ...p })
   const clamp = (a: number, b: number): [number, number] => {
@@ -187,7 +196,7 @@ export default function ClipMaker() {
                 Make a clip
               </h1>
               <span className="mono muted" style={{ fontSize: 10.5 }}>
-                {show.name} · v{ver.number}
+                {show.name} · {ver.label}
               </span>
             </div>
             <span style={{ width: 40 }} />
@@ -216,9 +225,9 @@ export default function ClipMaker() {
             </div>
             <main className="scroll" style={{ padding: '10px 12px 110px' }}>
               <p className="muted" style={{ margin: '0 8px 8px', fontSize: 12.5, lineHeight: 1.45 }}>
-                Drag the orange handles, or tap a line to start there and tap another to end.
+                {ver.memo ? 'Drag the orange handles to pick the moment.' : 'Drag the orange handles, or tap a line to start there and tap another to end.'}
               </p>
-              {ver.transcript.length === 0 && <p className="empty">This cut has no transcript, so use the handles above.</p>}
+              {ver.transcript.length === 0 && !ver.memo && <p className="empty">This cut has no transcript, so use the handles above.</p>}
               {ver.transcript.map((l, i) => {
                 const inside = l.start < e && l.end > s
                 return (

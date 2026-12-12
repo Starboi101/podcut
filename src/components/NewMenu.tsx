@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { createEpisode, createShow, useData } from '../lib/store'
 import type { Episode } from '../lib/types'
+import { fmt } from '../lib/util'
 import { Cover } from './Cover'
 import { Icon } from './Icon'
 import { Sheet } from './Sheet'
@@ -37,7 +38,7 @@ export function NewMenu({ sheet, setSheet, flash }: { sheet: SheetName | string;
 
       <Sheet open={sheet === 'clip'} onClose={() => setSheet(null)} label="Make a social clip">
         <h2>Make a social clip</h2>
-        <p>Pick the episode. The clip comes from its latest cut.</p>
+        <p>Pick a cut or a voice memo to clip from.</p>
         <div className="list">
           {d.episodes
             .filter((e) => d.versions.some((v) => v.episodeId === e.id))
@@ -53,7 +54,25 @@ export function NewMenu({ sheet, setSheet, flash }: { sheet: SheetName | string;
                 <Icon name="chevron" size={16} />
               </button>
             ))}
-          {!d.versions.length && <p>Upload a rough cut first.</p>}
+          {d.ideas.some((i) => i.kind === 'memo' && i.audioKey) && <p style={{ margin: '8px 0 0' }}>Voice memos</p>}
+          {d.ideas
+            .filter((i) => i.kind === 'memo' && i.audioKey)
+            .sort((a, b) => b.createdAt - a.createdAt)
+            .slice(0, 12)
+            .map((i, k) => (
+              <button key={i.id} className="option rise" style={{ animationDelay: `${80 + k * 30}ms`, padding: '12px 14px' }} onClick={() => nav(`/e/${i.episodeId}/clip?idea=${i.id}`)}>
+                <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <span className="option-title" style={{ fontSize: 14 }}>
+                    {i.title || 'Voice memo'}
+                  </span>
+                  <span className="option-sub">
+                    {d.episodes.find((e) => e.id === i.episodeId)?.title} · {fmt(i.duration)}
+                  </span>
+                </span>
+                <Icon name="chevron" size={16} />
+              </button>
+            ))}
+          {!d.versions.length && !d.ideas.some((i) => i.audioKey) && <p>Record a memo or upload a rough cut first.</p>}
         </div>
       </Sheet>
 

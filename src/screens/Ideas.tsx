@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Ghost } from '../components/Ghost'
 import { useEdgeBack } from '../lib/gestures'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { EpisodeTitle, EpisodeTop } from '../components/EpisodeHeader'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
 import { ShareSheet } from '../components/ShareSheet'
@@ -19,6 +19,7 @@ export default function Ideas() {
   const { id } = useParams()
   const d = useData()
   const ep = d.episodes.find((e) => e.id === id)
+  const nav = useNavigate()
   const [toast, flash] = useToast()
   const frameRef = useRef<HTMLDivElement>(null)
   useEdgeBack(frameRef, '/', Boolean(ep))
@@ -347,6 +348,7 @@ export default function Ideas() {
           downloads={shareIdea.kind === 'memo' ? !!shareIdea.allowDownloads : undefined}
           onDownloads={shareIdea.kind === 'memo' ? (on) => saveIdea({ ...shareIdea, allowDownloads: on }) : undefined}
           onSend={() => shareMemo(shareIdea)}
+          onClip={shareIdea.kind === 'memo' && shareIdea.audioKey ? () => nav(`/e/${ep.id}/clip?idea=${shareIdea.id}`) : undefined}
           onDownload={shareIdea.audioKey ? () => downloadIdea(shareIdea) : undefined}
         />
       )}

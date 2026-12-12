@@ -1508,6 +1508,10 @@ button.er-chip:active {
   touch-action: none;
   cursor: ew-resize;
 }
+.er-tick.off {
+  opacity: 0.35;
+  pointer-events: none;
+}
 .er-tick-label {
   width: 64px;
   font-family: 'JetBrains Mono', monospace;

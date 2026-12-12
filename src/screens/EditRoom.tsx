@@ -616,7 +616,18 @@ export default function EditRoom() {
                       <TickSlider label="Fade out" value={selected.fadeOut} min={0} max={Math.min(10, clipLen(selected) / 2)} show={`${selected.fadeOut.toFixed(1)}s`} onChange={(v) => setDoc(updateClip(doc, selected.id, { fadeOut: v }))} onDone={(before) => commit(doc, before)} doc={doc} />
                     </>
                   ) : (
-                    <p className="er-hint">Tap a clip to shape it. Drag it to move it, even to another voice, and pull its white edges to trim. Scroll the tracks to scrub.</p>
+                    <>
+                      <div className="er-tick off" aria-hidden="true">
+                        <span className="er-tick-label">Volume</span>
+                        <span className="er-ticks">{Array.from({ length: 13 }, (_, i) => <i key={i} />)}</span>
+                        <span className="er-tick-value mono">—</span>
+                      </div>
+                      <div className="er-tick off" aria-hidden="true">
+                        <span className="er-tick-label">Fade in</span>
+                        <span className="er-ticks">{Array.from({ length: 13 }, (_, i) => <i key={i} />)}</span>
+                        <span className="er-tick-value mono">—</span>
+                      </div>
+                    </>
                   ))}
                 {tab === 'tracks' &&
                   doc.tracks.map((tr) => (
