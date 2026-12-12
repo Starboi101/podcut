@@ -64,11 +64,22 @@ export interface Idea {
   createdAt: number
 }
 
+// One spoken word from an automatic transcript: w = text, s/e = seconds,
+// c = how sure the transcriber was (0..1).
+export interface TWord {
+  w: string
+  s: number
+  e: number
+  c?: number
+}
+
 export interface Line {
   start: number // seconds
   end: number
   speaker: string
   text: string
+  words?: TWord[] // exact word timings, when the transcript was automatic
+  overlap?: boolean // said over another line (crosstalk): its audio stays on that line's track
 }
 
 export type TranscriptStatus = 'none' | 'working' | 'done' | 'failed'
@@ -85,6 +96,8 @@ export interface Version {
   peaks: number[]
   transcript: Line[]
   transcriptStatus: TranscriptStatus
+  transcriptSource?: 'auto' | 'pasted'
+  transcriptError?: string // why the last automatic transcript failed
   createdAt: number
 }
 

@@ -158,6 +158,7 @@ export function docFromVersion(episodeId: string, v: Version, pauses: Pause[] = 
     return edges.slice(0, -1).map((s, i) => ({ start: s, end: edges[i + 1]! }))
   }
   for (const l of lines) {
+    if (l.overlap) continue // crosstalk: the audio is already on the other voice's track
     const name = speakerName(l.speaker)
     let tr = bySpeaker.get(name)
     if (!tr) {
@@ -368,7 +369,7 @@ export async function exportWav(d: EditDoc): Promise<{ blob: Blob; duration: num
   return { blob: toWav(out), duration }
 }
 
-function toWav(b: AudioBuffer) {
+export function toWav(b: AudioBuffer) {
   const ch = b.numberOfChannels
   const n = b.length
   const buf = new ArrayBuffer(44 + n * ch * 2)
@@ -408,8 +409,60 @@ export function editTranscript(d: EditDoc, sources: Version[]): Line[] {
       const s = Math.max(l.start, c.srcIn)
       const e = Math.min(l.end, c.srcOut)
       if (e - s < (l.end - l.start) * 0.5) continue
-      lines.push({ start: c.at + (s - c.srcIn), end: c.at + (e - c.srcIn), speaker: l.speaker, text: l.text })
+      const shift = c.at - c.srcIn
+      const words = l.words?.filter((w) => w.s >= c.srcIn - 0.05 && w.e <= c.srcOut + 0.05).map((w) => ({ ...w, s: w.s + shift, e: w.e + shift }))
+      lines.push({ start: s + shift, end: e + shift, speaker: l.speaker, text: words?.length ? words.map((w) => w.w).join(' ') : l.text, ...(words?.length ? { words } : {}) })
     }
   }
   return lines.sort((a, b) => a.start - b.start)
+}
+
+// ---- Keeping a saved edit in step with transcript fixes ------------------------
+
+function voiceTrack(d: EditDoc, name: string): { doc: EditDoc; id: string } {
+  const hit = d.tracks.find((t) => t.kind === 'voice' && t.name === name)
+  if (hit) return { doc: d, id: hit.id }
+  const t = newTrack('voice', name, d.tracks)
+  const firstOther = d.tracks.findIndex((x) => x.kind !== 'voice')
+  const tracks = [...d.tracks]
+  tracks.splice(firstOther < 0 ? tracks.length : firstOther, 0, t)
+  return { doc: { ...d, tracks }, id: t.id }
+}
+
+// A line (start..end of the cut with `audioKey`) was given to another speaker:
+// move the edit's clips for that stretch onto the new speaker's track.
+export async function moveLineSpeaker(episodeId: string, audioKey: string, start: number, end: number, from: string, to: string) {
+  let d = await loadDoc(episodeId)
+  if (!d) return
+  const fromName = speakerName(from)
+  const toName = speakerName(to)
+  if (fromName === toName) return
+  const fromIds = new Set(d.tracks.filter((t) => t.kind === 'voice' && t.name === fromName).map((t) => t.id))
+  const overlaps = (c: Clip) => c.audioKey === audioKey && fromIds.has(c.track) && Math.min(c.srcOut, end) - Math.max(c.srcIn, start) > 0.05
+  // Cut clips that run past the line, so only the line's own stretch moves.
+  for (const c of d.clips.filter(overlaps)) {
+    for (const src of [start, end]) {
+      const piece = d.clips.find((x) => x.audioKey === audioKey && x.track === c.track && src > x.srcIn + 0.05 && src < x.srcOut - 0.05)
+      if (piece) d = splitAt(d, piece.id, piece.at + (src - piece.srcIn))
+    }
+  }
+  const hits = d.clips.filter((c) => overlaps(c) && c.srcIn >= start - 0.06 && c.srcOut <= end + 0.06)
+  if (!hits.length) return
+  const { doc, id } = voiceTrack(d, toName)
+  const moved = new Set(hits.map((c) => c.id))
+  await saveDoc({ ...doc, clips: doc.clips.map((c) => (moved.has(c.id) ? { ...c, track: id } : c)), updatedAt: Date.now() })
+}
+
+// Voices were renamed: rename their tracks in the saved edit too.
+export async function renameSpeakerTracks(episodeId: string, names: Map<string, string>) {
+  const d = await loadDoc(episodeId)
+  if (!d) return
+  const by = new Map([...names].map(([a, b]) => [speakerName(a), speakerName(b)]))
+  if (![...by].some(([a, b]) => a !== b)) return
+  const taken = new Set(d.tracks.map((t) => t.name))
+  await saveDoc({
+    ...d,
+    tracks: d.tracks.map((t) => (t.kind === 'voice' && by.has(t.name) && (by.get(t.name) === t.name || !taken.has(by.get(t.name)!) || by.has(by.get(t.name)!)) ? { ...t, name: by.get(t.name)! } : t)),
+    updatedAt: Date.now(),
+  })
 }
