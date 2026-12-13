@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { createEpisode, createShow, useData } from '../lib/store'
-import type { Episode } from '../lib/types'
+import { KIND_ORDER, KINDS, lower, wordsOf } from '../lib/kinds'
+import type { Episode, Kind } from '../lib/types'
 import { fmt } from '../lib/util'
 import { Cover } from './Cover'
 import { Icon } from './Icon'
@@ -17,7 +18,7 @@ export function NewMenu({ sheet, setSheet, flash }: { sheet: SheetName | string;
     <>
       <Sheet open={sheet === 'new'} onClose={() => setSheet(null)} label="Create something new">
         <h2>Start something</h2>
-        <NewOption delay={60} icon={<span style={{ width: 14, height: 14, borderRadius: 7, background: '#fff' }} />} bg="var(--accent)" title="Record an idea" sub="A voice memo or note for a new or existing episode" onClick={() => setSheet('episode-ideas')} />
+        <NewOption delay={60} icon={<span style={{ width: 14, height: 14, borderRadius: 7, background: '#fff' }} />} bg="var(--accent)" title="Record an idea" sub="A voice memo or note, for something new or something you have" onClick={() => setSheet('episode-ideas')} />
         <NewOption delay={110} icon={<Icon name="upload" stroke={2.2} />} bg="var(--ink)" ink="var(--bg)" title="Upload a rough cut" sub="Or a new version of one you already shared" onClick={() => setSheet('episode-upload')} />
         <NewOption
           delay={135}
@@ -33,7 +34,7 @@ export function NewMenu({ sheet, setSheet, flash }: { sheet: SheetName | string;
           onClick={() => setSheet('clip')}
           square
         />
-        <NewOption delay={190} icon={<Icon name="plus" stroke={2.2} />} bg="#E4E2DC" title="New show" sub="Cover art and episodes" onClick={() => setSheet('show')} square />
+        <NewOption delay={190} icon={<Icon name="plus" stroke={2.2} />} bg="#E4E2DC" title="New" sub="A podcast, audio essay, interview or idea" onClick={() => setSheet('show')} square />
       </Sheet>
 
       <Sheet open={sheet === 'clip'} onClose={() => setSheet(null)} label="Make a social clip">
@@ -49,7 +50,7 @@ export function NewMenu({ sheet, setSheet, flash }: { sheet: SheetName | string;
                   <span className="option-title" style={{ fontSize: 14 }}>
                     {e.title}
                   </span>
-                  <span className="option-sub">{d.shows.find((s) => s.id === e.showId)?.name}</span>
+                  <span className="option-sub">{subOf(d.shows.find((s) => s.id === e.showId))}</span>
                 </span>
                 <Icon name="chevron" size={16} />
               </button>
@@ -79,13 +80,14 @@ export function NewMenu({ sheet, setSheet, flash }: { sheet: SheetName | string;
       <EpisodeForm open={sheet === 'episode-ideas'} intent="ideas" onClose={() => setSheet(null)} onDone={(e) => nav(`/e/${e.id}/ideas`)} />
       <EpisodeForm open={sheet === 'episode-upload'} intent="upload" onClose={() => setSheet(null)} onDone={(e) => nav(`/e/${e.id}/upload`)} />
 
-      <ShowForm
+      <MakeForm
         open={sheet === 'show'}
         onClose={() => setSheet(null)}
-        onDone={(name) => {
+        onGroup={(name, item) => {
           setSheet(null)
-          flash(`${name} is ready. Add an episode with New.`)
+          flash(`${name} is ready. Add ${/^[aeiou]/i.test(item) ? 'an' : 'a'} ${lower(item)} with New.`)
         }}
+        onSingle={(e) => nav(`/e/${e.id}/ideas`)}
       />
     </>
   )
@@ -105,19 +107,31 @@ function NewOption({ delay, icon, bg, ink = '#121211', title, sub, onClick, squa
   )
 }
 
-// Pick an existing episode, or name a new one (and its show, the first time).
+const subOf = (sh?: { name: string; kind?: Kind; single?: boolean }) => (sh ? (sh.single ? wordsOf(sh).label : `${wordsOf(sh).label} · ${sh.name}`) : '')
+
+// Pick an existing piece, or start a new one in a show, series, collection or
+// notebook, or on its own.
 function EpisodeForm({ open, intent, onClose, onDone }: { open: boolean; intent: 'ideas' | 'upload'; onClose: () => void; onDone: (e: Episode) => void }) {
   const d = useData()
   const [title, setTitle] = useState('')
-  const [showName, setShowName] = useState('')
+  const groups = d.shows.filter((s) => !s.single)
   const [showId, setShowId] = useState<string | null>(null)
-  const sid = showId ?? d.shows[0]?.id ?? null
+  const [soloKind, setSoloKind] = useState<Kind>('podcast')
+  // 'solo' = on its own; default to the first group, or on its own when there is none.
+  const sid = showId ?? groups[0]?.id ?? 'solo'
+  const group = groups.find((s) => s.id === sid)
+  const w = group ? wordsOf(group) : KINDS[soloKind]
   const existing = [...d.episodes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5)
   const create = async () => {
-    let s = sid
-    if (!s) s = (await createShow(showName || 'My show')).id
-    const n = d.episodes.filter((e) => e.showId === s).length + 1
-    const e = await createEpisode(s, title || `Episode ${n}`, intent === 'upload' ? 'cut' : 'ideas')
+    if (!group) {
+      const name = title.trim() || `Untitled ${lower(w.item)}`
+      const s = await createShow(name, undefined, soloKind, true)
+      const e = await createEpisode(s.id, name, intent === 'upload' ? 'cut' : 'ideas')
+      setTitle('')
+      return onDone(e)
+    }
+    const n = d.episodes.filter((e) => e.showId === group.id).length + 1
+    const e = await createEpisode(group.id, title || `${w.item} ${n}`, intent === 'upload' ? 'cut' : 'ideas')
     setTitle('')
     onDone(e)
   }
@@ -126,7 +140,7 @@ function EpisodeForm({ open, intent, onClose, onDone }: { open: boolean; intent:
       <h2>{intent === 'upload' ? 'Upload a rough cut' : 'Record an idea'}</h2>
       {existing.length > 0 && (
         <>
-          <p>Add to an episode you already have</p>
+          <p>Add to something you already have</p>
           <div className="list">
             {existing.map((e, i) => (
               <button key={e.id} className="option rise" style={{ animationDelay: `${40 + i * 40}ms`, padding: '12px 14px' }} onClick={() => onDone(e)}>
@@ -134,34 +148,37 @@ function EpisodeForm({ open, intent, onClose, onDone }: { open: boolean; intent:
                   <span className="option-title" style={{ fontSize: 14 }}>
                     {e.title}
                   </span>
-                  <span className="option-sub">{d.shows.find((s) => s.id === e.showId)?.name}</span>
+                  <span className="option-sub">{subOf(d.shows.find((s) => s.id === e.showId))}</span>
                 </span>
                 <Icon name="chevron" size={16} />
               </button>
             ))}
           </div>
-          <p style={{ marginTop: 6 }}>Or start a new episode</p>
+          <p style={{ marginTop: 6 }}>Or start something new</p>
         </>
       )}
-      {d.shows.length === 0 ? (
-        <label className="field">
-          Show name
-          <input className="input" value={showName} onChange={(e) => setShowName(e.target.value)} placeholder="e.g. Kitchen Radio" />
-        </label>
-      ) : (
-        d.shows.length > 1 && (
-          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-            {d.shows.map((s) => (
-              <button key={s.id} className="chip sm" aria-pressed={s.id === sid} onClick={() => setShowId(s.id)}>
-                {s.name}
-              </button>
-            ))}
-          </div>
-        )
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+        {groups.map((s) => (
+          <button key={s.id} className="chip sm" aria-pressed={s.id === sid} onClick={() => setShowId(s.id)}>
+            {s.name}
+          </button>
+        ))}
+        <button className="chip sm" aria-pressed={sid === 'solo'} onClick={() => setShowId('solo')}>
+          On its own
+        </button>
+      </div>
+      {!group && (
+        <div className="row rise" style={{ gap: 6, flexWrap: 'wrap' }}>
+          {KIND_ORDER.map((k) => (
+            <button key={k} className="kind-pick" aria-pressed={soloKind === k} onClick={() => setSoloKind(k)}>
+              {KINDS[k].label}
+            </button>
+          ))}
+        </div>
       )}
       <label className="field">
-        Episode title
-        <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Ep 02 · The storm episode" onKeyDown={(e) => e.key === 'Enter' && create()} />
+        {w.item} title
+        <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={group ? `e.g. ${w.item} ${d.episodes.filter((e) => e.showId === group.id).length + 1}` : w.example} onKeyDown={(e) => e.key === 'Enter' && create()} />
       </label>
       <button className="pill" onClick={create}>
         {intent === 'upload' ? 'Next: choose the audio' : 'Start the ideas board'}
@@ -170,31 +187,98 @@ function EpisodeForm({ open, intent, onClose, onDone }: { open: boolean; intent:
   )
 }
 
-function ShowForm({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: (name: string) => void }) {
+// New: first what you're making, then whether it's one piece or a group of them.
+function MakeForm({ open, onClose, onGroup, onSingle }: { open: boolean; onClose: () => void; onGroup: (name: string, item: string) => void; onSingle: (e: Episode) => void }) {
+  const [kind, setKind] = useState<Kind | null>(null)
+  const [shape, setShape] = useState<'group' | 'single'>('group')
   const [name, setName] = useState('')
   const [palette, setPalette] = useState(0)
+  const close = () => {
+    onClose()
+    setTimeout(() => setKind(null), 320)
+  }
+  const w = kind ? KINDS[kind] : null
   const save = async () => {
-    const s = await createShow(name, palette)
+    if (!kind || !w) return
+    if (shape === 'single') {
+      const title = name.trim() || `Untitled ${lower(w.item)}`
+      const s = await createShow(title, palette, kind, true)
+      const e = await createEpisode(s.id, title, 'ideas')
+      setName('')
+      setKind(null)
+      onClose()
+      return onSingle(e)
+    }
+    const s = await createShow(name || `Untitled ${lower(w.group)}`, palette, kind)
     setName('')
-    onDone(s.name)
+    setKind(null)
+    onGroup(s.name, w.item)
   }
   return (
-    <Sheet open={open} onClose={onClose} label="New show">
-      <h2>New show</h2>
-      <div className="row" style={{ gap: 10, overflowX: 'auto', paddingBottom: 4 }}>
-        {[0, 1, 2, 3, 4, 5].map((p) => (
-          <button key={p} aria-label={`Cover style ${p + 1}`} aria-pressed={palette === p} onClick={() => setPalette(p)} style={{ borderRadius: 14, padding: 3, border: palette === p ? '2px solid var(--ink)' : '2px solid transparent' }}>
-            <Cover palette={p} size={56} radius={11} />
+    <Sheet open={open} onClose={close} label="Make something new">
+      {!w ? (
+        <div key="kind" className="make">
+          <h2>What are you making?</h2>
+          {KIND_ORDER.map((k, i) => (
+            <button
+              key={k}
+              className="make-kind rise"
+              style={{ animationDelay: `${40 + i * 50}ms` }}
+              onClick={() => {
+                setKind(k)
+                setShape(k === 'ideas' ? 'single' : 'group')
+              }}
+            >
+              <span className="make-dot" aria-hidden="true" />
+              <span style={{ display: 'flex', flexDirection: 'column', gap: 1, flex: 1 }}>
+                <span className="make-name">{KINDS[k].label}</span>
+                <span className="muted" style={{ fontSize: 12.5 }}>
+                  {KINDS[k].blurb}
+                </span>
+              </span>
+              <Icon name="chevron" size={16} />
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div key="shape" className="make rise">
+          <div className="row between">
+            <h2 style={{ margin: 0 }}>
+              New <em className="make-em">{lower(w.label)}</em>
+            </h2>
+            <button className="chip sm" onClick={() => setKind(null)}>
+              Change
+            </button>
+          </div>
+          <div className="make-seg" role="radiogroup" aria-label="One piece or many">
+            {(
+              [
+                ['group', `A ${lower(w.group)}`, `Holds many ${lower(w.items)}`],
+                ['single', `Just one ${lower(w.item)}`, 'On its own. Group it later'],
+              ] as const
+            ).map(([id, t, sub]) => (
+              <button key={id} role="radio" aria-checked={shape === id} className={'make-opt' + (shape === id ? ' on' : '')} onClick={() => setShape(id)}>
+                <span style={{ fontSize: 14, fontWeight: 600 }}>{t}</span>
+                <span style={{ fontSize: 11.5, opacity: 0.65 }}>{sub}</span>
+              </button>
+            ))}
+          </div>
+          <div className="row" style={{ gap: 10, overflowX: 'auto', paddingBottom: 4 }}>
+            {[0, 1, 2, 3, 4, 5].map((p) => (
+              <button key={p} aria-label={`Cover style ${p + 1}`} aria-pressed={palette === p} onClick={() => setPalette(p)} style={{ borderRadius: 14, padding: 3, border: palette === p ? '2px solid var(--ink)' : '2px solid transparent' }}>
+                <Cover palette={p} size={48} radius={10} />
+              </button>
+            ))}
+          </div>
+          <label className="field">
+            {shape === 'group' ? `${w.group} name` : `${w.item} title`}
+            <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={w.example} onKeyDown={(e) => e.key === 'Enter' && save()} />
+          </label>
+          <button className="pill" onClick={save}>
+            {shape === 'group' ? `Create ${lower(w.group)}` : `Start this ${lower(w.item)}`}
           </button>
-        ))}
-      </div>
-      <label className="field">
-        Show name
-        <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Night Bus Essays" onKeyDown={(e) => e.key === 'Enter' && save()} />
-      </label>
-      <button className="pill" onClick={save}>
-        Create show
-      </button>
+        </div>
+      )}
     </Sheet>
   )
 }

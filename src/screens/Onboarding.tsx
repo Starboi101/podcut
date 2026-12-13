@@ -217,7 +217,7 @@ function Onboarding() {
       {step === 2 && (
         <div key={'s2' + sent} className={scr}>
           <h1 className="ob-h1 ob-rise">{signin ? <>Welcome <i>back.</i></> : <>Make your <i>room.</i></>}</h1>
-          <p className="ob-lead ob-rise d1">Your shows sync to every device. Listeners never need an account.</p>
+          <p className="ob-lead ob-rise d1">Your work syncs to every device. Listeners never need an account.</p>
           {!sent ? (
             <div className="ob-form">
               <div className="ob-two ob-rise d2">

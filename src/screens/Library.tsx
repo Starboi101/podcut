@@ -5,6 +5,7 @@ import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
 import { NewMenu, type SheetName } from '../components/NewMenu'
 import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toast'
+import { lower, wordsOf } from '../lib/kinds'
 import { clearDemo, demoShowIds, loadExample } from '../lib/sample'
 import { useData } from '../lib/store'
 import type { Episode, Stage } from '../lib/types'
@@ -71,12 +72,14 @@ export default function Library() {
     return `v${Math.max(...vs.map((v) => v.number))} · ${plural(open, 'note')} · ${when(e.updatedAt)}`
   }
   const epHref = (e: Episode) => `/e/${e.id}/${e.stage}`
+  // A small type label on every piece: "Podcast", "Audio essay", "Interview", "Idea".
+  const tagOf = (e: Episode) => wordsOf(showById(e.showId)).label
 
   const tryExample = async () => {
     setBusy(true)
     await loadExample()
     setBusy(false)
-    flash('Demo shows added. Tap an episode to try it.')
+    flash('Demo work added. Tap anything to try it.')
   }
 
   return (
@@ -108,7 +111,7 @@ export default function Library() {
                 <input
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
-                  placeholder="Search shows, episodes, ideas"
+                  placeholder="Search everything"
                   style={{ flex: 1, border: 0, background: 'transparent', fontSize: 16, color: 'var(--ink)', outline: 'none', minWidth: 0 }}
                 />
               </label>
@@ -141,7 +144,7 @@ export default function Library() {
           {firstRun && (
             <section style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '8px 20px' }}>
               <h2 className="serif rise" style={{ margin: 0, fontSize: 24, lineHeight: 1.2 }}>
-                Your private place for episodes in progress
+                Your private place for work in progress
               </h2>
               <p className="muted rise" style={{ margin: '0 0 6px', fontSize: 14, lineHeight: 1.5, animationDelay: '80ms' }}>
                 Nothing here is public until you share it. Start anywhere:
@@ -165,7 +168,7 @@ export default function Library() {
               ))}
               <button className="pill soft rise" style={{ marginTop: 8, animationDelay: '420ms' }} onClick={tryExample} disabled={busy}>
                 {busy ? <span className="spinner" /> : null}
-                Load the demo shows
+                Load the demo
               </button>
             </section>
           )}
@@ -173,7 +176,7 @@ export default function Library() {
           {hasDemo && (
             <div className="row rise" style={{ margin: '0 16px', gap: 10, padding: '10px 10px 10px 14px', borderRadius: 16, background: 'var(--accent-soft)' }}>
               <span style={{ flex: 1, fontSize: 13, lineHeight: 1.4, color: 'var(--accent-ink)' }}>
-                {sureClear ? 'Remove the demo shows? Your own work stays.' : 'These are demo shows to explore. Tap an episode to try it.'}
+                {sureClear ? 'Remove the demo work? Your own stays.' : 'This is demo work to explore. Tap anything to try it.'}
               </span>
               <button
                 className="chip sm"
@@ -194,10 +197,11 @@ export default function Library() {
           {!firstRun && (
             <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <h2 className="eyebrow" style={{ padding: '0 20px' }}>
-                Shows · tap to filter
+                Shows, series and more · tap to filter
               </h2>
               <div style={{ display: 'flex', gap: 12, overflowX: 'auto', padding: '4px 20px 8px', scrollbarWidth: 'none' }}>
-                {d.shows.map((sh) => {
+                {d.shows.filter((x) => !x.single).map((sh) => {
+                  const w = wordsOf(sh)
                   const on = showId === sh.id
                   const n = d.episodes.filter((e) => e.showId === sh.id).length
                   const m = d.ideas.filter((i) => i.showId === sh.id).length
@@ -215,7 +219,8 @@ export default function Library() {
                       <span style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                         <span style={{ fontSize: 13, fontWeight: 600 }}>{sh.name}</span>
                         <span className="mono muted" style={{ fontSize: 10.5 }}>
-                          {plural(n, 'episode')} · {plural(m, 'idea')}
+                          {w.group.toUpperCase()} · {plural(n, lower(w.item))}
+                          {sh.kind !== 'ideas' && m ? ` · ${plural(m, 'idea')}` : ''}
                         </span>
                       </span>
                     </button>
@@ -225,7 +230,7 @@ export default function Library() {
                   <span style={{ width: 120, height: 120, borderRadius: 18, border: '1.5px dashed #CFCBC2', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--muted)' }}>
                     <Icon name="plus" size={22} />
                   </span>
-                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)' }}>New show</span>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)' }}>New</span>
                 </button>
               </div>
             </section>
@@ -234,7 +239,7 @@ export default function Library() {
           {episodes.length > 0 && (
             <section className="section" key={'e' + nonce}>
               <h2 className="eyebrow" style={{ padding: '0 4px' }}>
-                Episodes · {episodes.length}
+                Everything · {episodes.length}
               </h2>
               {grid ? (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
@@ -250,6 +255,7 @@ export default function Library() {
                           </span>
                         </span>
                         <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                          <span className="kind-tag">{tagOf(e)}</span>
                           <span style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.3 }}>{e.title}</span>
                           <span className="mono muted" style={{ fontSize: 10.5 }}>
                             {epMeta(e)}
@@ -268,8 +274,13 @@ export default function Library() {
                       <Link key={e.id} to={epHref(e)} className="tap rise card" style={{ animationDelay: `${i * 55}ms`, display: 'flex', alignItems: 'center', gap: 12, padding: 10 }}>
                         <Cover palette={sh?.palette ?? 0} size={56} radius={12} />
                         <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                          <span className="muted" style={{ fontSize: 11.5 }}>
-                            {sh?.name}
+                          <span className="row" style={{ gap: 6, minWidth: 0 }}>
+                            <span className="kind-tag">{tagOf(e)}</span>
+                            {!sh?.single && (
+                              <span className="muted" style={{ fontSize: 11.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {sh?.name}
+                              </span>
+                            )}
                           </span>
                           <span style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.3 }}>{e.title}</span>
                           <span className="row" style={{ gap: 6 }}>
@@ -344,7 +355,7 @@ export default function Library() {
           {!firstRun && !hasDemo && (
             <button className="pill soft" style={{ margin: '8px 16px 0' }} onClick={tryExample} disabled={busy}>
               {busy ? <span className="spinner" /> : null}
-              {busy ? 'Adding demo shows…' : 'Add demo shows to explore'}
+              {busy ? 'Adding the demo…' : 'Add demo work to explore'}
             </button>
           )}
         </main>

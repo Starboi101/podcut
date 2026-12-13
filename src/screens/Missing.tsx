@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 
-export default function Missing({ text = 'This episode is not on this phone.', detail }: { text?: string; detail?: string }) {
+export default function Missing({ text = 'This isn’t on this phone.', detail }: { text?: string; detail?: string }) {
   return (
     <div className="frame">
       <div className="page" style={{ alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24, textAlign: 'center' }}>

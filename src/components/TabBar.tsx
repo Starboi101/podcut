@@ -55,7 +55,7 @@ export function TabBar({ current, onNew }: { current: TabId; onNew: () => void }
       </nav>
       <button
         className="island-new rise"
-        aria-label="New: record an idea, upload a cut, make a clip or a show"
+        aria-label="New: record an idea, upload a cut, make a clip or start something"
         onClick={() => {
           haptic()
           onNew()

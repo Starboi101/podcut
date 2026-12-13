@@ -188,7 +188,7 @@ export default function RoughCut() {
             ep={ep}
             stage="cut"
             action={
-              <button className="icon-btn" aria-label="Share this episode" onClick={() => setSheet('share')}>
+              <button className="icon-btn" aria-label="Share this cut" onClick={() => setSheet('share')}>
                 <Icon name="link" />
               </button>
             }

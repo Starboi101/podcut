@@ -51,7 +51,7 @@ export default function Settings() {
             </button>
           </Section>
 
-          <Section title="Demo shows">
+          <Section title="Demo work">
             <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
               Three made-up shows with ideas, a rough cut with three versions, notes and an edit, so you can try everything. Clearing them never touches your own work.
             </p>
@@ -63,10 +63,10 @@ export default function Settings() {
                   if (!sure) return setSure(true)
                   await clearDemo()
                   setSure(false)
-                  flash('Demo shows cleared')
+                  flash('Demo cleared')
                 }}
               >
-                {sure ? 'Tap again to clear the demo' : 'Clear demo shows'}
+                {sure ? 'Tap again to clear the demo' : 'Clear the demo'}
               </button>
             ) : (
               <button
@@ -76,11 +76,11 @@ export default function Settings() {
                   setBusy(true)
                   await loadExample()
                   setBusy(false)
-                  flash('Demo shows added')
+                  flash('Demo added')
                 }}
               >
                 {busy && <span className="spinner" />}
-                {busy ? 'Adding…' : 'Add demo shows'}
+                {busy ? 'Adding…' : 'Add the demo'}
               </button>
             )}
           </Section>
@@ -208,7 +208,7 @@ function DeleteAccount({ flash }: { flash: (t: string) => void }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, borderRadius: 16, background: '#F7E6E0' }}>
       <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
-        This deletes your account, every show, episode, idea and note saved online, and your uploaded audio. It also wipes podcut on this phone and takes you back to the welcome screens. It can’t be undone.
+        This deletes your account, all your work, ideas and notes saved online, and your uploaded audio. It also wipes podcut on this phone and takes you back to the welcome screens. It can’t be undone.
       </p>
       <label className="field" style={{ fontSize: 13 }}>
         Type DELETE to confirm
@@ -284,7 +284,7 @@ function RealAccountControls({ flash }: { flash: (t: string) => void }) {
       <Section title="Account">
         <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{acc.email}</span>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <button className="pill soft" onClick={() => void signOut().then(() => flash('Signed out. Your shows stay on this phone.'))}>
+          <button className="pill soft" onClick={() => void signOut().then(() => flash('Signed out. Your work stays on this phone.'))}>
             Sign out
           </button>
         </div>

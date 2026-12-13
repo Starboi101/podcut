@@ -2251,3 +2251,95 @@ button.er-chip:active {
 .voice-name:active {
   background: var(--accent-soft);
 }
+
+/* ---- New: what are you making? ------------------------------------------ */
+
+.make {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.make-kind {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--card);
+  text-align: left;
+  transition: transform 0.3s var(--bounce);
+}
+.make-kind:active {
+  transform: scale(0.97);
+}
+.make-dot {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  background: #d9d5cc;
+  transition:
+    background 0.3s ease,
+    transform 0.45s var(--bounce);
+}
+.make-kind:hover .make-dot,
+.make-kind:active .make-dot {
+  background: var(--accent);
+  transform: scale(1.4);
+}
+.make-name {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 20px;
+  line-height: 1.1;
+}
+.make-em {
+  font-style: italic;
+  font-weight: 400;
+  color: var(--accent);
+}
+.make-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.make-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--card);
+  text-align: left;
+  transition:
+    background 0.35s var(--spring),
+    color 0.35s var(--spring);
+}
+.make-opt.on {
+  background: var(--ink);
+  color: var(--bg);
+}
+.kind-pick {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 15px;
+  background: var(--card);
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 14px;
+  transition:
+    background 0.3s ease,
+    color 0.3s ease;
+}
+.kind-pick[aria-pressed='true'] {
+  background: var(--accent);
+  color: #fff;
+}
+.kind-tag {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}

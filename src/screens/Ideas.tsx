@@ -9,6 +9,7 @@ import { Sheet } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { Wave } from '../components/Wave'
 import { startRecording, type Recording } from '../lib/audio'
+import { wordsOf } from '../lib/kinds'
 import { audioUrl, deleteIdea, getAudio, putAudio, saveEpisode, saveIdea, useData } from '../lib/store'
 import type { Idea } from '../lib/types'
 import { usePlayer } from '../lib/usePlayer'
@@ -19,6 +20,8 @@ export default function Ideas() {
   const { id } = useParams()
   const d = useData()
   const ep = d.episodes.find((e) => e.id === id)
+  const kindShow = d.shows.find((x) => x.id === ep?.showId)
+  const useLabel = kindShow?.kind === 'ideas' ? 'Keeping' : `In ${wordsOf(kindShow).item.toLowerCase()}`
   const nav = useNavigate()
   const [toast, flash] = useToast()
   const frameRef = useRef<HTMLDivElement>(null)
@@ -161,7 +164,7 @@ export default function Ideas() {
           />
           <EpisodeTitle ep={ep} sub="planning, not recorded yet" size={26}>
             <span className="mono muted" style={{ fontSize: 11 }}>
-              {plural(memoCount, 'memo').toUpperCase()} · {plural(textCount, 'written idea').toUpperCase()} · {ideas.filter((i) => i.useInEpisode).length} IN THE EPISODE
+              {plural(memoCount, 'memo').toUpperCase()} · {plural(textCount, 'written idea').toUpperCase()} · {ideas.filter((i) => i.useInEpisode).length} {kindShow?.kind === 'ideas' ? 'KEEPING' : `IN THE ${wordsOf(kindShow).item.toUpperCase()}`}
             </span>
           </EpisodeTitle>
         </header>
@@ -219,7 +222,7 @@ export default function Ideas() {
                     style={{ background: it.useInEpisode ? 'var(--accent)' : 'var(--soft)', color: it.useInEpisode ? '#fff' : 'var(--ink)' }}
                   >
                     <span key={String(it.useInEpisode)} style={{ display: 'inline-block', animation: 'rc-pop .4s var(--spring)' }}>
-                      {it.useInEpisode ? 'In episode' : 'Use'}
+                      {it.useInEpisode ? useLabel : 'Use'}
                     </span>
                   </button>
                 </div>

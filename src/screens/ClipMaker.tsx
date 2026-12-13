@@ -114,7 +114,7 @@ export default function ClipMaker() {
   if (!d.ready) return null
   if (!ep || !show) return <Missing />
   if (!ver)
-    return ideaId ? <Missing text="That voice memo isn't here." detail="It may have been deleted. Pick another memo or a cut." /> : <Missing text="Upload a rough cut first." detail="Clips are made from the latest cut of an episode or from a voice memo." />
+    return ideaId ? <Missing text="That voice memo isn't here." detail="It may have been deleted. Pick another memo or a cut." /> : <Missing text="Upload a rough cut first." detail="Clips are made from the latest cut or from a voice memo." />
 
   const setLookPart = (p: Partial<Look>) => setLook({ ...look, ...p })
   const clamp = (a: number, b: number): [number, number] => {
