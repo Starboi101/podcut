@@ -18,7 +18,7 @@ import { usePlayer } from '../lib/usePlayer'
 import { fmt, haptic, plural, shareUrl, uid, when } from '../lib/util'
 import Missing from './Missing'
 
-type SheetName = null | 'versions' | 'share' | 'compose' | 'player' | 'paste' | 'speakers' | 'line'
+type SheetName = null | 'versions' | 'share' | 'compose' | 'player' | 'paste' | 'line'
 
 export default function RoughCut() {
   const { id } = useParams()
@@ -43,7 +43,7 @@ export default function RoughCut() {
   const lines = ver?.transcript ?? []
   const job = useTranscribeJob(ver?.id)
   const speakers = useMemo(() => [...new Set((ver?.transcript ?? []).map((l) => l.speaker))], [ver?.transcript])
-  const [names, setNames] = useState<Record<string, string>>({})
+  const [naming, setNaming] = useState<{ from: string; to: string } | null>(null)
   const [fixing, setFixing] = useState(false)
   const [fix, setFix] = useState<{ i: number; text: string; speaker: string; adding: boolean } | null>(null)
   const [pick, setPick] = useState<{ a: number; b: number; to: string; adding: boolean; both: boolean } | null>(null)
@@ -182,13 +182,13 @@ export default function RoughCut() {
     <div ref={frameRef} className={'frame' + (player.playing ? ' playing' : '')}>
       <Ghost kind="library" />
       <Ghost kind="edit" title={ep.title} />
-      <div className={'page' + (sheet ? ' dimmed' : '')}>
+      <div className={'page' + (sheet || naming ? ' dimmed' : '')}>
         <header className="top" style={{ paddingBottom: 12 }}>
           <EpisodeTop
             ep={ep}
             stage="cut"
             action={
-              <button className="icon-btn" aria-label="Share this episode" onClick={() => setSheet('share')}>
+              <button className="icon-btn" aria-label="Share this cut" onClick={() => setSheet('share')}>
                 <Icon name="link" />
               </button>
             }
@@ -263,7 +263,7 @@ export default function RoughCut() {
               {speakers.length > 0 && (
                 <div className="row between tbar">
                   <span className="mono muted" style={{ fontSize: 11 }}>
-                    {fixing ? 'TAP A LINE TO FIX IT' : `${speakers.length === 1 ? '1 VOICE' : `${speakers.length} VOICES`}`}
+                    {fixing ? 'TAP A LINE TO EDIT IT' : 'TAP A NAME TO RENAME IT'}
                   </span>
                   <span className="row" style={{ gap: 6 }}>
                     <button
@@ -274,19 +274,8 @@ export default function RoughCut() {
                         setFixing(!fixing)
                       }}
                     >
-                      {fixing ? 'Done' : 'Fix mistakes'}
+                      {fixing ? 'Done' : 'Edit'}
                     </button>
-                    {!fixing && (
-                      <button
-                        className="chip sm"
-                        onClick={() => {
-                          setNames(Object.fromEntries(speakers.map((k) => [k, k])))
-                          setSheet('speakers')
-                        }}
-                      >
-                        Name the voices
-                      </button>
-                    )}
                   </span>
                 </div>
               )}
@@ -305,7 +294,30 @@ export default function RoughCut() {
                       }}
                     >
                       <span className="meta">
-                        <span style={{ color: who }}>{l.speaker}</span>
+                        {fixing ? (
+                          <span style={{ color: who }}>{l.speaker}</span>
+                        ) : (
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            aria-label={`Rename ${l.speaker}`}
+                            className="voice-name"
+                            style={{ color: who }}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              haptic()
+                              setNaming({ from: l.speaker, to: l.speaker })
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key !== 'Enter' && e.key !== ' ') return
+                              e.preventDefault()
+                              e.stopPropagation()
+                              setNaming({ from: l.speaker, to: l.speaker })
+                            }}
+                          >
+                            {l.speaker}
+                          </span>
+                        )}
                         {l.overlap && <span className="muted">· over</span>}
                         <span className="mono muted" style={{ fontWeight: 400 }}>
                           {fmt(l.start)}
@@ -467,44 +479,50 @@ export default function RoughCut() {
         </div>
       </Sheet>
 
-      <Sheet open={sheet === 'speakers'} onClose={() => setSheet(null)} label="Name the voices">
-        <h2>Name the voices</h2>
-        <p>The transcript tells voices apart, not who they are. Give each one a name and it shows on every line, and on its own track in the edit.</p>
-        {speakers.map((k) => {
-          const first = lines.find((l) => l.speaker === k)
-          return (
-            <label key={k} className="field">
-              <span className="row between" style={{ gap: 8 }}>
-                <span>{k}</span>
+      <Sheet open={!!naming} onClose={() => setNaming(null)} label="Rename this voice">
+        {naming &&
+          (() => {
+            const first = lines.find((l) => l.speaker === naming.from)
+            const count = lines.filter((l) => l.speaker === naming.from).length
+            return (
+              <>
+                <div className="row between">
+                  <h2 style={{ margin: 0 }}>Who is this?</h2>
+                  {first && (
+                    <button type="button" className="chip sm" onClick={() => player.seek(first.start)}>
+                      Hear {fmt(first.start)}
+                    </button>
+                  )}
+                </div>
                 {first && (
-                  <button type="button" className="chip sm" onClick={() => player.seek(first.start)}>
-                    Hear {fmt(first.start)}
-                  </button>
+                  <span className="muted" style={{ fontSize: 13, fontStyle: 'italic' }}>
+                    “{first.text.slice(0, 90)}
+                    {first.text.length > 90 ? '…' : ''}”
+                  </span>
                 )}
-              </span>
-              <input className="input" value={names[k] ?? k} onChange={(e) => setNames({ ...names, [k]: e.target.value })} />
-              {first && (
-                <span className="muted" style={{ fontSize: 12, fontStyle: 'italic' }}>
-                  “{first.text.slice(0, 90)}
-                  {first.text.length > 90 ? '…' : ''}”
+                <input className="input" autoFocus value={naming.to} onChange={(e) => setNaming({ ...naming, to: e.target.value })} onFocus={(e) => e.target.select()} />
+                <span className="muted" style={{ fontSize: 12 }}>
+                  Changes {count === 1 ? '1 line' : `all ${count} lines`} and its track in the edit.
                 </span>
-              )}
-            </label>
-          )
-        })}
-        <button
-          className="pill"
-          onClick={async () => {
-            const to = new Map(Object.entries(names).map(([k, n]) => [k, n.trim().toUpperCase() || k]))
-            const v = { ...ver, transcript: ver.transcript.map((l) => ({ ...l, speaker: to.get(l.speaker) ?? l.speaker })) }
-            await renameSpeakerTracks(ep.id, to)
-            await saveVersion(v)
-            setSheet(null)
-            flash('Voices named')
-          }}
-        >
-          Save names
-        </button>
+                <button
+                  className="pill"
+                  disabled={!naming.to.trim()}
+                  onClick={async () => {
+                    const name = naming.to.trim().toUpperCase()
+                    if (!name || name === naming.from) return setNaming(null)
+                    const to = new Map([[naming.from, name]])
+                    const v = { ...ver, transcript: ver.transcript.map((l) => ({ ...l, speaker: to.get(l.speaker) ?? l.speaker })) }
+                    await renameSpeakerTracks(ep.id, to)
+                    await saveVersion(v)
+                    setNaming(null)
+                    flash('Voice renamed')
+                  }}
+                >
+                  Save name
+                </button>
+              </>
+            )
+          })()}
       </Sheet>
 
       <Sheet open={sheet === 'line'} onClose={() => setSheet(null)} label="Fix this line">

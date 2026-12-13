@@ -149,7 +149,7 @@ export async function loadExample() {
   await saveEpisode({ ...ep0, liveVersionId: t1.id, updatedAt: Date.now() - 5 * day })
 
   // ---- Show 2: Night Bus Essays ----------------------------------------------
-  const nb = await createShow('Night Bus Essays', 1)
+  const nb = await createShow('Night Bus Essays', 1, 'essay')
   mark(nb.id)
   const ep3 = await createEpisode(nb.id, 'On waiting', 'cut')
   const w1 = await version(ep3, 1, WAITING, 60, 'First full read, no music yet.', 7 * day, 8)
@@ -161,11 +161,17 @@ export async function loadExample() {
   await idea(nb, ep4, 'text', 'Outline', '1. The last bus\n2. Who rides it\n3. What the driver sees\n4. Thank you', { age: 2 * day })
 
   // ---- Show 3: Small Hours -----------------------------------------------------
-  const sh = await createShow('Small Hours', 2)
+  const sh = await createShow('Small Hours', 2, 'interview')
   mark(sh.id)
   const ep5 = await createEpisode(sh.id, 'The lighthouse keeper', 'ideas')
   await idea(sh, ep5, 'memo', 'Sound of the foghorn, recorded at night', 'Use as the show’s opening sting?', { secs: 16, seed: 10, age: 11 * day })
   await idea(sh, ep5, 'memo', 'Interview idea: the last keeper on the coast', 'Ask about the logbook. Ask what she misses.', { secs: 10, seed: 11, use: true, age: 10 * day })
+
+  // ---- A single idea on its own, no show around it -----------------------------
+  const solo = await createShow('Overheard on the tram', 3, 'ideas', true)
+  mark(solo.id)
+  const ep6 = await createEpisode(solo.id, 'Overheard on the tram', 'ideas')
+  await idea(solo, ep6, 'memo', 'Two kids arguing about the moon', 'Could open something. Not sure what yet.', { secs: 8, seed: 12, age: 4 * 3600000 })
 
   localStorage.setItem(SEEN_KEY, '1')
 }

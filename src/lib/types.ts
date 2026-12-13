@@ -11,11 +11,18 @@ export interface Member {
   createdAt: number
 }
 
+// What the work is. Missing on older data means a podcast.
+export type Kind = 'podcast' | 'essay' | 'interview' | 'ideas'
+
 export interface Show {
   id: string
   ownerId: string
   name: string
   palette: number // index into COVER_PALETTES
+  kind?: Kind
+  // A single piece with no show around it: the app keeps a hidden one-piece
+  // container so every screen works the same. Can be grouped later.
+  single?: boolean
   createdAt: number
 }
 

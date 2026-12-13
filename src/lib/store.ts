@@ -7,7 +7,7 @@
 import { createStore, get, set, del } from 'idb-keyval'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import * as cloud from './cloud'
-import type { Episode, Idea, IdeaNote, Member, Note, Show, Version } from './types'
+import type { Episode, Idea, IdeaNote, Kind, Member, Note, Show, Version } from './types'
 import { uid } from './util'
 
 const records = createStore('podcut', 'records')
@@ -88,13 +88,15 @@ async function remove<C extends Coll>(c: C, id: string) {
 
 // ---- Shows -----------------------------------------------------------------
 
-export async function createShow(name: string, palette?: number) {
+export async function createShow(name: string, palette?: number, kind: Kind = 'podcast', single = false) {
   const now = Date.now()
   const show: Show = {
     id: uid(),
     ownerId: data.me.id,
-    name: name.trim() || 'Untitled show',
+    name: name.trim() || 'Untitled',
     palette: palette ?? data.shows.length % 6,
+    kind,
+    ...(single ? { single: true } : {}),
     createdAt: now,
   }
   await upsert('shows', show)
@@ -120,7 +122,7 @@ export async function createEpisode(showId: string, title: string, stage: Episod
     id: uid(),
     showId,
     ownerId: data.me.id,
-    title: title.trim() || 'Untitled episode',
+    title: title.trim() || 'Untitled',
     stage,
     shareSlug: uid(8),
     shareAccess: 'link',

@@ -60,7 +60,7 @@ export function Ghost({ kind, title }: { kind: GhostKind; title?: string }) {
         {kind === 'library' &&
           [0, 1, 2, 3].map((i) => (
             <span key={i} style={{ display: 'flex', gap: 14, alignItems: 'center', padding: 12, borderRadius: 20, background: '#F1F0EC' }}>
-              {block(70, 70, 14, ['#1F1E1C', '#1C2A3B', '#C2CAA8', '#B4441A'][i])}
+              {block(70, 70, 14, ['#1F1E1C', '#1C2A3B', '#C2CAA8', '#E8542A'][i])}
               <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {block('40%', 10, 5)}
                 {block('80%', 16, 8, '#DAD7D0')}
@@ -70,7 +70,7 @@ export function Ghost({ kind, title }: { kind: GhostKind; title?: string }) {
       </div>
       {kind === 'cut' && <span style={{ position: 'absolute', left: 14, right: 14, bottom: 'calc(14px + var(--sab))', height: 64, borderRadius: 32, background: '#0D0C14' }} />}
       {kind === 'library' && <span style={{ position: 'absolute', left: 14, right: 90, bottom: 'calc(14px + var(--sab))', height: 64, borderRadius: 32, background: '#0D0C14' }} />}
-      {kind === 'library' && <span style={{ position: 'absolute', right: 14, bottom: 'calc(14px + var(--sab))', width: 64, height: 64, borderRadius: 32, background: '#B4441A' }} />}
+      {kind === 'library' && <span style={{ position: 'absolute', right: 14, bottom: 'calc(14px + var(--sab))', width: 64, height: 64, borderRadius: 32, background: '#E8542A' }} />}
     </div>
   )
 }

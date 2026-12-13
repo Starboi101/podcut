@@ -41,7 +41,7 @@ export default function AllIdeas() {
                 ['all', 'All'],
                 ['memo', 'Voice memos'],
                 ['text', 'Written'],
-                ['use', 'In an episode'],
+                ['use', 'Being used'],
               ] as [Filter, string][]
             ).map(([id, label]) => (
               <button key={id} className="chip" aria-pressed={filter === id} onClick={() => setFilter(id)}>

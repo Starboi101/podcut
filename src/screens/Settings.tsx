@@ -51,22 +51,22 @@ export default function Settings() {
             </button>
           </Section>
 
-          <Section title="Demo shows">
+          <Section title="Demo work">
             <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
               Three made-up shows with ideas, a rough cut with three versions, notes and an edit, so you can try everything. Clearing them never touches your own work.
             </p>
             {hasDemo ? (
               <button
                 className="pill soft"
-                style={{ color: sure ? '#fff' : '#9A2B12', background: sure ? '#9A2B12' : undefined }}
+                style={{ color: sure ? '#fff' : '#E8542A', background: sure ? '#E8542A' : undefined }}
                 onClick={async () => {
                   if (!sure) return setSure(true)
                   await clearDemo()
                   setSure(false)
-                  flash('Demo shows cleared')
+                  flash('Demo cleared')
                 }}
               >
-                {sure ? 'Tap again to clear the demo' : 'Clear demo shows'}
+                {sure ? 'Tap again to clear the demo' : 'Clear the demo'}
               </button>
             ) : (
               <button
@@ -76,11 +76,11 @@ export default function Settings() {
                   setBusy(true)
                   await loadExample()
                   setBusy(false)
-                  flash('Demo shows added')
+                  flash('Demo added')
                 }}
               >
                 {busy && <span className="spinner" />}
-                {busy ? 'Adding…' : 'Add demo shows'}
+                {busy ? 'Adding…' : 'Add the demo'}
               </button>
             )}
           </Section>
@@ -201,14 +201,14 @@ function DeleteAccount({ flash }: { flash: (t: string) => void }) {
   const [busy, setBusy] = useState(false)
   if (!open)
     return (
-      <button className="link" style={{ alignSelf: 'flex-start', fontSize: 13, color: '#9A2B12', fontWeight: 600 }} onClick={() => setOpen(true)}>
+      <button className="link" style={{ alignSelf: 'flex-start', fontSize: 13, color: '#E8542A', fontWeight: 600 }} onClick={() => setOpen(true)}>
         Delete account
       </button>
     )
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, borderRadius: 16, background: '#F7E6E0' }}>
       <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
-        This deletes your account, every show, episode, idea and note saved online, and your uploaded audio. It also wipes podcut on this phone and takes you back to the welcome screens. It can’t be undone.
+        This deletes your account, all your work, ideas and notes saved online, and your uploaded audio. It also wipes podcut on this phone and takes you back to the welcome screens. It can’t be undone.
       </p>
       <label className="field" style={{ fontSize: 13 }}>
         Type DELETE to confirm
@@ -217,7 +217,7 @@ function DeleteAccount({ flash }: { flash: (t: string) => void }) {
       <div className="row" style={{ gap: 8 }}>
         <button
           className="pill"
-          style={{ background: '#9A2B12', color: '#fff' }}
+          style={{ background: '#E8542A', color: '#fff' }}
           disabled={busy || word.trim().toUpperCase() !== 'DELETE'}
           onClick={async () => {
             setBusy(true)
@@ -265,7 +265,7 @@ function TestAccountControls() {
             Sign in or create account
           </button>
         )}
-        <button className="pill soft" style={{ color: '#9A2B12' }} onClick={testDeleteAccount}>
+        <button className="pill soft" style={{ color: '#E8542A' }} onClick={testDeleteAccount}>
           Delete account
         </button>
       </div>
@@ -284,7 +284,7 @@ function RealAccountControls({ flash }: { flash: (t: string) => void }) {
       <Section title="Account">
         <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{acc.email}</span>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <button className="pill soft" onClick={() => void signOut().then(() => flash('Signed out. Your shows stay on this phone.'))}>
+          <button className="pill soft" onClick={() => void signOut().then(() => flash('Signed out. Your work stays on this phone.'))}>
             Sign out
           </button>
         </div>
@@ -304,7 +304,7 @@ function RealAccountControls({ flash }: { flash: (t: string) => void }) {
         )}
         <button
           className="pill soft"
-          style={{ color: sure ? '#fff' : '#9A2B12', background: sure ? '#9A2B12' : undefined }}
+          style={{ color: sure ? '#fff' : '#E8542A', background: sure ? '#E8542A' : undefined }}
           onClick={async () => {
             if (!sure) return setSure(true)
             await wipeDevice()

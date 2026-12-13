@@ -6,7 +6,7 @@ export function Wave({
   progress,
   height,
   bars,
-  on = '#F0A27C',
+  on = '#E8542A',
   off = '#3A3935',
   live = false,
   head = false,

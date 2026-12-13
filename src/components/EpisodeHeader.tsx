@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { deleteEpisode, saveEpisode, useData } from '../lib/store'
+import { lower, wordsOf } from '../lib/kinds'
 import type { Episode, Stage } from '../lib/types'
 import { Cover } from './Cover'
 import { Icon } from './Icon'
@@ -29,7 +30,7 @@ export function EpisodeTitle({ ep, sub, size = 22, cover, children }: { ep: Epis
       {cover && show && <Cover palette={show.palette} size={96} radius={14} label={initialsOf(show.name)} />}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, flex: 1 }}>
         <div className="muted" style={{ fontSize: 12, fontWeight: 500 }}>
-          {show?.name} · {sub}
+          {show?.single ? wordsOf(show).label : show?.name} · {sub}
         </div>
         <button onClick={() => setOpen(true)} style={{ textAlign: 'left' }} aria-label={`${ep.title}. Rename or delete`}>
           <h1 className="serif" style={{ margin: 0, fontSize: size, lineHeight: 1.15 }}>
@@ -52,11 +53,12 @@ const initialsOf = (s: string) =>
 
 function EpisodeMenu({ ep, open, onClose }: { ep: Episode; open: boolean; onClose: () => void }) {
   const nav = useNavigate()
+  const w = wordsOf(useData().shows.find((s) => s.id === ep.showId))
   const [title, setTitle] = useState(ep.title)
   const [sure, setSure] = useState(false)
   return (
-    <Sheet open={open} onClose={onClose} label="Episode">
-      <h2>Episode</h2>
+    <Sheet open={open} onClose={onClose} label={w.item}>
+      <h2>{w.item}</h2>
       <label className="field">
         Title
         <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -72,7 +74,7 @@ function EpisodeMenu({ ep, open, onClose }: { ep: Episode; open: boolean; onClos
       </button>
       <button
         className="pill soft"
-        style={{ color: sure ? '#fff' : '#9A2B12', background: sure ? '#9A2B12' : undefined }}
+        style={{ color: sure ? '#fff' : '#E8542A', background: sure ? '#E8542A' : undefined }}
         onClick={async () => {
           if (!sure) return setSure(true)
           await deleteEpisode(ep.id)
@@ -80,7 +82,7 @@ function EpisodeMenu({ ep, open, onClose }: { ep: Episode; open: boolean; onClos
         }}
       >
         <Icon name="trash" size={16} />
-        {sure ? 'Tap again to delete everything in it' : 'Delete episode'}
+        {sure ? 'Tap again to delete everything in it' : `Delete ${lower(w.item)}`}
       </button>
     </Sheet>
   )

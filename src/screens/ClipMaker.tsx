@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
 import { Sheet } from '../components/Sheet'
+import { ClipSend } from '../components/ClipSend'
 import { useToast } from '../components/Toast'
 import { clipWords, DEFAULT_LOOK, drawFrame, FONTS, FORMATS, renderVideo, STYLES, THEMES, type CapMode, type Look } from '../lib/clipArt'
 import { audioUrl, useData } from '../lib/store'
@@ -113,7 +114,7 @@ export default function ClipMaker() {
   if (!d.ready) return null
   if (!ep || !show) return <Missing />
   if (!ver)
-    return ideaId ? <Missing text="That voice memo isn't here." detail="It may have been deleted. Pick another memo or a cut." /> : <Missing text="Upload a rough cut first." detail="Clips are made from the latest cut of an episode or from a voice memo." />
+    return ideaId ? <Missing text="That voice memo isn't here." detail="It may have been deleted. Pick another memo or a cut." /> : <Missing text="Upload a rough cut first." detail="Clips are made from the latest cut or from a voice memo." />
 
   const setLookPart = (p: Partial<Look>) => setLook({ ...look, ...p })
   const clamp = (a: number, b: number): [number, number] => {
@@ -156,28 +157,6 @@ export default function ClipMaker() {
     }
   }
   const fileName = () => `${show.name} - ${ep.title}`.replace(/[^\w ·-]/g, '').slice(0, 60) + (render.blob?.type.includes('mp4') ? '.mp4' : '.webm')
-  const shareVideo = async () => {
-    if (!render.blob) return
-    const file = new File([render.blob], fileName(), { type: render.blob.type })
-    try {
-      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], text: post })
-      else {
-        saveVideo()
-        await navigator.clipboard.writeText(post).catch(() => {})
-        flash('Saved the video and copied the post text.')
-      }
-    } catch {
-      /* closed */
-    }
-  }
-  const saveVideo = () => {
-    if (!render.blob) return
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(render.blob)
-    a.download = fileName()
-    a.click()
-  }
-
   const th = THEMES.find((x) => x.id === look.theme)!
   const lookName = [fmtDef.label, STYLES.find((x) => x.id === look.style)!.label, th.label, FONTS.find((x) => x.id === look.font)!.label].join(' · ')
   const previewMax = { w: 340, h: Math.min(360, Math.round(window.innerHeight * 0.42)) }
@@ -445,12 +424,14 @@ export default function ClipMaker() {
       </div>
 
       <Sheet open={sheet} onClose={() => render.state !== 'working' && setSheet(false)} label="Share clip">
-        <div className="row between">
-          <h2>Share clip</h2>
-          <span className="mono muted" style={{ fontSize: 11 }}>
-            {fmtDef.label.toUpperCase()} · {Math.round(len)}S
-          </span>
-        </div>
+        {render.state !== 'done' && (
+          <div className="row between">
+            <h2>Share clip</h2>
+            <span className="mono muted" style={{ fontSize: 11 }}>
+              {fmtDef.label.toUpperCase()} · {Math.round(len)}S
+            </span>
+          </div>
+        )}
         {render.state === 'working' ? (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, padding: '20px 0' }}>
             <div style={{ position: 'relative', width: 72, height: 72 }}>
@@ -467,37 +448,29 @@ export default function ClipMaker() {
               It plays through once while it records, so this takes as long as the clip. Keep this screen open.
             </span>
           </div>
+        ) : render.state === 'done' && render.blob ? (
+          <ClipSend
+            blob={render.blob}
+            fileName={fileName()}
+            format={look.format}
+            post={post}
+            setPost={setPost}
+            onFormat={() => {
+              setSheet(false)
+              setTab('format')
+            }}
+            onRemake={() => setSheet(false)}
+          />
         ) : (
           <>
             <label className="field">
               Post text
               <textarea className="input" rows={4} value={post} onChange={(ev) => setPost(ev.target.value)} />
             </label>
-            {render.state === 'done' ? (
-              <>
-                <div className="row card rise" style={{ gap: 10 }}>
-                  <span style={{ width: 32, height: 32, borderRadius: 16, background: 'var(--accent)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', animation: 'rc-pop .5s var(--bounce)' }}>
-                    <Icon name="check" size={16} stroke={2.6} />
-                  </span>
-                  <span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>Your video is ready</span>
-                  <span className="mono muted" style={{ fontSize: 11 }}>
-                    {((render.blob?.size ?? 0) / 1048576).toFixed(1)} MB
-                  </span>
-                </div>
-                <button className="pill" onClick={shareVideo}>
-                  <Icon name="share" />
-                  Share to Instagram, TikTok and more
-                </button>
-                <button className="pill soft" onClick={saveVideo}>
-                  Save the video
-                </button>
-              </>
-            ) : (
-              <button className="pill" onClick={doRender}>
-                Make the video
-              </button>
-            )}
-            <p>Sharing opens your phone’s own share screen with the video and text ready. Nothing posts until you tap Post there.</p>
+            <button className="pill" onClick={doRender}>
+              Make the video
+            </button>
+            <p>It plays through once while it records. Then you choose where it goes.</p>
           </>
         )}
       </Sheet>
@@ -583,7 +556,7 @@ function RangeWave({ peaks, total, range, t, onChange }: { peaks: number[]; tota
           return <span key={i} style={{ flex: 1, height: `${Math.max(10, p * 80)}%`, borderRadius: 1, background: inside ? 'var(--accent)' : '#CFCBC2', transition: 'background-color .2s ease' }} />
         })}
       </div>
-      <div aria-hidden="true" style={{ position: 'absolute', top: 0, bottom: 0, left: pct(range[0]), width: `calc(${pct(range[1] - range[0])})`, border: '2.5px solid var(--accent)', borderRadius: 10, background: 'rgba(180,68,26,0.08)', pointerEvents: 'none' }} />
+      <div aria-hidden="true" style={{ position: 'absolute', top: 0, bottom: 0, left: pct(range[0]), width: `calc(${pct(range[1] - range[0])})`, border: '2.5px solid var(--accent)', borderRadius: 10, background: 'rgba(232,84,42,0.08)', pointerEvents: 'none' }} />
       {(['s', 'e'] as const).map((w) => (
         <div
           key={w}
@@ -599,7 +572,7 @@ function RangeWave({ peaks, total, range, t, onChange }: { peaks: number[]; tota
           }}
           style={{ position: 'absolute', top: -4, bottom: -4, left: pct(w === 's' ? range[0] : range[1]), width: 22, marginLeft: -11, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}
         >
-          <span style={{ width: 12, height: 36, borderRadius: 6, background: 'var(--accent)', boxShadow: '0 2px 8px rgba(180,68,26,.4)' }} />
+          <span style={{ width: 12, height: 36, borderRadius: 6, background: 'var(--accent)', boxShadow: '0 2px 8px rgba(232,84,42,.4)' }} />
         </div>
       ))}
       <span aria-hidden="true" style={{ position: 'absolute', top: 4, bottom: 4, left: pct(t), width: 2, background: 'var(--ink)', borderRadius: 1, pointerEvents: 'none' }} />

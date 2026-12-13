@@ -10,7 +10,7 @@
   animation: ob-in 500ms ease both;
 }
 @keyframes ob-in { from { opacity: 0 } }
-.ob i { color: #b8481c; font-style: italic; }
+.ob i { color: #e8542a; font-style: italic; }
 .ob-mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
 .ob-muted { color: #6e6878; font-size: 12px; }
 
@@ -57,10 +57,10 @@
 @keyframes ob-breathe { 0%,100% { scale: 1 } 50% { scale: 1.18 } }
 @keyframes ob-pop { from { transform: scale(0) } }
 
-.ob-brand { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 44px); left: 28px; font: 500 13px 'JetBrains Mono', monospace; letter-spacing: .16em; color: #b8481c; }
+.ob-brand { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 44px); left: 28px; font: 500 13px 'JetBrains Mono', monospace; letter-spacing: .16em; color: #e8542a; }
 .ob-words { position: relative; padding-left: 32px; margin-top: 4vh; font-family: Fraunces, serif; font-weight: 300; font-size: clamp(44px, 13vw, 58px); line-height: 1.12; letter-spacing: -.02em; }
 .ob-word { color: #d9d1c4; animation: ob-lite 6s ease-in-out infinite; }
-@keyframes ob-lite { 0% { color: #d9d1c4 } 5%,21% { color: #b8481c } 28%,100% { color: #d9d1c4 } }
+@keyframes ob-lite { 0% { color: #d9d1c4 } 5%,21% { color: #e8542a } 28%,100% { color: #d9d1c4 } }
 .ob-follow { position: absolute; left: 0; top: calc(0.56em - 9px); animation: ob-follow 6s cubic-bezier(.6,0,.2,1) infinite, ob-breathe 3.2s ease-in-out infinite; }
 @keyframes ob-follow { 0%,22% { transform: translateY(0) } 25%,47% { transform: translateY(1.12em) } 50%,72% { transform: translateY(2.24em) } 75%,97% { transform: translateY(3.36em) } 100% { transform: translateY(0) } }
 
@@ -79,7 +79,7 @@
 .ob-off { background: #e8e1d6; color: #8a8296; }
 .ob-link { height: 44px; color: #6e6878; font: 500 15px Inter, sans-serif; }
 .ob-strong { color: #141217; }
-.ob-g { font-weight: 700; color: #b8481c; }
+.ob-g { font-weight: 700; color: #e8542a; }
 
 .ob-list { display: flex; flex-direction: column; gap: 10px; margin-top: 28px; }
 .ob-choice { height: 68px; padding: 0 20px; border-radius: 22px; border: 1px solid #e3dbcf; background: #fff; color: #141217; display: flex; align-items: center; gap: 14px; text-align: left; }
@@ -95,19 +95,19 @@
 .ob-input { height: 52px; border: 0; border-bottom: 1.5px solid #141217; border-radius: 0; background: transparent; padding: 0 2px; font: 400 18px Inter, sans-serif; color: #141217; outline: none; }
 .ob-input::placeholder { color: #a39b8e; }
 .ob-note { margin: 0; font-size: 14px; line-height: 1.45; color: #5e5869; }
-.ob-note.err { color: #9a2b12; }
+.ob-note.err { color: #e8542a; }
 .ob-fine { margin: 4px 0 0; text-align: center; font-size: 11px; color: #6e6878; }
 .ob-inbox { display: flex; align-items: center; gap: 14px; font: italic 300 30px Fraunces, serif; }
 
-.ob-chip { align-self: flex-start; padding: 4px 10px; border-radius: 10px; background: #e8e1d6; font-size: 10px; letter-spacing: .1em; color: #8e3412; }
+.ob-chip { align-self: flex-start; padding: 4px 10px; border-radius: 10px; background: #e8e1d6; font-size: 10px; letter-spacing: .1em; color: #e8542a; }
 .ob-pre { margin-top: 18px; font: 300 24px Fraunces, serif; color: #6e6878; }
-.ob-studio { margin: 0; font: italic 300 80px/.95 Fraunces, serif; letter-spacing: -.03em; color: #b8481c; }
+.ob-studio { margin: 0; font: italic 300 80px/.95 Fraunces, serif; letter-spacing: -.03em; color: #e8542a; }
 .ob-perks { margin-top: 20px; display: flex; flex-direction: column; }
 .ob-perk { display: flex; align-items: center; gap: 14px; padding: 11px 0; border-bottom: 1px solid #e3dbcf; font-size: 16px; }
 .ob-ink { color: #cfc6b8; animation: ob-ink 600ms ease forwards; }
 @keyframes ob-ink { to { color: #141217 } }
 .ob-done .ob-ink:last-child { animation-name: ob-ink-accent; }
-@keyframes ob-ink-accent { to { color: #b8481c } }
+@keyframes ob-ink-accent { to { color: #e8542a } }
 .ob-inkdot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #ddd5c9; animation: ob-inkdot 600ms ease forwards; }
 @keyframes ob-inkdot { to { background: #e8542a } }
 .ob-plans { margin: 14px 0; }

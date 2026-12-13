@@ -124,7 +124,7 @@ export default function BoardListener() {
                     </span>
                   </span>
                 </div>
-                {playingId === it.id && <Wave peaks={it.peaks} progress={player.t / (player.duration || it.duration || 1)} height={28} bars={48} on="#B4441A" off="#D6D3CC" onSeek={(f) => player.seek(f * (player.duration || it.duration))} />}
+                {playingId === it.id && <Wave peaks={it.peaks} progress={player.t / (player.duration || it.duration || 1)} height={28} bars={48} on="#E8542A" off="#D6D3CC" onSeek={(f) => player.seek(f * (player.duration || it.duration))} />}
                 {it.body && (
                   <p className="mono" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
                     {it.body}
