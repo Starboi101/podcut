@@ -1888,3 +1888,232 @@ button.er-chip:active {
   background: var(--bg);
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.06);
 }
+
+/* ---- Clip send sheet (podcut's own share sheet for social clips) --------- */
+
+.send {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.send-top {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+.send-film {
+  position: relative;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--dark);
+  animation: send-film 0.7s var(--spring) both;
+}
+.send-film.story {
+  width: 104px;
+  aspect-ratio: 9 / 16;
+}
+.send-film.square {
+  width: 140px;
+  aspect-ratio: 1;
+}
+.send-film.wide {
+  width: 176px;
+  aspect-ratio: 16 / 9;
+}
+.send-film video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.send-sound {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  padding: 3px 7px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 9.5px;
+}
+.send-sound[aria-pressed='true'] {
+  background: var(--accent);
+}
+@keyframes send-film {
+  from {
+    opacity: 0;
+    transform: translateY(18px) rotate(-4deg) scale(0.9);
+  }
+}
+.send-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 4px;
+}
+.send-side h2 {
+  font-size: 30px;
+  line-height: 1;
+}
+.send-side em {
+  font-style: italic;
+  font-weight: 400;
+  color: var(--accent);
+}
+.send-kicker {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.send-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.send-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 3px;
+  min-height: 66px;
+  padding: 11px 14px;
+  border-radius: 16px;
+  background: var(--tint);
+  text-align: left;
+  transition:
+    background 0.35s var(--spring),
+    color 0.35s var(--spring),
+    transform 0.35s var(--bounce);
+  animation: rc-rise 0.5s var(--spring) both;
+}
+.send-tile:nth-child(2) {
+  animation-delay: 0.04s;
+}
+.send-tile:nth-child(3) {
+  animation-delay: 0.08s;
+}
+.send-tile:nth-child(4) {
+  animation-delay: 0.12s;
+}
+.send-tile:nth-child(5) {
+  animation-delay: 0.16s;
+}
+.send-tile:active {
+  transform: scale(0.96);
+}
+.send-tile.wide {
+  grid-column: span 2;
+  min-height: 56px;
+}
+.send-tile.on {
+  background: var(--ink);
+  color: var(--bg);
+}
+.send-name {
+  font-family: var(--serif);
+  font-size: 21px;
+  font-style: italic;
+  line-height: 1.05;
+}
+.send-tile.wide .send-name {
+  font-size: 18px;
+}
+.send-spec {
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+.send-pip {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  background: currentColor;
+  opacity: 0.18;
+  transition:
+    transform 0.45s var(--bounce),
+    background 0.3s ease,
+    opacity 0.3s ease;
+}
+.send-tile.on .send-pip {
+  background: #e8542a;
+  opacity: 1;
+  transform: scale(1.5);
+}
+.send-hint {
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px dashed #cfcbc2;
+  font-size: 12.5px;
+  text-align: left;
+  color: var(--muted);
+}
+.send-caption .over {
+  color: var(--accent);
+}
+.send-go {
+  height: 58px;
+  border-radius: 29px;
+  font-size: 16px;
+}
+.send-arrow {
+  width: 22px;
+  height: 2px;
+  margin-left: 4px;
+  background: currentColor;
+  position: relative;
+  transition: width 0.35s var(--spring);
+}
+.send-arrow::after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  top: -4px;
+  width: 8px;
+  height: 8px;
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+.send-go:active .send-arrow {
+  width: 34px;
+}
+.send-foot {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+.send-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 0 4px;
+}
+.send-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  background: #e8542a;
+  animation: send-dot 1.1s var(--spring) both;
+}
+@keyframes send-dot {
+  0% {
+    transform: scale(0);
+  }
+  45% {
+    transform: scale(2.6);
+    box-shadow: 0 0 0 0 rgba(232, 84, 42, 0.35);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 26px rgba(232, 84, 42, 0);
+  }
+}
