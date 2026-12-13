@@ -1877,7 +1877,7 @@ button.er-chip:active {
   margin-left: 22px;
 }
 
-/* Transcript toolbar (voices, Fix mistakes, Name the voices) stays pinned while scrolling */
+/* Transcript toolbar (hint + Edit) stays pinned while scrolling */
 .tbar {
   position: sticky;
   top: -8px;
@@ -2237,4 +2237,17 @@ button.er-chip:active {
     animation: none;
     transform: scaleY(var(--hi));
   }
+}
+
+/* Tap a speaker's name in the transcript to rename that voice. */
+.voice-name {
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  border-radius: 4px;
+  transition: background 0.2s ease;
+}
+.voice-name:active {
+  background: var(--accent-soft);
 }
