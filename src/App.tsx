@@ -12,6 +12,7 @@ import { FirstRun } from './screens/Onboarding'
 import NotesInbox from './screens/NotesInbox'
 import RoughCut from './screens/RoughCut'
 import Settings from './screens/Settings'
+import Teams from './screens/Teams'
 import Upload from './screens/Upload'
 
 // Hash-based addresses (…/#/e/123/cut) so the app works on any static host.
@@ -23,6 +24,7 @@ export default function App() {
         <Route path="/" element={<Library />} />
         <Route path="/ideas" element={<AllIdeas />} />
         <Route path="/notes" element={<NotesInbox />} />
+        <Route path="/teams" element={<Teams />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/e/:id/ideas" element={<Ideas />} />
         <Route path="/e/:id/cut" element={<RoughCut />} />

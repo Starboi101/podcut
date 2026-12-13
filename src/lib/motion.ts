@@ -12,7 +12,7 @@ export function setEntry(e: Entry) {
   intentAt = performance.now()
 }
 
-const TABS = ['/', '/ideas', '/notes', '/settings']
+const TABS = ['/', '/ideas', '/notes', '/teams']
 const STAGES = ['ideas', 'cut', 'edit']
 
 function rank(path: string): { depth: number; side: number } {

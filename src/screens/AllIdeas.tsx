@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
 import { NewMenu, type SheetName } from '../components/NewMenu'
+import { MeDot } from '../components/MeDot'
 import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toast'
 import { useData } from '../lib/store'
@@ -32,9 +33,12 @@ export default function AllIdeas() {
     <div className="frame">
       <div className={'page' + (sheet ? ' dimmed' : '')}>
         <header className="top">
-          <h1 className="serif" style={{ margin: 0, fontSize: 30 }}>
-            Ideas
-          </h1>
+          <div className="row between">
+            <h1 className="serif" style={{ margin: 0, fontSize: 30 }}>
+              Ideas
+            </h1>
+            <MeDot />
+          </div>
           <div className="row" style={{ gap: 6, overflowX: 'auto', scrollbarWidth: 'none' }}>
             {(
               [

@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { useData } from '../lib/store'
 import { haptic } from '../lib/util'
 
-export type TabId = 'library' | 'ideas' | 'notes' | 'settings'
+export type TabId = 'library' | 'ideas' | 'notes' | 'teams'
 
 // Orbit: each tab is a little constellation of dots. The tab you're on lights up
 // and slowly turns. New sits beside the island as an orange button.
@@ -12,14 +12,15 @@ const DOTS: Record<TabId | 'new', Dot[]> = {
   ideas: [[8, 1, 8], [1, 15, 7], [16, 15, 7]],
   notes: [[0, 9, 6], [9, 9, 6], [18, 9, 6]],
   new: [[8, 0, 8], [0, 8, 8], [16, 8, 8], [8, 16, 8]],
-  settings: [[7, 7, 10], [0, 0, 4], [20, 20, 4]],
+  // An arch of four: people around a table.
+  teams: [[0, 15, 6], [5, 5, 6], [13, 5, 6], [18, 15, 6]],
 }
 
 const TABS: { id: TabId; label: string; to: string }[] = [
   { id: 'library', label: 'library', to: '/' },
   { id: 'ideas', label: 'ideas', to: '/ideas' },
   { id: 'notes', label: 'notes', to: '/notes' },
-  { id: 'settings', label: 'you', to: '/settings' },
+  { id: 'teams', label: 'teams', to: '/teams' },
 ]
 
 export function Constellation({ id, on }: { id: TabId | 'new'; on: boolean }) {
@@ -32,11 +33,11 @@ export function Constellation({ id, on }: { id: TabId | 'new'; on: boolean }) {
   )
 }
 
-export function TabBar({ current, onNew }: { current: TabId; onNew: () => void }) {
+export function TabBar({ current, onNew }: { current: TabId | null; onNew: () => void }) {
   const d = useData()
   const openNotes = d.notes.filter((n) => !n.done && !n.authorIsOwner).length
   const tab = (t: (typeof TABS)[number]) => (
-    <Link key={t.id} to={t.to} replace className="orb-tab tap" aria-current={current === t.id ? 'page' : undefined} aria-label={t.id === 'settings' ? 'Settings' : undefined} onClick={() => haptic()}>
+    <Link key={t.id} to={t.to} replace className="orb-tab tap" aria-current={current === t.id ? 'page' : undefined} onClick={() => haptic()}>
       <Constellation id={t.id} on={current === t.id} />
       <span className="orb-label">
         {t.label}

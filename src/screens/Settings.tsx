@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Ghost } from '../components/Ghost'
+import { useEdgeBack } from '../lib/gestures'
 import { NewMenu, type SheetName } from '../components/NewMenu'
-import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toast'
 import { clearDemo, demoShowIds, loadExample } from '../lib/sample'
 import { listenerName, pull, setMyName, useData, wipeDevice } from '../lib/store'
@@ -12,6 +14,9 @@ export default function Settings() {
   const d = useData()
   const [toast, flash] = useToast()
   const [sheet, setSheet] = useState<SheetName>(null)
+  const nav = useNavigate()
+  const frameRef = useRef<HTMLDivElement>(null)
+  useEdgeBack(frameRef, '/')
   const [name, setName] = useState(d.me.name === 'You' ? '' : d.me.name)
   const [used, setUsed] = useState<string>('')
   const [busy, setBusy] = useState(false)
@@ -24,14 +29,20 @@ export default function Settings() {
   }, [d.versions.length, d.ideas.length])
 
   return (
-    <div className="frame">
+    <div ref={frameRef} className="frame">
+      <Ghost kind="library" />
       <div className={'page' + (sheet ? ' dimmed' : '')}>
         <header className="top">
+          <div className="row" style={{ gap: 10 }}>
+            <button className="back-word tap" onClick={() => (window.history.length > 1 ? nav(-1) : nav('/', { replace: true }))}>
+              back
+            </button>
+          </div>
           <h1 className="serif" style={{ margin: 0, fontSize: 30 }}>
-            Settings
+            You
           </h1>
         </header>
-        <main className="scroll" style={{ padding: '8px 16px 120px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <main className="scroll" style={{ padding: '8px 16px 60px', display: 'flex', flexDirection: 'column', gap: 18 }}>
           <AccountControls flash={flash} />
           <AccountSection flash={flash} />
 
@@ -112,7 +123,6 @@ export default function Settings() {
             PODCUT · PROTOTYPE 0.1
           </p>
         </main>
-        <TabBar current="settings" onNew={() => setSheet('new')} />
       </div>
       <NewMenu sheet={sheet} setSheet={setSheet} flash={flash} />
       {toast}
