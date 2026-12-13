@@ -51,7 +51,7 @@ export function testDeleteAccount() {
 /** Opens the onboarding straight at the sign-up step. */
 export function openSignUp() {
   localStorage.removeItem(DONE_KEY)
-  localStorage.setItem(STEP_KEY, '2')
+  localStorage.setItem(STEP_KEY, String(SIGNUP))
   localStorage.removeItem(EMAIL_KEY)
   setOpen(true)
 }
@@ -72,7 +72,12 @@ export function FirstRun() {
 
 // ---- The flow ---------------------------------------------------------------
 
-type Step = 0 | 1 | 2 | 3 | 4
+type Step = number
+// Welcome, what you make, three "what you can do" pages, sign-up, paywall, done.
+const FEATURES = [2, 3, 4]
+const SIGNUP = 5
+const PAYWALL = 6
+const DONE = 7
 const KINDS: [string, string, string][] = [
   ['podcast', 'Podcast', 'talk, guests'],
   ['essay', 'Audio essay', 'narration, music'],
@@ -90,7 +95,7 @@ function Onboarding() {
   const [signin, setSignin] = useState(false)
   const [picks, setPicks] = useState<string[]>(() => JSON.parse(localStorage.getItem(MAKING_KEY) ?? '[]'))
   const [email, setEmail] = useState(() => localStorage.getItem(EMAIL_KEY) ?? '')
-  const [sent, setSent] = useState(() => !!localStorage.getItem(EMAIL_KEY) && Number(localStorage.getItem(STEP_KEY)) === 2)
+  const [sent, setSent] = useState(() => !!localStorage.getItem(EMAIL_KEY) && Number(localStorage.getItem(STEP_KEY)) === SIGNUP)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [soon, setSoon] = useState('')
@@ -105,7 +110,7 @@ function Onboarding() {
 
   // Coming back from the magic link (or already signed in): skip past sign-up.
   useEffect(() => {
-    if (acc.userId && step === 2) go(3)
+    if (acc.userId && step === SIGNUP) go(PAYWALL)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [acc.userId, step])
 
@@ -117,7 +122,7 @@ function Onboarding() {
   const social = (name: string) => {
     if (!TEST_SIGNIN) return setSoon(name)
     setTestAccount(`${name} test account`)
-    go(3)
+    go(PAYWALL)
   }
   const okEmail = /.+@.+\..+/.test(email)
 
@@ -125,7 +130,7 @@ function Onboarding() {
     if (!okEmail || busy) return
     if (TEST_SIGNIN) {
       setTestAccount(email.trim())
-      go(3)
+      go(PAYWALL)
       return
     }
     setBusy(true)
@@ -150,14 +155,14 @@ function Onboarding() {
 
   return (
     <div className="ob" role="dialog" aria-modal="true" aria-label="Welcome to podcut">
-      {step >= 1 && step <= 3 && (
+      {step >= 1 && step <= PAYWALL && (
         <div className="ob-top">
           <button className="ob-icon ob-tap" aria-label="Back" onClick={() => go((step - 1) as Step, 'back')}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M15 5l-7 7 7 7" />
             </svg>
           </button>
-          <span className="ob-mono ob-muted">{step} of 3</span>
+          <span className="ob-mono ob-muted">{step} of {PAYWALL}</span>
           <span className="ob-dot ob-dot-small" aria-hidden="true" />
         </div>
       )}
@@ -179,7 +184,7 @@ function Onboarding() {
             <button className="ob-btn ob-black ob-tap ob-rise d3" onClick={() => go(1)}>
               Get started
             </button>
-            <button className="ob-btn ob-ghost ob-tap ob-rise d4" onClick={() => (setSignin(true), go(2))}>
+            <button className="ob-btn ob-ghost ob-tap ob-rise d4" onClick={() => (setSignin(true), go(SIGNUP))}>
               I already have an account
             </button>
             <button className="ob-link ob-tap ob-rise d5" onClick={tryDemo}>
@@ -208,13 +213,55 @@ function Onboarding() {
             })}
           </div>
           <div className="ob-grow" />
-          <button className={'ob-btn ob-tap ' + (picks.length ? 'ob-black' : 'ob-outline')} onClick={() => go(acc.userId ? 3 : 2)}>
+          <button className={'ob-btn ob-tap ' + (picks.length ? 'ob-black' : 'ob-outline')} onClick={() => go(2)}>
             {picks.length ? 'Continue' : 'Skip for now'}
           </button>
         </div>
       )}
 
-      {step === 2 && (
+      {FEATURES.includes(step) && (
+        <div key={'f' + step} className={scr}>
+          <div className="ob-art ob-rise">{step === 2 ? <ArtIdeas /> : step === 3 ? <ArtLink /> : <ArtWords />}</div>
+          {step === 2 && (
+            <>
+              <h1 className="ob-h1 ob-rise d1">
+                Catch ideas <i>anywhere.</i>
+              </h1>
+              <p className="ob-lead ob-rise d2">Record a voice memo or jot a note, and keep it with the episode it belongs to.</p>
+            </>
+          )}
+          {step === 3 && (
+            <>
+              <h1 className="ob-h1 ob-rise d1">
+                Share a <i>rough cut.</i>
+              </h1>
+              <p className="ob-lead ob-rise d2">One link that always plays the latest version. Listeners leave notes right on the moment.</p>
+            </>
+          )}
+          {step === 4 && (
+            <>
+              <h1 className="ob-h1 ob-rise d1">
+                Edit by the <i>words.</i>
+              </h1>
+              <p className="ob-lead ob-rise d2">Cut and reorder from the transcript, then turn the best line into a clip.</p>
+            </>
+          )}
+          <div className="ob-grow" />
+          <div className="ob-pager" aria-hidden="true">
+            {FEATURES.map((f) => (
+              <span key={f} className={f === step ? 'on' : ''} />
+            ))}
+          </div>
+          <button className="ob-btn ob-black ob-tap" onClick={() => go(step + 1)}>
+            {step === 4 ? 'Make my room' : 'Next'}
+          </button>
+          <button className="ob-link ob-tap" style={{ visibility: step === 4 ? 'hidden' : undefined }} onClick={() => go(SIGNUP)}>
+            Skip
+          </button>
+        </div>
+      )}
+
+      {step === SIGNUP && (
         <div key={'s2' + sent} className={scr}>
           <h1 className="ob-h1 ob-rise">{signin ? <>Welcome <i>back.</i></> : <>Make your <i>room.</i></>}</h1>
           <p className="ob-lead ob-rise d1">Your work syncs to every device. Listeners never need an account.</p>
@@ -257,7 +304,7 @@ function Onboarding() {
               ) : (
                 <p className="ob-note">Online accounts aren’t set up on this copy of the app.</p>
               )}
-              <button className="ob-link ob-tap" onClick={() => go(3)}>
+              <button className="ob-link ob-tap" onClick={() => go(PAYWALL)}>
                 Not now, stay on this phone
               </button>
             </div>
@@ -273,7 +320,7 @@ function Onboarding() {
               <button className="ob-btn ob-ghost ob-tap" onClick={() => (setSent(false), localStorage.removeItem(EMAIL_KEY))}>
                 Use a different email
               </button>
-              <button className="ob-link ob-tap" onClick={() => go(3)}>
+              <button className="ob-link ob-tap" onClick={() => go(PAYWALL)}>
                 Carry on without signing in
               </button>
             </div>
@@ -281,7 +328,7 @@ function Onboarding() {
         </div>
       )}
 
-      {step === 3 && (
+      {step === PAYWALL && (
         <div key="s3" className={scr}>
           <div className="ob-chip ob-mono ob-rise">TEST MODE · NO REAL PAYMENT</div>
           <div className="ob-pre ob-rise d1">podcut</div>
@@ -315,7 +362,7 @@ function Onboarding() {
             onClick={() => {
               localStorage.setItem(PLAN_KEY, 'studio-test')
               setStudio(true)
-              go(4)
+              go(DONE)
             }}
           >
             Start 7-day free trial
@@ -325,7 +372,7 @@ function Onboarding() {
             onClick={() => {
               localStorage.setItem(PLAN_KEY, 'free')
               setStudio(false)
-              go(4)
+              go(DONE)
             }}
           >
             Continue free
@@ -334,7 +381,7 @@ function Onboarding() {
         </div>
       )}
 
-      {step === 4 && (
+      {step === DONE && (
         <div key="s4" className={scr + ' ob-center'}>
           <div className="ob-grow" />
           <span className="ob-dot ob-big" aria-hidden="true" />
@@ -368,6 +415,84 @@ function Onboarding() {
           </button>
         </div>
       )}
+    </div>
+  )
+}
+
+// ---- Little flat pictures for the three feature pages ------------------------
+
+function ArtIdeas() {
+  const rows: [string, string][] = [
+    ['Cold open idea', '0:42'],
+    ['Ask about the kitchen radio', '1:05'],
+    ['Note: cut the shoebox bit', 'note'],
+  ]
+  return (
+    <div className="ob-stack">
+      <div className="ob-card ob-rec ob-rise d2">
+        <span className="ob-dot" />
+        <span className="ob-card-t">Recording…</span>
+        <span className="ob-mono ob-card-m">0:12</span>
+      </div>
+      {rows.map(([t, m], i) => (
+        <div key={t} className={'ob-card ob-rise d' + (i + 3)}>
+          <span className={'ob-pin' + (m === 'note' ? ' note' : '')} />
+          <span className="ob-card-t">{t}</span>
+          <span className="ob-mono ob-card-m">{m}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function ArtLink() {
+  return (
+    <div className="ob-stack">
+      <div className="ob-card ob-col ob-rise d2">
+        <div className="ob-row">
+          <span className="ob-card-t">Ep 01 · Kitchen radio</span>
+          <span className="ob-mono ob-card-m">v3</span>
+        </div>
+        <div className="ob-track">
+          <span className="ob-track-fill" />
+          <span className="ob-mark-at" style={{ left: '28%', animationDelay: '.9s' }} />
+          <span className="ob-mark-at" style={{ left: '63%', animationDelay: '1.4s' }} />
+        </div>
+        <div className="ob-row ob-notes">
+          <span className="ob-bubble" style={{ animationDelay: '1.1s' }}>
+            <b className="ob-mono">2:14</b> Love this bit
+          </span>
+          <span className="ob-bubble" style={{ animationDelay: '1.6s' }}>
+            <b className="ob-mono">5:40</b> Too long?
+          </span>
+        </div>
+      </div>
+      <div className="ob-linkpill ob-rise d4">
+        <span className="ob-mono">podcut.app/l/ep-01</span>
+        <span className="ob-copy">Copy link</span>
+      </div>
+    </div>
+  )
+}
+
+function ArtWords() {
+  return (
+    <div className="ob-stack">
+      <div className="ob-card ob-col ob-rise d2">
+        <p className="ob-line">
+          <b className="ob-mono">HOST</b> I almost deleted the tape.
+        </p>
+        <p className="ob-line ob-cut">
+          <b className="ob-mono">HOST</b> <span className="ob-strike">But first, a quick detour.</span>
+        </p>
+        <p className="ob-line ob-pick">
+          <b className="ob-mono">GUEST</b> Silence made the house feel rented.
+        </p>
+      </div>
+      <div className="ob-row ob-chips ob-rise d4">
+        <span className="ob-chip-s">1 cut</span>
+        <span className="ob-chip-s on">Clip · 0:09</span>
+      </div>
     </div>
   )
 }
