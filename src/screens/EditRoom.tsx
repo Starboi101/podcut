@@ -708,12 +708,12 @@ export default function EditRoom() {
             </div>
             <label className="field">
               Track volume · {Math.round(curTrack.gain * 100)}%
-              <input type="range" min={0} max={1.5} step={0.05} value={curTrack.gain} onChange={(e) => setDoc(updateTrack(doc, curTrack.id, { gain: Number(e.target.value) }))} onPointerUp={() => commit(doc)} style={{ width: '100%', accentColor: '#B4441A' }} />
+              <input type="range" min={0} max={1.5} step={0.05} value={curTrack.gain} onChange={(e) => setDoc(updateTrack(doc, curTrack.id, { gain: Number(e.target.value) }))} onPointerUp={() => commit(doc)} style={{ width: '100%', accentColor: '#E8542A' }} />
             </label>
             <button
               className="pill soft"
               disabled={doc.tracks.length <= 1}
-              style={{ color: sureRemove ? '#fff' : '#9A2B12', background: sureRemove ? '#9A2B12' : undefined }}
+              style={{ color: sureRemove ? '#fff' : '#E8542A', background: sureRemove ? '#E8542A' : undefined }}
               onClick={() => {
                 const n = doc.clips.filter((c) => c.track === curTrack.id).length
                 if (n && !sureRemove) return setSureRemove(true)

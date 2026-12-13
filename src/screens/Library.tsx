@@ -12,7 +12,7 @@ import { usePlayer } from '../lib/usePlayer'
 import { fmt, plural, when } from '../lib/util'
 
 export const STAGE: Record<Stage, { label: string; bg: string; ink: string }> = {
-  ideas: { label: 'Ideas', bg: '#F3E6DE', ink: '#8C3312' },
+  ideas: { label: 'Ideas', bg: '#FBE6DD', ink: '#E8542A' },
   cut: { label: 'Rough cut', bg: '#121211', ink: '#FAFAF8' },
   edit: { label: 'Editing', bg: '#DDE6F0', ink: '#1F3A5A' },
 }

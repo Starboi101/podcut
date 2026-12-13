@@ -224,7 +224,7 @@ export default function Ideas() {
                   </button>
                 </div>
                 {it.kind === 'memo' && playingId === it.id && (
-                  <Wave peaks={it.peaks} progress={player.t / (player.duration || it.duration || 1)} height={28} bars={48} on="#B4441A" off="#D6D3CC" onSeek={(f) => player.seek(f * (player.duration || it.duration))} label={`Seek in ${it.title}`} />
+                  <Wave peaks={it.peaks} progress={player.t / (player.duration || it.duration || 1)} height={28} bars={48} on="#E8542A" off="#D6D3CC" onSeek={(f) => player.seek(f * (player.duration || it.duration))} label={`Seek in ${it.title}`} />
                 )}
                 {it.body && (
                   <p className="mono" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
@@ -390,7 +390,7 @@ function IdeaEditor({ idea, onClose, onDelete }: { idea: Idea | null; onClose: (
         Save
       </button>
       {it && it.createdAt && idea && (it.kind === 'memo' || it.title) && (
-        <button className="pill soft" style={{ color: sure ? '#fff' : '#9A2B12', background: sure ? '#9A2B12' : undefined }} onClick={() => (sure ? onDelete(it) : setSure(true))}>
+        <button className="pill soft" style={{ color: sure ? '#fff' : '#E8542A', background: sure ? '#E8542A' : undefined }} onClick={() => (sure ? onDelete(it) : setSure(true))}>
           {sure ? 'Tap again to delete' : 'Delete idea'}
         </button>
       )}

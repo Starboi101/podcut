@@ -9,19 +9,23 @@ import { fmt } from '../lib/util'
 import { Icon, PauseIcon, PlayIcon } from './Icon'
 import { useClosing } from './Sheet'
 
-// Orbit: a small planet whose ring turns while the cut plays.
-function Planet({ live }: { live: boolean }) {
+// Sound waves beside the title: thin red bars that follow the cut's loudness
+// around the playhead and bob while it plays, then settle into dots on pause.
+const WAVES = 9
+function LiveWaves({ peaks, frac, live }: { peaks: number[]; frac: number; live: boolean }) {
+  const at = Math.floor(frac * peaks.length)
   return (
-    <span className={'orb-mini' + (live ? ' live' : '')} aria-hidden="true">
-      <span className="orb-ring">
-        <i className="orb-moon" />
-      </span>
-      <span className="orb-core" />
+    <span className={'mini-waves' + (live ? ' live' : '')} aria-hidden="true">
+      {Array.from({ length: WAVES }, (_, i) => {
+        const v = peaks.length ? (peaks[Math.min(peaks.length - 1, Math.max(0, at + i - 4))] ?? 0.4) : 0.5
+        const hi = 0.35 + Math.min(1, v * 1.4) * 0.65
+        return <i key={i} style={{ ['--hi' as string]: hi.toFixed(2), animationDelay: `${-((i * 137) % 900)}ms`, animationDuration: `${700 + ((i * 211) % 500)}ms` }} />
+      })}
     </span>
   )
 }
 
-export function MiniPlayer({ title, player, onOpen, duration }: { title: string; player: Player; peaks?: number[]; onOpen: () => void; duration: number; lines?: Line[] }) {
+export function MiniPlayer({ title, player, peaks = [], onOpen, duration }: { title: string; player: Player; peaks?: number[]; onOpen: () => void; duration: number; lines?: Line[] }) {
   const total = player.duration || duration
   const ref = useRef<HTMLDivElement>(null)
   // Swipe the mini player up to open the full one.
@@ -35,18 +39,19 @@ export function MiniPlayer({ title, player, onOpen, duration }: { title: string;
     },
   })
   return (
-    <div ref={ref} className="mini rise" {...drag}>
-      <button onClick={onOpen} aria-label="Open the full player" style={{ flex: 1, minWidth: 0, height: 52, display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left' }}>
-        <Planet live={player.playing} />
+    <div ref={ref} className={'mini rise' + (player.playing ? ' live' : '')} {...drag}>
+      <button onClick={onOpen} aria-label="Open the full player" style={{ flex: 1, minWidth: 0, height: 52, display: 'flex', alignItems: 'center', gap: 12, paddingLeft: 12, textAlign: 'left' }}>
         <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, flex: 1 }}>
           <span className="serif" style={{ fontSize: 15, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</span>
           <span className="mono" style={{ fontSize: 11, color: '#B9B5C8' }}>
             {fmt(player.t)} / {fmt(total)}
           </span>
         </span>
+        <LiveWaves peaks={peaks} frac={total ? player.t / total : 0} live={player.playing} />
       </button>
-      <button className="play-btn" style={{ width: 48, height: 48 }} onClick={player.toggle} aria-label={player.playing ? 'Pause' : 'Play'}>
-        {player.playing ? <PauseIcon /> : <PlayIcon />}
+      <button className="mini-dot" onClick={player.toggle} aria-label={player.playing ? 'Pause' : 'Play'}>
+        <span className="mini-dot-core" />
+        <span className="mini-dot-glyph">{player.playing ? <PauseIcon /> : <PlayIcon />}</span>
       </button>
     </div>
   )

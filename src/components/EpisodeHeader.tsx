@@ -72,7 +72,7 @@ function EpisodeMenu({ ep, open, onClose }: { ep: Episode; open: boolean; onClos
       </button>
       <button
         className="pill soft"
-        style={{ color: sure ? '#fff' : '#9A2B12', background: sure ? '#9A2B12' : undefined }}
+        style={{ color: sure ? '#fff' : '#E8542A', background: sure ? '#E8542A' : undefined }}
         onClick={async () => {
           if (!sure) return setSure(true)
           await deleteEpisode(ep.id)

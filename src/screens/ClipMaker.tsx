@@ -556,7 +556,7 @@ function RangeWave({ peaks, total, range, t, onChange }: { peaks: number[]; tota
           return <span key={i} style={{ flex: 1, height: `${Math.max(10, p * 80)}%`, borderRadius: 1, background: inside ? 'var(--accent)' : '#CFCBC2', transition: 'background-color .2s ease' }} />
         })}
       </div>
-      <div aria-hidden="true" style={{ position: 'absolute', top: 0, bottom: 0, left: pct(range[0]), width: `calc(${pct(range[1] - range[0])})`, border: '2.5px solid var(--accent)', borderRadius: 10, background: 'rgba(180,68,26,0.08)', pointerEvents: 'none' }} />
+      <div aria-hidden="true" style={{ position: 'absolute', top: 0, bottom: 0, left: pct(range[0]), width: `calc(${pct(range[1] - range[0])})`, border: '2.5px solid var(--accent)', borderRadius: 10, background: 'rgba(232,84,42,0.08)', pointerEvents: 'none' }} />
       {(['s', 'e'] as const).map((w) => (
         <div
           key={w}
@@ -572,7 +572,7 @@ function RangeWave({ peaks, total, range, t, onChange }: { peaks: number[]; tota
           }}
           style={{ position: 'absolute', top: -4, bottom: -4, left: pct(w === 's' ? range[0] : range[1]), width: 22, marginLeft: -11, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}
         >
-          <span style={{ width: 12, height: 36, borderRadius: 6, background: 'var(--accent)', boxShadow: '0 2px 8px rgba(180,68,26,.4)' }} />
+          <span style={{ width: 12, height: 36, borderRadius: 6, background: 'var(--accent)', boxShadow: '0 2px 8px rgba(232,84,42,.4)' }} />
         </div>
       ))}
       <span aria-hidden="true" style={{ position: 'absolute', top: 4, bottom: 4, left: pct(t), width: 2, background: 'var(--ink)', borderRadius: 1, pointerEvents: 'none' }} />

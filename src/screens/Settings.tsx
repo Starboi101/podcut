@@ -58,7 +58,7 @@ export default function Settings() {
             {hasDemo ? (
               <button
                 className="pill soft"
-                style={{ color: sure ? '#fff' : '#9A2B12', background: sure ? '#9A2B12' : undefined }}
+                style={{ color: sure ? '#fff' : '#E8542A', background: sure ? '#E8542A' : undefined }}
                 onClick={async () => {
                   if (!sure) return setSure(true)
                   await clearDemo()
@@ -201,7 +201,7 @@ function DeleteAccount({ flash }: { flash: (t: string) => void }) {
   const [busy, setBusy] = useState(false)
   if (!open)
     return (
-      <button className="link" style={{ alignSelf: 'flex-start', fontSize: 13, color: '#9A2B12', fontWeight: 600 }} onClick={() => setOpen(true)}>
+      <button className="link" style={{ alignSelf: 'flex-start', fontSize: 13, color: '#E8542A', fontWeight: 600 }} onClick={() => setOpen(true)}>
         Delete account
       </button>
     )
@@ -217,7 +217,7 @@ function DeleteAccount({ flash }: { flash: (t: string) => void }) {
       <div className="row" style={{ gap: 8 }}>
         <button
           className="pill"
-          style={{ background: '#9A2B12', color: '#fff' }}
+          style={{ background: '#E8542A', color: '#fff' }}
           disabled={busy || word.trim().toUpperCase() !== 'DELETE'}
           onClick={async () => {
             setBusy(true)
@@ -265,7 +265,7 @@ function TestAccountControls() {
             Sign in or create account
           </button>
         )}
-        <button className="pill soft" style={{ color: '#9A2B12' }} onClick={testDeleteAccount}>
+        <button className="pill soft" style={{ color: '#E8542A' }} onClick={testDeleteAccount}>
           Delete account
         </button>
       </div>
@@ -304,7 +304,7 @@ function RealAccountControls({ flash }: { flash: (t: string) => void }) {
         )}
         <button
           className="pill soft"
-          style={{ color: sure ? '#fff' : '#9A2B12', background: sure ? '#9A2B12' : undefined }}
+          style={{ color: sure ? '#fff' : '#E8542A', background: sure ? '#E8542A' : undefined }}
           onClick={async () => {
             if (!sure) return setSure(true)
             await wipeDevice()

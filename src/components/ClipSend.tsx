@@ -25,7 +25,7 @@ const DESTS: Dest[] = [
     spec: 'Reels · Stories · feed',
     best: 'any',
     limit: 2200,
-    tint: '#F3E6DE',
+    tint: '#FBE6DD',
     tag: '#podcast',
   },
   {
