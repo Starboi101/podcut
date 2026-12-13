@@ -210,10 +210,24 @@ export async function loadExample() {
   await idea(solo, ep6, 'memo', 'Two kids arguing about the moon', 'Could open something. Not sure what yet.', { secs: 8, seed: 12, age: 4 * 3600000 })
 
   localStorage.setItem(SEEN_KEY, '1')
+  localStorage.setItem(VERSION_KEY, DEMO_VERSION)
 }
 
 // The first time the app opens on a phone, fill it with the demo shows.
+// Bump when the demo changes: phones holding an older demo get the new one
+// (types for every show, the book narration and the interview). Only demo
+// shows are replaced; the person's own work is never touched.
+const DEMO_VERSION = '2'
+const VERSION_KEY = 'podcut.demoVersion'
+
 export async function loadDemoOnFirstOpen() {
+  const ids = demoShowIds()
+  const hasOldDemo = ids.length > 0 && getData().shows.some((s) => ids.includes(s.id)) && localStorage.getItem(VERSION_KEY) !== DEMO_VERSION
+  if (hasOldDemo) {
+    await clearDemo()
+    await loadExample()
+    return
+  }
   if (localStorage.getItem(SEEN_KEY) || getData().shows.length) return
   localStorage.setItem(SEEN_KEY, '1')
   await loadExample()
