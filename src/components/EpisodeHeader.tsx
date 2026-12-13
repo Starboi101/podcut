@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { deleteEpisode, saveEpisode, useData } from '../lib/store'
-import { lower, wordsOf } from '../lib/kinds'
+import { createShow, deleteEpisode, moveEpisode, moveEpisodeOut, saveEpisode, useData } from '../lib/store'
+import { kindOf, lower, wordsOf } from '../lib/kinds'
 import type { Episode, Stage } from '../lib/types'
 import { Cover } from './Cover'
 import { Icon } from './Icon'
 import { Sheet } from './Sheet'
+import { ShowSettings } from './ShowSettings'
 import { StageNav } from './StageNav'
 
 // Top of every episode screen: back to Library, stage switcher, one action.
@@ -27,7 +28,7 @@ export function EpisodeTitle({ ep, sub, size = 22, cover, children }: { ep: Epis
   const [open, setOpen] = useState(false)
   return (
     <div style={{ display: 'flex', gap: 14, alignItems: 'flex-end' }}>
-      {cover && show && <Cover palette={show.palette} size={96} radius={14} label={initialsOf(show.name)} />}
+      {cover && show && <Cover palette={show.palette} art={show.art} size={96} radius={14} label={initialsOf(show.name)} />}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, flex: 1 }}>
         <div className="muted" style={{ fontSize: 12, fontWeight: 500 }}>
           {show?.single ? wordsOf(show).label : show?.name} · {sub}
@@ -53,37 +54,142 @@ const initialsOf = (s: string) =>
 
 function EpisodeMenu({ ep, open, onClose }: { ep: Episode; open: boolean; onClose: () => void }) {
   const nav = useNavigate()
-  const w = wordsOf(useData().shows.find((s) => s.id === ep.showId))
+  const d = useData()
+  const show = d.shows.find((s) => s.id === ep.showId)
+  const w = wordsOf(show)
   const [title, setTitle] = useState(ep.title)
   const [sure, setSure] = useState(false)
+  const [moving, setMoving] = useState(false)
+  const [newGroup, setNewGroup] = useState<string | null>(null)
+  const [settings, setSettings] = useState(false)
+  // Groups it can go into: same kind first, then the rest.
+  const groups = d.shows.filter((s) => !s.single && s.id !== ep.showId).sort((a, b) => Number(kindOf(b) === kindOf(show)) - Number(kindOf(a) === kindOf(show)))
+  const into = async (showId: string, name: string) => {
+    await moveEpisode(ep.id, showId)
+    setMoving(false)
+    onClose()
+    flashMove(name)
+  }
   return (
-    <Sheet open={open} onClose={onClose} label={w.item}>
-      <h2>{w.item}</h2>
-      <label className="field">
-        Title
-        <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
-      </label>
-      <button
-        className="pill"
-        onClick={async () => {
-          await saveEpisode({ ...ep, title: title.trim() || ep.title })
-          onClose()
-        }}
-      >
-        Save
-      </button>
-      <button
-        className="pill soft"
-        style={{ color: sure ? '#fff' : '#E8542A', background: sure ? '#E8542A' : undefined }}
-        onClick={async () => {
-          if (!sure) return setSure(true)
-          await deleteEpisode(ep.id)
-          nav('/', { replace: true })
-        }}
-      >
-        <Icon name="trash" size={16} />
-        {sure ? 'Tap again to delete everything in it' : `Delete ${lower(w.item)}`}
-      </button>
-    </Sheet>
+    <>
+      <Sheet open={open && !settings} onClose={onClose} label={w.item}>
+        <h2>{w.item}</h2>
+        <label className="field">
+          Title
+          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        <button
+          className="pill"
+          onClick={async () => {
+            await saveEpisode({ ...ep, title: title.trim() || ep.title })
+            onClose()
+          }}
+        >
+          Save
+        </button>
+
+        <div className="em-group">
+          <span className="em-where">
+            <Cover palette={show?.palette ?? 0} art={show?.art} size={34} radius={9} />
+            <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+              <span className="mono muted" style={{ fontSize: 10 }}>
+                {show?.single ? 'ON ITS OWN' : `IN ${w.group.toUpperCase()}`}
+              </span>
+              <span style={{ fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{show?.single ? `A single ${lower(w.item)}` : show?.name}</span>
+            </span>
+          </span>
+          <span className="row" style={{ gap: 6 }}>
+            {show && !show.single && (
+              <button className="chip sm" onClick={() => setSettings(true)}>
+                Settings
+              </button>
+            )}
+            <button className="chip sm" aria-expanded={moving} onClick={() => setMoving(!moving)}>
+              {show?.single ? 'Move into…' : 'Move'}
+            </button>
+          </span>
+        </div>
+        {moving && (
+          <div className="em-move rise">
+            {groups.map((g) => (
+              <button key={g.id} className="em-dest" onClick={() => into(g.id, g.name)}>
+                <Cover palette={g.palette} art={g.art} size={30} radius={8} />
+                <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+                  <span style={{ display: 'block', fontSize: 13.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{g.name}</span>
+                  <span className="mono muted" style={{ fontSize: 10 }}>
+                    {wordsOf(g).group.toUpperCase()}
+                  </span>
+                </span>
+                <Icon name="chevron" size={14} />
+              </button>
+            ))}
+            {newGroup === null ? (
+              <button className="em-dest" onClick={() => setNewGroup('')}>
+                <span className="em-plus" aria-hidden="true">
+                  +
+                </span>
+                <span style={{ flex: 1, textAlign: 'left', fontSize: 13.5, fontWeight: 600 }}>New {lower(w.group)}</span>
+              </button>
+            ) : (
+              <div className="row" style={{ gap: 6 }}>
+                <input className="input" style={{ flex: 1, height: 40 }} autoFocus value={newGroup} onChange={(e) => setNewGroup(e.target.value)} placeholder={`${w.group} name`} />
+                <button
+                  className="pill sm"
+                  onClick={async () => {
+                    const name = newGroup.trim() || `Untitled ${lower(w.group)}`
+                    const s = await createShow(name, show?.palette, kindOf(show))
+                    await into(s.id, name)
+                    setNewGroup(null)
+                  }}
+                >
+                  Move
+                </button>
+              </div>
+            )}
+            {show && !show.single && (
+              <button
+                className="em-dest"
+                onClick={async () => {
+                  await moveEpisodeOut(ep.id)
+                  setMoving(false)
+                  onClose()
+                  flashMove('')
+                }}
+              >
+                <span className="em-plus" aria-hidden="true">
+                  ↗
+                </span>
+                <span style={{ flex: 1, textAlign: 'left', fontSize: 13.5, fontWeight: 600 }}>Take it out on its own</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        <button
+          className="pill soft"
+          style={{ color: sure ? '#fff' : '#E8542A', background: sure ? '#E8542A' : undefined }}
+          onClick={async () => {
+            if (!sure) return setSure(true)
+            await deleteEpisode(ep.id)
+            nav('/', { replace: true })
+          }}
+        >
+          <Icon name="trash" size={16} />
+          {sure ? 'Tap again to delete everything in it' : `Delete ${lower(w.item)}`}
+        </button>
+      </Sheet>
+      <ShowSettings show={show} open={open && settings} onClose={() => setSettings(false)} />
+    </>
   )
 }
+
+// A short note after a move, shown on whatever screen is open.
+function flashMove(name: string) {
+  const el = document.createElement('div')
+  el.className = 'toast'
+  el.setAttribute('role', 'status')
+  el.textContent = name ? `Moved into ${name}.` : 'It’s on its own now.'
+  document.querySelector('.frame')?.appendChild(el)
+  setTimeout(() => el.remove(), 2600)
+}
+

@@ -21,6 +21,7 @@ export function ShareSheet({
   onSend,
   onDownload,
   onClip,
+  onExport,
   privateSub = 'Only you',
 }: {
   open: boolean
@@ -35,6 +36,7 @@ export function ShareSheet({
   onSend?: () => void
   onDownload?: () => void
   onClip?: () => void
+  onExport?: () => void
   privateSub?: string
 }) {
   const online = !!useAccount().userId
@@ -107,6 +109,20 @@ export function ShareSheet({
             <span style={{ fontSize: 14, fontWeight: 600 }}>Make a social clip</span>
             <span className="muted" style={{ fontSize: 12 }}>
               A short video for Instagram, TikTok and more
+            </span>
+          </span>
+          <Icon name="chevron" size={16} />
+        </button>
+      )}
+      {onExport && (
+        <button onClick={onExport} className="row" style={{ gap: 12, padding: '10px 14px', minHeight: 56, borderRadius: 14, background: 'var(--card)', textAlign: 'left' }}>
+          <span aria-hidden="true" style={{ width: 36, height: 36, flexShrink: 0, borderRadius: 10, background: 'var(--ink)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <span style={{ width: 10, height: 10, borderRadius: 5, background: 'var(--accent)', boxShadow: '0 0 0 4px rgba(232,84,42,.25)' }} />
+          </span>
+          <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 1 }}>
+            <span style={{ fontSize: 14, fontWeight: 600 }}>Export a finished file</span>
+            <span className="muted" style={{ fontSize: 12 }}>
+              Clean MP3 for podcast apps, or a video for YouTube
             </span>
           </span>
           <Icon name="chevron" size={16} />

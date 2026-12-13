@@ -4,6 +4,7 @@ import { Cover } from '../components/Cover'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
 import { NewMenu, type SheetName } from '../components/NewMenu'
 import { MeDot } from '../components/MeDot'
+import { ShowSettings } from '../components/ShowSettings'
 import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toast'
 import { lower, wordsOf } from '../lib/kinds'
@@ -31,6 +32,7 @@ export default function Library() {
   const [nonce, setNonce] = useState(0)
   const [playingId, setPlayingId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   const showById = (id: string) => d.shows.find((s) => s.id === id)
   const query = q.trim().toLowerCase()
@@ -85,7 +87,7 @@ export default function Library() {
 
   return (
     <div className="frame">
-      <div className={'page' + (sheet ? ' dimmed' : '')}>
+      <div className={'page' + (sheet || settingsOpen ? ' dimmed' : '')}>
         <header className="top">
           <div className="row between">
             <h1 className="serif" style={{ margin: 0, fontSize: 30 }}>
@@ -219,7 +221,7 @@ export default function Library() {
                       }}
                       style={{ flexShrink: 0, width: 120, display: 'flex', flexDirection: 'column', gap: 8, textAlign: 'left', opacity: !showId || on ? 1 : 0.45 }}
                     >
-                      <Cover palette={sh.palette} size={120} radius={18} lift={on} />
+                      <Cover palette={sh.palette} art={sh.art} size={120} radius={18} lift={on} />
                       <span style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                         <span style={{ fontSize: 13, fontWeight: 600 }}>{sh.name}</span>
                         <span className="mono muted" style={{ fontSize: 10.5 }}>
@@ -240,6 +242,28 @@ export default function Library() {
             </section>
           )}
 
+          {(() => {
+            const sh = showId ? showById(showId) : undefined
+            if (!sh) return null
+            const w = wordsOf(sh)
+            return (
+              <div className="show-card rise" key={'s' + sh.id}>
+                <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <span className="mono muted" style={{ fontSize: 10 }}>
+                    {w.group.toUpperCase()}
+                  </span>
+                  <span style={{ fontSize: 15, fontWeight: 600 }}>{sh.name}</span>
+                  <span className="muted" style={{ fontSize: 12.5, lineHeight: 1.4, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                    {sh.description || `No description yet. Add one, and a cover, in settings.`}
+                  </span>
+                </span>
+                <button className="chip sm" onClick={() => setSettingsOpen(true)}>
+                  Settings
+                </button>
+              </div>
+            )
+          })()}
+
           {episodes.length > 0 && (
             <section className="section" key={'e' + nonce}>
               <h2 className="eyebrow" style={{ padding: '0 4px' }}>
@@ -253,7 +277,7 @@ export default function Library() {
                     return (
                       <Link key={e.id} to={epHref(e)} className="tap rise" style={{ animationDelay: `${i * 55}ms`, display: 'flex', flexDirection: 'column', gap: 8 }}>
                         <span style={{ position: 'relative', display: 'block', aspectRatio: '1 / 1' }}>
-                          <CoverFill palette={sh?.palette ?? 0} />
+                          <CoverFill palette={sh?.palette ?? 0} art={sh?.art} />
                           <span className="badge" style={{ position: 'absolute', left: 10, top: 10, background: st.bg, color: st.ink }}>
                             {st.label}
                           </span>
@@ -276,7 +300,7 @@ export default function Library() {
                     const st = STAGE[e.stage]
                     return (
                       <Link key={e.id} to={epHref(e)} className="tap rise card" style={{ animationDelay: `${i * 55}ms`, display: 'flex', alignItems: 'center', gap: 12, padding: 10 }}>
-                        <Cover palette={sh?.palette ?? 0} size={56} radius={12} />
+                        <Cover palette={sh?.palette ?? 0} art={sh?.art} size={56} radius={12} />
                         <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
                           <span className="row" style={{ gap: 6, minWidth: 0 }}>
                             <span className="kind-tag">{tagOf(e)}</span>
@@ -368,6 +392,7 @@ export default function Library() {
       </div>
 
       <NewMenu sheet={sheet} setSheet={setSheet} flash={flash} />
+      <ShowSettings show={showId ? showById(showId) : undefined} open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       {toast}
     </div>
   )
@@ -377,11 +402,11 @@ export default function Library() {
   }
 }
 
-function CoverFill({ palette }: { palette: number }) {
+function CoverFill({ palette, art }: { palette: number; art?: string }) {
   return (
     <span style={{ position: 'absolute', inset: 0, borderRadius: 18, overflow: 'hidden', display: 'block' }}>
       <span style={{ position: 'absolute', inset: 0, display: 'block' }}>
-        <Cover palette={palette} size={400} radius={0} />
+        <Cover palette={palette} art={art} size={400} radius={0} />
       </span>
     </span>
   )

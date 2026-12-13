@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { EpisodeTitle, EpisodeTop } from '../components/EpisodeHeader'
 import { Ghost } from '../components/Ghost'
+import { ExportSheet } from '../components/ExportSheet'
 import { Icon } from '../components/Icon'
 import { Sheet } from '../components/Sheet'
 import { useToast } from '../components/Toast'
@@ -10,6 +11,14 @@ import {
   bufferFor,
   clipEnd,
   clipLen,
+  cutRange,
+  editWords,
+  mixDown,
+  srcAt,
+  tightenPauses,
+  tileLen,
+  wordSpan,
+  type EditWord,
   startDoc,
   docLength,
   duplicate,
@@ -31,6 +40,7 @@ import {
   type TrackId,
   type TrackKind,
 } from '../lib/edit'
+import { BEDS, bedAudio, peaksOf, roomToneFrom } from '../lib/beds'
 import { animate, ghostAt, parts, reset, takeOver, useDrag, useEdgeBack } from '../lib/gestures'
 import { clamp, rubber, styleAll } from '../lib/motion'
 import { putAudio, saveEpisode, saveVersion, useData } from '../lib/store'
@@ -69,7 +79,10 @@ export default function EditRoom() {
   const posRef = useRef(0) // playhead time while paused
   const scrollEnd = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const overHead = useRef<HTMLSpanElement>(null)
-  const [tab, setTab] = useState<'clip' | 'tracks' | 'save'>('clip')
+  const [tab, setTab] = useState<'clip' | 'words' | 'sound' | 'tracks' | 'save'>('clip')
+  const [wordSel, setWordSel] = useState<[number, number] | null>(null)
+  const [exporting, setExporting] = useState(false)
+  const [extraPeaks, setExtraPeaks] = useState<Map<string, { peaks: number[]; duration: number }>>(new Map())
   const [viewW, setViewW] = useState(280)
   const playheadRef = useRef<HTMLSpanElement>(null)
   const timeRef = useRef<HTMLSpanElement>(null)
@@ -181,8 +194,20 @@ export default function EditRoom() {
     const m = new Map<string, { peaks: number[]; duration: number }>()
     for (const v of d.versions) m.set(v.audioKey, { peaks: v.peaks, duration: v.duration })
     for (const i of d.ideas) if (i.audioKey && i.peaks) m.set(i.audioKey, { peaks: i.peaks, duration: i.duration })
+    for (const [k, v] of extraPeaks) if (!m.has(k)) m.set(k, v)
     return m
-  }, [d.versions, d.ideas])
+  }, [d.versions, d.ideas, extraPeaks])
+  // Beds, room tone and added files have no saved waveform: work one out.
+  useEffect(() => {
+    if (!doc) return
+    const missing = [...new Set(doc.clips.map((c) => c.audioKey))].filter((k) => !peakMap.has(k))
+    for (const k of missing)
+      void peaksOf(k)
+        .then((p) => setExtraPeaks((m) => new Map(m).set(k, p)))
+        .catch(() => {})
+  }, [doc, peakMap])
+  // The edit's words, laid on its timeline (only while the Words tab is open).
+  const words = useMemo<EditWord[]>(() => (doc && tab === 'words' ? editWords(doc, d.versions) : []), [doc, tab, d.versions])
   const downRef = useRef<(ev: React.PointerEvent, c: Clip, mode: Drag['mode']) => void>(() => {})
   const downStable = useCallback((ev: React.PointerEvent, c: Clip, mode: Drag['mode']) => downRef.current(ev, c, mode), [])
 
@@ -306,6 +331,13 @@ export default function EditRoom() {
       const lane = Math.round((ev.clientY - ev.currentTarget.getBoundingClientRect().top - RULER - LANE / 2) / (LANE + GAP))
       const track = doc.tracks[Math.max(0, Math.min(doc.tracks.length - 1, lane))]!.id
       p = { at: Math.max(0, at), track }
+    } else if (o.loop) {
+      // A looping bed: stretch or shrink it from either end, as long as you like.
+      if (g.mode === 'in') {
+        const at = Math.max(0, Math.min(clipEnd(o) - 0.5, o.at + dx))
+        const tl = tileLen(o)
+        p = { at, len: clipEnd(o) - at, off: ((((o.off ?? 0) + at - o.at) % tl) + tl) % tl }
+      } else p = { len: Math.max(0.5, clipLen(o) + dx) }
     } else if (g.mode === 'in') {
       const delta = Math.max(-o.srcIn, Math.min(clipLen(o) - 0.3, dx))
       let at = o.at + delta
@@ -354,6 +386,86 @@ export default function EditRoom() {
     const r = duplicate(doc, selected.id)
     commit(r.doc)
     setSel(r.id)
+  }
+
+  // ---- Words ----
+  const wordNow = words.findIndex((w) => w.e > t)
+  const tapWord = (i: number) => {
+    haptic()
+    const w = words[i]!
+    if (wordSel && i >= wordSel[0] && i <= wordSel[1]) return setWordSel(null)
+    // First tap picks a word; a second tap stretches the pick to it.
+    if (wordSel && wordSel[0] === wordSel[1] && Math.abs(i - wordSel[0]) < 400) setWordSel([Math.min(i, wordSel[0]), Math.max(i, wordSel[0])])
+    else setWordSel([i, i])
+    seek(w.s, false)
+  }
+  const cutWords = () => {
+    if (!doc || !wordSel) return
+    const [a, b] = wordSpan(words, wordSel[0], wordSel[1])
+    const n = wordSel[1] - wordSel[0] + 1
+    haptic()
+    commit(cutRange(doc, a, b))
+    setWordSel(null)
+    posRef.current = a
+    setT(a)
+    flash(`Cut ${n === 1 ? 'a word' : `${n} words`}, ${(b - a).toFixed(1)}s. Undo puts ${n === 1 ? 'it' : 'them'} back.`)
+  }
+  const tighten = () => {
+    if (!doc) return
+    const r = tightenPauses(doc, words)
+    if (!r.count) return flash('No long pauses to tighten.')
+    haptic()
+    commit(r.doc)
+    setWordSel(null)
+    flash(`Tightened ${plural(r.count, 'long pause')}, ${r.saved.toFixed(1)}s shorter.`)
+  }
+
+  // ---- Sound: beds and room tone ----
+  const musicTrack = doc?.tracks.find((x) => x.kind === 'music')
+  const roomTrack = doc?.tracks.find((x) => x.kind === 'room')
+  const bedClip = doc?.clips.find((c) => c.loop && c.track === musicTrack?.id)
+  const roomClip = doc?.clips.find((c) => c.loop && c.track === roomTrack?.id)
+  const voiceLength = doc ? Math.max(0, ...doc.clips.filter((c) => doc.tracks.find((x) => x.id === c.track)?.kind === 'voice').map(clipEnd)) || docLength(doc) : 0
+  // Lay a looping sound under the whole edit on a track of `kind`, swapping out
+  // the loop that was there.
+  const underEverything = (base: EditDoc, kind: 'music' | 'room', audioKey: string, duration: number, name: string, extra: Partial<Clip>) => {
+    let next = base
+    if (!next.tracks.some((x) => x.kind === kind)) next = addTrackTo(next, kind, kind === 'music' ? 'Music' : 'Room tone')
+    const tr = next.tracks.find((x) => x.kind === kind)!
+    const c: Clip = { id: uid(), track: tr.id, audioKey, name, srcIn: 0, srcOut: duration, at: 0, gain: 1, fadeIn: 0, fadeOut: 0, loop: true, len: Math.max(1, voiceLength), off: 0, ...extra }
+    return { ...next, clips: [...next.clips.filter((x) => !(x.loop && x.track === tr.id)), c] }
+  }
+  const pickBed = async (id: string) => {
+    if (!doc) return
+    const bed = BEDS.find((b) => b.id === id)!
+    haptic()
+    setBusy('bed:' + id)
+    try {
+      const { key, duration } = await bedAudio(id)
+      await bufferFor(key)
+      commit(underEverything(doc, 'music', key, duration, bed.name, { fadeIn: 2, fadeOut: 4 }))
+      flash(`${bed.name} is under the whole edit. It dips whenever someone talks.`)
+    } catch {
+      flash('That bed could not be made on this device.')
+    }
+    setBusy(null)
+  }
+  const fillRoom = async () => {
+    if (!doc || !latest) return
+    haptic()
+    setBusy('room')
+    try {
+      const r = await roomToneFrom(latest.audioKey)
+      await bufferFor(r.key)
+      let next = underEverything(doc, 'room', r.key, r.duration, r.real ? 'Room tone' : 'Quiet room', { fadeIn: 0.5, fadeOut: 1 })
+      const rt = next.tracks.find((x) => x.kind === 'room')!
+      next = updateTrack(next, rt.id, { gain: 1, muted: false })
+      commit(next)
+      flash(r.real ? 'Room tone from your own recording now fills every gap.' : 'No quiet moment to learn from, so a soft quiet room fills the gaps.')
+    } catch {
+      flash('Room tone could not be made.')
+    }
+    setBusy(null)
   }
 
   const addSource = async (audioKey: string, name: string, duration: number) => {
@@ -595,6 +707,21 @@ export default function EditRoom() {
                       + TRACK
                     </button>
                   )}
+                  {tab === 'words' && (
+                    <>
+                      <button className="er-chip accent-fill" disabled={!wordSel} onClick={cutWords}>
+                        {wordSel ? `CUT ${wordSel[1] - wordSel[0] + 1 === 1 ? 'WORD' : `${wordSel[1] - wordSel[0] + 1} WORDS`}` : 'CUT'}
+                      </button>
+                      <button className="er-chip" onClick={tighten}>
+                        TIGHTEN PAUSES
+                      </button>
+                    </>
+                  )}
+                  {tab === 'sound' && musicTrack && (
+                    <button className={'er-chip' + (musicTrack.duck !== false ? ' accent' : '')} aria-pressed={musicTrack.duck !== false} onClick={() => commit(updateTrack(doc, musicTrack.id, { duck: musicTrack.duck === false }))}>
+                      {musicTrack.duck !== false ? 'DIPS UNDER VOICES' : 'STEADY MUSIC'}
+                    </button>
+                  )}
                   {tab === 'save' && <span className="er-chip">{fmt(length)} MIX</span>}
                 </span>
                 <span className="er-chips">
@@ -607,7 +734,39 @@ export default function EditRoom() {
                 </span>
               </div>
 
-              <div className="er-panel-body" key={tab}>
+              <div className={'er-panel-body' + (tab === 'words' || tab === 'sound' ? ' tall' : '')} key={tab}>
+                {tab === 'words' && <WordsPanel words={words} now={wordNow} sel={wordSel} onTap={tapWord} />}
+                {tab === 'sound' && (
+                  <>
+                    <div className="er-beds" role="list" aria-label="Music beds">
+                      {BEDS.map((b) => {
+                        const on = bedClip?.name === b.name
+                        return (
+                          <button key={b.id} role="listitem" className={'er-bed' + (on ? ' on' : '')} aria-pressed={on} onClick={() => (on ? commit({ ...doc, clips: doc.clips.filter((c) => c.id !== bedClip!.id) }) : pickBed(b.id))} disabled={busy?.startsWith('bed:')}>
+                            <span className="er-bed-bars" aria-hidden="true">
+                              {busy === 'bed:' + b.id ? <span className="spinner" /> : b.bars.map((h, i) => <i key={i} style={{ height: h * 3, animationDelay: `${i * 70}ms` }} />)}
+                            </span>
+                            <span className="er-bed-name">{b.name}</span>
+                            <span className="er-bed-sub mono">{on ? 'ON' : b.sub}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                    {musicTrack && bedClip && <TickSlider label="Music" value={musicTrack.gain} min={0} max={1.5} show={`${Math.round(musicTrack.gain * 100)}%`} accent onChange={(v) => setDoc(updateTrack(doc, musicTrack.id, { gain: v }))} onDone={(before) => commit(doc, before)} doc={doc} />}
+                    <button className={'er-roomrow' + (roomClip ? ' on' : '')} onClick={fillRoom} disabled={busy === 'room'}>
+                      <span className="er-room-dots" aria-hidden="true">
+                        {Array.from({ length: 18 }, (_, i) => (
+                          <i key={i} />
+                        ))}
+                      </span>
+                      <span style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1, textAlign: 'left' }}>
+                        <span className="er-bed-name">{busy === 'room' ? 'Listening for the room…' : roomClip ? 'Room tone fills the gaps' : 'Fill gaps with room tone'}</span>
+                        <span className="er-bed-sub mono">{roomClip ? 'TAP TO MAKE IT AGAIN' : 'TAKEN FROM YOUR RECORDING'}</span>
+                      </span>
+                    </button>
+                    {roomTrack && roomClip && <TickSlider label="Room" value={roomTrack.gain} min={0} max={2} show={`${Math.round(roomTrack.gain * 100)}%`} onChange={(v) => setDoc(updateTrack(doc, roomTrack.id, { gain: v }))} onDone={(before) => commit(doc, before)} doc={doc} />}
+                  </>
+                )}
                 {tab === 'clip' &&
                   (selected ? (
                     <>
@@ -648,8 +807,8 @@ export default function EditRoom() {
                       {busy === 'Mixing the edit' ? 'Mixing…' : `Save as v${latest.number + 1}`}
                     </button>
                     <div className="row" style={{ gap: 8 }}>
-                      <button className="er-key wide" style={{ flex: 1 }} onClick={() => doExport(false)} disabled={Boolean(busy)}>
-                        Download WAV
+                      <button className="er-key wide" style={{ flex: 1 }} onClick={() => setExporting(true)} disabled={Boolean(busy)}>
+                        Export
                       </button>
                       <button className="er-key wide" style={{ flex: 1 }} onClick={() => setSheet('reset')}>
                         Start over
@@ -665,11 +824,20 @@ export default function EditRoom() {
                 {(
                   [
                     ['clip', 'Clip'],
+                    ['words', 'Words'],
+                    ['sound', 'Sound'],
                     ['tracks', 'Tracks'],
                     ['save', 'Save'],
                   ] as const
                 ).map(([k, label]) => (
-                  <button key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}>
+                  <button
+                    key={k}
+                    aria-current={tab === k ? 'page' : undefined}
+                    onClick={() => {
+                      setTab(k)
+                      if (k !== 'words') setWordSel(null)
+                    }}
+                  >
                     {label}
                   </button>
                 ))}
@@ -821,8 +989,14 @@ export default function EditRoom() {
             <button className="pill" onClick={() => doExport(true)}>
               Save as v{(latest?.number ?? 0) + 1}
             </button>
-            <button className="pill soft" onClick={() => doExport(false)}>
-              Download a WAV file
+            <button
+              className="pill soft"
+              onClick={() => {
+                setSheet(null)
+                setExporting(true)
+              }}
+            >
+              Export a clean file
             </button>
             <button className="pill soft" onClick={() => nav(`/e/${ep.id}/cut`)}>
               Go to Rough cut
@@ -846,9 +1020,72 @@ export default function EditRoom() {
           Start over
         </button>
       </Sheet>
+      {doc && (
+        <ExportSheet
+          open={exporting}
+          onClose={() => setExporting(false)}
+          title={ep.title}
+          show={d.shows.find((s) => s.id === ep.showId)}
+          what="the edit"
+          lines={editTranscript(doc, d.versions)}
+          getAudio={async () => {
+            if (engine.current.playing) {
+              engine.current.stop()
+              setPlaying(false)
+            }
+            return mixDown(doc)
+          }}
+        />
+      )}
       {toast}
     </div>
   )
+}
+
+// The edit as text. Tap a word to pick it (and move the playhead there), tap
+// another to stretch the pick, then Cut: the audio goes with the words.
+const WordsPanel = memo(function WordsPanel({ words, now, sel, onTap }: { words: EditWord[]; now: number; sel: [number, number] | null; onTap: (i: number) => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    box.current?.querySelector('.now')?.scrollIntoView({ block: 'center' })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!words.length) return <p className="er-hint">No words yet. Add a transcript to the rough cut, and the edit reads like text here.</p>
+  const paras: { speaker: string; from: number; to: number }[] = []
+  words.forEach((w, i) => {
+    const last = paras[paras.length - 1]
+    if (last && last.speaker === w.speaker && w.s - words[i - 1]!.e < 2.5) last.to = i
+    else paras.push({ speaker: w.speaker, from: i, to: i })
+  })
+  return (
+    <div
+      ref={box}
+      className="er-words"
+      onClick={(e) => {
+        const i = (e.target as HTMLElement).dataset.i
+        if (i) onTap(Number(i))
+      }}
+    >
+      {paras.map((p) => (
+        <p key={p.from}>
+          <span className="er-words-who mono">{speakerLabel(p.speaker)}</span>
+          {words.slice(p.from, p.to + 1).map((w, k) => {
+            const i = p.from + k
+            const on = sel && i >= sel[0] && i <= sel[1]
+            return (
+              <span key={i} data-i={i} className={'er-w' + (on ? ' on' : '') + (i === now ? ' now' : '') + (w.guess ? ' guess' : '')}>
+                {w.w}{' '}
+              </span>
+            )
+          })}
+        </p>
+      ))}
+    </div>
+  )
+})
+
+const speakerLabel = (s: string) => {
+  const k = s.trim().toUpperCase()
+  return !k || k === 'NARRATION' || k === 'NARRATOR' ? 'HOST' : k
 }
 
 // A whole-edit strip under the tools: tap or drag it to jump anywhere.
@@ -864,7 +1101,7 @@ function Overview({ doc, length, t, headRef, onSeek, peaksFor }: { doc: EditDoc;
       for (let i = 0; i < N; i++) {
         const at = ((i + 0.5) / N) * length
         if (at < c.at || at > clipEnd(c)) continue
-        const src = c.srcIn + (at - c.at)
+        const src = srcAt(c, at - c.at)
         const v = pk ? (pk.peaks[Math.min(pk.peaks.length - 1, Math.floor((src / (pk.duration || 1)) * pk.peaks.length))] ?? 0.3) : 0.4
         out[i] = Math.max(out[i]!, v * c.gain * tr.gain)
       }
@@ -973,7 +1210,7 @@ const ClipView = memo(function ClipView({ c, tr, on, pps, dragging, peaks, onDow
       {peaks && (
         <svg className="er-wave" viewBox={`0 0 ${bars} 40`} preserveAspectRatio="none" aria-hidden="true">
           {Array.from({ length: bars }, (_, i) => {
-            const at = c.srcIn + ((i + 0.5) / bars) * clipLen(c)
+            const at = srcAt(c, ((i + 0.5) / bars) * clipLen(c))
             const k = Math.min(peaks.peaks.length - 1, Math.max(0, Math.floor((at / (peaks.duration || 1)) * peaks.peaks.length)))
             const h = Math.max(2, Math.min(38, (peaks.peaks[k] ?? 0.3) * 36 * c.gain))
             return <rect key={i} x={i + 0.32} width={0.36} y={20 - h / 2} height={h} />

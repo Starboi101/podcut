@@ -58,7 +58,7 @@ export function MiniPlayer({ title, player, peaks = [], onOpen, duration }: { ti
 }
 
 // The show's art as a disc that takes whatever room the card has left.
-function Art({ palette, live }: { palette: number; live: boolean }) {
+function Art({ palette, live, art }: { palette: number; live: boolean; art?: string }) {
   const box = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState(0)
   useEffect(() => {
@@ -72,7 +72,7 @@ function Art({ palette, live }: { palette: number; live: boolean }) {
     <div ref={box} className="calm-artbox">
       {size > 40 && (
         <span className={'calm-art' + (live ? ' live' : '')} style={{ width: size, height: size }}>
-          <Cover palette={palette} size={size} radius={size / 2} />
+          <Cover palette={palette} art={art} size={size} radius={size / 2} />
         </span>
       )}
     </div>
@@ -139,6 +139,7 @@ export function FullPlayer({
   open,
   onClose,
   palette = 0,
+  art,
   show,
   title,
   peaks = [],
@@ -152,6 +153,7 @@ export function FullPlayer({
   open: boolean
   onClose: () => void
   palette?: number
+  art?: string
   show?: string
   title: string
   badge: string
@@ -256,7 +258,7 @@ export function FullPlayer({
               {badge}
             </span>
           </div>
-          <Art palette={palette} live={player.playing} />
+          <Art palette={palette} art={art} live={player.playing} />
           <LineWave peaks={peaks} progress={player.t / (total || 1)} onScrub={(f) => player.seek(f * total)} />
           <span className="mono calm-time">
             {fmt(player.t)} / {fmt(total)}

@@ -79,7 +79,7 @@ export default function BoardListener() {
             )}
           </div>
           <div className="row" style={{ gap: 14, alignItems: 'flex-end' }}>
-            {show && <Cover palette={show.palette} size={72} radius={12} />}
+            {show && <Cover palette={show.palette} art={show.art} size={72} radius={12} />}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
               <span className="muted" style={{ fontSize: 12, fontWeight: 500 }}>
                 {show?.name} · ideas before recording

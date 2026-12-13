@@ -7,7 +7,7 @@ const LAYOUTS = [
   { ax: -0.5, ay: -0.42, bx: 0.47, by: 0.42 },
 ]
 
-export function Cover({ palette, size, radius, label, lift }: { palette: number; size: number; radius?: number; label?: string; lift?: boolean }) {
+export function Cover({ palette, size, radius, label, lift, art }: { palette: number; size: number; radius?: number; label?: string; lift?: boolean; art?: string }) {
   const p = COVER_PALETTES[palette % COVER_PALETTES.length]!
   const l = LAYOUTS[palette % LAYOUTS.length]!
   const big = size * 1.25
@@ -27,9 +27,15 @@ export function Cover({ palette, size, radius, label, lift }: { palette: number;
         transition: 'transform .45s var(--bounce), box-shadow .3s ease',
       }}
     >
-      <span style={{ width: big, height: big, left: l.ax * size, top: l.ay * size + size * 0.2, background: p.a }} />
-      <span style={{ width: ring, height: ring, left: l.bx * size, top: l.by * size, border: `${Math.max(3, size * 0.09)}px solid ${p.b}`, boxSizing: 'border-box' }} />
-      {label && (
+      {art ? (
+        <img src={art} alt="" draggable={false} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', borderRadius: 0 }} />
+      ) : (
+        <>
+          <span style={{ width: big, height: big, left: l.ax * size, top: l.ay * size + size * 0.2, background: p.a }} />
+          <span style={{ width: ring, height: ring, left: l.bx * size, top: l.by * size, border: `${Math.max(3, size * 0.09)}px solid ${p.b}`, boxSizing: 'border-box' }} />
+        </>
+      )}
+      {label && !art && (
         <span style={{ position: 'absolute', left: size * 0.1, top: size * 0.1, borderRadius: 0, fontFamily: 'var(--serif)', fontSize: size * 0.16, color: '#FAFAF8' }}>{label}</span>
       )}
     </span>
