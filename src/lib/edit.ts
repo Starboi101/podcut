@@ -22,6 +22,11 @@ export interface Clip {
   gain: number // 0..2 (1 = as recorded)
   fadeIn: number // seconds
   fadeOut: number
+  // A looping bed (music or room tone): srcIn..srcOut is the loop, played over
+  // and over for `len` seconds, starting `off` seconds into the loop.
+  loop?: boolean
+  len?: number
+  off?: number
 }
 
 export interface Track {
@@ -32,6 +37,7 @@ export interface Track {
   soft: string
   muted: boolean
   gain: number
+  duck?: boolean // music only: dips under the voices (on unless turned off)
 }
 
 export interface EditDoc {
@@ -79,7 +85,10 @@ export function normalize(d: EditDoc): EditDoc {
   return { ...d, tracks: d.tracks.map((t) => ({ ...t, kind: t.kind ?? (t.id === 'music' ? 'music' : t.id === 'room' ? 'room' : 'voice') })) }
 }
 
-export const clipLen = (c: Clip) => c.srcOut - c.srcIn
+export const tileLen = (c: Clip) => c.srcOut - c.srcIn
+export const clipLen = (c: Clip) => (c.loop ? (c.len ?? tileLen(c)) : c.srcOut - c.srcIn)
+// Where in the source a moment `x` seconds into the clip comes from.
+export const srcAt = (c: Clip, x: number) => (c.loop ? c.srcIn + (((c.off ?? 0) + x) % tileLen(c)) : c.srcIn + x)
 export const clipEnd = (c: Clip) => c.at + clipLen(c)
 export const docLength = (d: EditDoc) => Math.max(0, ...d.clips.map(clipEnd))
 
@@ -206,6 +215,12 @@ export const saveDoc = (d: EditDoc) => set(d.episodeId, d, edits)
 export function splitAt(d: EditDoc, clipId: string, t: number): EditDoc {
   const c = d.clips.find((x) => x.id === clipId)
   if (!c || t <= c.at + 0.05 || t >= clipEnd(c) - 0.05) return d
+  if (c.loop) {
+    const x = t - c.at
+    const a: Clip = { ...c, len: x, fadeOut: 0 }
+    const b: Clip = { ...c, id: uid(), at: t, len: clipLen(c) - x, off: ((c.off ?? 0) + x) % tileLen(c), fadeIn: 0 }
+    return { ...d, clips: d.clips.flatMap((y) => (y.id === clipId ? [a, b] : [y])) }
+  }
   const cut = c.srcIn + (t - c.at)
   const a: Clip = { ...c, srcOut: cut, fadeOut: 0 }
   const b: Clip = { ...c, id: uid(), srcIn: cut, at: t, fadeIn: 0 }
@@ -280,6 +295,16 @@ export function bufferFor(key: string): Promise<AudioBuffer> {
 // Schedule every audible clip on a context, starting from timeline time `from`.
 function schedule(ctx: BaseAudioContext, d: EditDoc, bufs: Map<string, AudioBuffer>, from: number, startAt: number, out: AudioNode) {
   const sources: AudioBufferSourceNode[] = []
+  // Music that ducks goes through one gain per track that dips while anyone talks.
+  const duckers = new Map<string, GainNode>()
+  const talk = speechSpans(d)
+  for (const tr of d.tracks) {
+    if (tr.kind !== 'music' || tr.duck === false || tr.muted) continue
+    const g = ctx.createGain()
+    g.connect(out)
+    duckDuring(g.gain, talk, from, startAt)
+    duckers.set(tr.id, g)
+  }
   for (const c of d.clips) {
     const track = d.tracks.find((t) => t.id === c.track)
     if (!track || track.muted) continue
@@ -308,11 +333,64 @@ function schedule(ctx: BaseAudioContext, d: EditDoc, bufs: Map<string, AudioBuff
       g.gain.setValueAtTime(valueAt(fs), when + (fs - skip))
       g.gain.linearRampToValueAtTime(0, when + (len - skip))
     }
-    src.connect(g).connect(out)
-    src.start(when, c.srcIn + skip, dur)
+    src.connect(g).connect(duckers.get(track.id) ?? out)
+    if (c.loop) {
+      src.loop = true
+      src.loopStart = c.srcIn
+      src.loopEnd = c.srcOut
+      src.start(when, srcAt(c, skip), dur)
+    } else src.start(when, c.srcIn + skip, dur)
     sources.push(src)
   }
   return sources
+}
+
+// Stretches of the timeline where a voice is talking (voice clips, with short
+// gaps between them bridged so the music doesn't pump between sentences).
+export function speechSpans(d: EditDoc, bridge = 1.2): [number, number][] {
+  const voice = new Set(d.tracks.filter((t) => t.kind === 'voice' && !t.muted).map((t) => t.id))
+  const spans = d.clips
+    .filter((c) => voice.has(c.track))
+    .map((c) => [c.at, clipEnd(c)] as [number, number])
+    .sort((a, b) => a[0] - b[0])
+  const out: [number, number][] = []
+  for (const s of spans) {
+    const last = out[out.length - 1]
+    if (last && s[0] - last[1] <= bridge) last[1] = Math.max(last[1], s[1])
+    else out.push([...s])
+  }
+  return out
+}
+
+export const DUCK_LEVEL = 0.22 // about 13 dB down while someone talks
+const DUCK_DOWN = 0.35
+const DUCK_UP = 0.7
+
+// Music level (0..1 of its own level) at timeline time x.
+function duckAt(talk: [number, number][], x: number) {
+  let v = 1
+  for (const [a, b] of talk) {
+    if (x >= a - DUCK_DOWN && x < a) v = Math.min(v, 1 - (1 - DUCK_LEVEL) * ((x - (a - DUCK_DOWN)) / DUCK_DOWN))
+    else if (x >= a && x <= b) v = DUCK_LEVEL
+    else if (x > b && x < b + DUCK_UP) v = Math.min(v, DUCK_LEVEL + (1 - DUCK_LEVEL) * ((x - b) / DUCK_UP))
+  }
+  return v
+}
+
+function duckDuring(p: AudioParam, talk: [number, number][], from: number, startAt: number) {
+  const ctxT = (x: number) => startAt + (x - from)
+  p.setValueAtTime(duckAt(talk, from), startAt)
+  for (const [a, b] of talk) {
+    if (b + DUCK_UP <= from) continue
+    if (a - DUCK_DOWN > from) {
+      p.setValueAtTime(1, ctxT(a - DUCK_DOWN))
+      p.linearRampToValueAtTime(DUCK_LEVEL, ctxT(a))
+    } else if (a > from) p.linearRampToValueAtTime(DUCK_LEVEL, ctxT(a))
+    if (b > from) {
+      p.setValueAtTime(DUCK_LEVEL, ctxT(b))
+      p.linearRampToValueAtTime(1, ctxT(b + DUCK_UP))
+    } else p.linearRampToValueAtTime(1, ctxT(b + DUCK_UP))
+  }
 }
 
 async function loadAll(d: EditDoc) {
@@ -358,15 +436,19 @@ export class Engine {
   }
 }
 
-// Mix the whole edit into a WAV file.
-export async function exportWav(d: EditDoc): Promise<{ blob: Blob; duration: number }> {
+// Mix the whole edit down to one stereo recording.
+export async function mixDown(d: EditDoc, rate = 44100): Promise<AudioBuffer> {
   const bufs = await loadAll(d)
   const duration = docLength(d)
-  const rate = 44100
   const ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil(duration * rate)), rate)
   schedule(ctx, d, bufs, 0, 0, ctx.destination)
-  const out = await ctx.startRendering()
-  return { blob: toWav(out), duration }
+  return ctx.startRendering()
+}
+
+// Mix the whole edit into a WAV file.
+export async function exportWav(d: EditDoc): Promise<{ blob: Blob; duration: number }> {
+  const out = await mixDown(d)
+  return { blob: toWav(out), duration: docLength(d) }
 }
 
 export function toWav(b: AudioBuffer) {
@@ -401,8 +483,9 @@ export function toWav(b: AudioBuffer) {
 // The transcript of the edit: each clip keeps the words it covers, re-timed.
 export function editTranscript(d: EditDoc, sources: Version[]): Line[] {
   const lines: Line[] = []
+  const voice = new Set(d.tracks.filter((t) => t.kind === 'voice').map((t) => t.id))
   for (const c of d.clips) {
-    if (c.track !== 'voice' && c.track !== 'guest') continue
+    if (!voice.has(c.track) || c.loop) continue
     const v = sources.find((x) => x.audioKey === c.audioKey)
     if (!v) continue
     for (const l of v.transcript) {
@@ -465,4 +548,85 @@ export async function renameSpeakerTracks(episodeId: string, names: Map<string, 
     tracks: d.tracks.map((t) => (t.kind === 'voice' && by.has(t.name) && (by.get(t.name) === t.name || !taken.has(by.get(t.name)!) || by.has(by.get(t.name)!)) ? { ...t, name: by.get(t.name)! } : t)),
     updatedAt: Date.now(),
   })
+}
+
+// ---- Editing by the words ------------------------------------------------------
+
+// One word of the edit, placed on the edit's timeline. `guess` marks words whose
+// times were spread evenly over their line (a pasted transcript has no word times).
+export interface EditWord {
+  w: string
+  s: number
+  e: number
+  speaker: string
+  line: number // index of its line, to lay the words out in paragraphs
+  guess?: boolean
+}
+
+export function editWords(d: EditDoc, sources: Version[]): EditWord[] {
+  const out: EditWord[] = []
+  editTranscript(d, sources).forEach((l, li) => {
+    if (l.words?.length) for (const w of l.words) out.push({ w: w.w, s: w.s, e: w.e, speaker: l.speaker, line: li })
+    else {
+      const parts = l.text.split(/\s+/).filter(Boolean)
+      const step = (l.end - l.start) / Math.max(1, parts.length)
+      parts.forEach((w, i) => out.push({ w, s: l.start + i * step, e: l.start + (i + 1) * step, speaker: l.speaker, line: li, guess: true }))
+    }
+  })
+  return out.sort((a, b) => a.s - b.s)
+}
+
+const SEAM = 0.012 // a tiny fade at every word cut, so it never clicks
+
+// Take the stretch a..b out of the whole edit and close the gap. Voices are cut
+// out; music and room tone just get shorter, so a bed keeps playing smoothly
+// across the cut instead of jumping.
+export function cutRange(d: EditDoc, a: number, b: number): EditDoc {
+  const len = b - a
+  if (len <= 0.01) return d
+  const kind = new Map(d.tracks.map((t) => [t.id, t.kind]))
+  const clips: Clip[] = []
+  for (const c of d.clips) {
+    const end = clipEnd(c)
+    if (end <= a) clips.push(c)
+    else if (c.at >= b) clips.push({ ...c, at: c.at - len })
+    else if (kind.get(c.track) !== 'voice') {
+      const overlap = Math.min(end, b) - Math.max(c.at, a)
+      const left = clipLen(c) - overlap
+      if (left < 0.1) continue
+      const at = Math.min(c.at, a)
+      clips.push(c.loop ? { ...c, at, len: left } : { ...c, at, srcOut: c.srcOut - overlap, fadeOut: Math.min(c.fadeOut, left / 2) })
+    } else {
+      if (a - c.at > 0.02) clips.push({ ...c, srcOut: c.srcIn + (a - c.at), fadeOut: SEAM })
+      if (end - b > 0.02) clips.push({ ...c, id: a - c.at > 0.02 ? uid() : c.id, srcIn: c.srcIn + (b - c.at), at: a, fadeIn: SEAM })
+    }
+  }
+  return { ...d, clips }
+}
+
+// The stretch to remove for words i..j: from the first word's start up to the
+// next word's start, so the pause before the cut stays and no double gap is left.
+export function wordSpan(words: EditWord[], i: number, j: number): [number, number] {
+  const first = words[i]!
+  const last = words[j]!
+  const prev = words[i - 1]
+  const next = words[j + 1]
+  const a = Math.max(prev ? prev.e : 0, first.s - 0.03)
+  const b = next && next.s - last.e < 1.5 ? next.s - 0.03 : last.e + 0.08
+  return [a, Math.max(a, b)]
+}
+
+// Shorten every silence between words longer than `over` seconds down to `to`.
+export function tightenPauses(d: EditDoc, words: EditWord[], over = 1.2, to = 0.6): { doc: EditDoc; count: number; saved: number } {
+  const gaps: [number, number][] = []
+  for (let i = 1; i < words.length; i++) {
+    const g = words[i]!.s - words[i - 1]!.e
+    if (g > over) {
+      const mid = (words[i - 1]!.e + words[i]!.s) / 2
+      gaps.push([mid - (g - to) / 2, mid + (g - to) / 2])
+    }
+  }
+  let doc = d
+  for (const [a, b] of gaps.reverse()) doc = cutRange(doc, a, b) // from the end, so earlier times stay put
+  return { doc, count: gaps.length, saved: gaps.reduce((n, [a, b]) => n + (b - a), 0) }
 }

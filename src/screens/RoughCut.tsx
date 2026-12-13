@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { EpisodeTitle, EpisodeTop } from '../components/EpisodeHeader'
+import { ExportSheet } from '../components/ExportSheet'
 import { Ghost } from '../components/Ghost'
 import { Icon } from '../components/Icon'
 import { FullPlayer, MiniPlayer } from '../components/Players'
@@ -10,7 +11,7 @@ import { useToast } from '../components/Toast'
 import { useEdgeBack } from '../lib/gestures'
 import { lineAt, place, type Placement } from '../lib/match'
 import { audioUrl, getAudio, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
-import { moveLineSpeaker, renameSpeakerTracks } from '../lib/edit'
+import { bufferFor, moveLineSpeaker, renameSpeakerTracks } from '../lib/edit'
 import { parseTranscript, retimeWords, splitLine, wordsOf } from '../lib/transcript'
 import { canTranscribe, isTranscribing, transcribeVersion, useTranscribeJob } from '../lib/transcribe'
 import type { Note, Version } from '../lib/types'
@@ -40,6 +41,7 @@ export default function RoughCut() {
   const [compose, setCompose] = useState<{ at: number; quote: string } | null>(null)
   const [draft, setDraft] = useState('')
   const [paste, setPaste] = useState('')
+  const [exporting, setExporting] = useState(false)
   const lines = ver?.transcript ?? []
   const job = useTranscribeJob(ver?.id)
   const speakers = useMemo(() => [...new Set((ver?.transcript ?? []).map((l) => l.speaker))], [ver?.transcript])
@@ -399,7 +401,7 @@ export default function RoughCut() {
         <MiniPlayer title={`${ep.title} · v${ver.number}`} player={player} peaks={ver.peaks} duration={ver.duration} lines={ver.transcript ?? []} onOpen={() => setSheet('player')} />
       </div>
 
-      <FullPlayer open={sheet === 'player'} onClose={() => setSheet(null)} palette={d.shows.find((s) => s.id === ep.showId)?.palette ?? 0} show={d.shows.find((s) => s.id === ep.showId)?.name} title={ep.title} badge={`v${ver.number}`} lines={lines} player={player} peaks={ver.peaks} duration={ver.duration} onNote={noteHere} up={{ label: 'Swipe up for the edit room', ghost: 'edit', go: () => nav(`/e/${ep.id}/edit`, { replace: true }) }} />
+      <FullPlayer open={sheet === 'player'} onClose={() => setSheet(null)} palette={d.shows.find((s) => s.id === ep.showId)?.palette ?? 0} art={d.shows.find((s) => s.id === ep.showId)?.art} show={d.shows.find((s) => s.id === ep.showId)?.name} title={ep.title} badge={`v${ver.number}`} lines={lines} player={player} peaks={ver.peaks} duration={ver.duration} onNote={noteHere} up={{ label: 'Swipe up for the edit room', ghost: 'edit', go: () => nav(`/e/${ep.id}/edit`, { replace: true }) }} />
 
       <Sheet open={sheet === 'versions'} onClose={() => setSheet(null)} label="Versions">
         <h2>Versions</h2>
@@ -435,6 +437,10 @@ export default function RoughCut() {
         link={link}
         previewTo={`/l/${ep.shareSlug}`}
         onClip={() => nav(`/e/${ep.id}/clip`)}
+        onExport={() => {
+          setSheet(null)
+          setTimeout(() => setExporting(true), 280)
+        }}
         downloads={ep.allowDownloads}
         onDownloads={(on) => saveEpisode({ ...ep, allowDownloads: on })}
         onSend={async () => {
@@ -457,6 +463,8 @@ export default function RoughCut() {
           a.click()
         }}
       />
+
+      <ExportSheet open={exporting} onClose={() => setExporting(false)} title={ep.title} show={d.shows.find((s) => s.id === ep.showId)} what={`v${ver.number}`} lines={ver.transcript ?? []} getAudio={() => bufferFor(ver.audioKey)} />
 
       <Sheet open={sheet === 'compose'} onClose={() => setSheet(null)} label="Leave a note">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

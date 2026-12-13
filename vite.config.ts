@@ -29,7 +29,16 @@ export default defineConfig({
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], clientsClaim: true, skipWaiting: true, cleanupOutdatedCaches: true },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // The export encoders are big and only needed when exporting: fetch them
+        // then, and keep them for next time, instead of on every install.
+        globIgnores: ['**/mediabunny-*.js', '**/src-*.js'],
+        runtimeCaching: [{ urlPattern: /\/assets\/(mediabunny-|src-).*\.js$/, handler: 'CacheFirst', options: { cacheName: 'encoders', expiration: { maxEntries: 8 } } }],
+        clientsClaim: true,
+        skipWaiting: true,
+        cleanupOutdatedCaches: true,
+      },
     }),
   ],
 })

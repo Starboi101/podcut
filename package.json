@@ -10,8 +10,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@mediabunny/aac-encoder": "^1.66.7",
+    "@mediabunny/mp3-encoder": "^1.66.7",
     "@supabase/supabase-js": "^2.120.0",
     "idb-keyval": "^6.3.0",
+    "mediabunny": "^1.66.7",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7"

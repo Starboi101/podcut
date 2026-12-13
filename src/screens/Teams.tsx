@@ -155,7 +155,7 @@ export default function Teams() {
                       setOpen(isOpen ? null : t.id)
                     }}
                   >
-                    <Cover palette={showFor(t)?.palette ?? t.palette} size={44} radius={10} />
+                    <Cover palette={showFor(t)?.palette ?? t.palette} art={showFor(t)?.art} size={44} radius={10} />
                     <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
                       <span style={{ fontSize: 15, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.name}</span>
                       <span className="muted" style={{ fontSize: 12 }}>

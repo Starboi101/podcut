@@ -151,6 +151,30 @@ export async function deleteEpisode(id: string) {
   await remove('episodes', id)
 }
 
+// Move a piece (and its ideas) into another show. A one-piece container left
+// empty behind it is removed.
+export async function moveEpisode(id: string, toShowId: string) {
+  const ep = data.episodes.find((e) => e.id === id)
+  if (!ep || ep.showId === toShowId) return
+  const from = data.shows.find((s) => s.id === ep.showId)
+  await saveEpisode({ ...ep, showId: toShowId })
+  const moved = data.ideas.filter((i) => i.episodeId === id).map((i) => ({ ...i, showId: toShowId }))
+  if (moved.length) await write('ideas', data.ideas.map((i) => moved.find((m) => m.id === i.id) ?? i), moved)
+  if (from?.single && !data.episodes.some((e) => e.showId === from.id)) {
+    await write('members', data.members.filter((m) => m.showId !== from.id))
+    await remove('shows', from.id)
+  }
+}
+
+// Take a piece out of its show so it stands on its own.
+export async function moveEpisodeOut(id: string) {
+  const ep = data.episodes.find((e) => e.id === id)
+  const from = data.shows.find((s) => s.id === ep?.showId)
+  if (!ep || !from || from.single) return
+  const s = await createShow(ep.title, from.palette, from.kind ?? 'podcast', true)
+  await moveEpisode(id, s.id)
+}
+
 // ---- Ideas -----------------------------------------------------------------
 
 export async function saveIdea(i: Idea) {
