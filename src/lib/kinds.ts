@@ -13,7 +13,7 @@ export interface KindWords {
 
 export const KINDS: Record<Kind, KindWords> = {
   podcast: { label: 'Podcast', group: 'Show', item: 'Episode', items: 'Episodes', blurb: 'A show with episodes', example: 'e.g. Kitchen Radio' },
-  essay: { label: 'Audio essay', group: 'Series', item: 'Essay', items: 'Essays', blurb: 'A series of essays, or just one', example: 'e.g. Night Bus Essays' },
+  essay: { label: 'Audio essay', group: 'Series', item: 'Essay', items: 'Essays', blurb: 'A series of essays, or just one', example: 'e.g. The Salt Year' },
   interview: { label: 'Interview', group: 'Collection', item: 'Interview', items: 'Interviews', blurb: 'Conversations, one or many', example: 'e.g. Small Hours' },
   ideas: { label: 'Idea', group: 'Notebook', item: 'Idea', items: 'Ideas', blurb: 'Voice notes and thoughts to keep', example: 'e.g. Things to make' },
 }
