@@ -57,7 +57,7 @@ const DESTS: Dest[] = [
   },
   {
     id: 'else',
-    name: 'Somewhere else',
+    name: 'Other',
     spec: 'Messages, Mail, AirDrop, any app',
     best: 'any',
     limit: 0,
@@ -174,11 +174,11 @@ export function ClipSend({
                 ? 'Sent. The caption is on your clipboard if you need it.'
                 : `In ${where.name}, paste the caption. It’s on your clipboard.`}
         </p>
-        <div className="row" style={{ gap: 8 }}>
-          <button className="pill soft" style={{ flex: 1 }} onClick={() => setSent(null)}>
+        <div className="send-actions">
+          <button className="send-small" onClick={() => setSent(null)}>
             Send again
           </button>
-          <button className="pill soft" style={{ flex: 1 }} onClick={onRemake}>
+          <button className="send-small" onClick={onRemake}>
             Make another
           </button>
         </div>
@@ -192,7 +192,7 @@ export function ClipSend({
         <div className={'send-film ' + format}>
           <video src={url} autoPlay loop playsInline muted={!sound} />
           <button className="send-sound mono" onClick={() => setSound(!sound)} aria-pressed={sound}>
-            {sound ? 'sound on' : 'sound off'}
+            {sound ? 'sound on' : 'muted'}
           </button>
         </div>
         <div className="send-side">
@@ -205,25 +205,26 @@ export function ClipSend({
         </div>
       </div>
 
-      <div className="send-grid" role="radiogroup" aria-label="Where to send it">
+      <div className="send-row" role="radiogroup" aria-label="Where to send it">
         {DESTS.map((x) => (
           <button
             key={x.id}
             role="radio"
             aria-checked={dest === x.id}
-            className={'send-tile' + (dest === x.id ? ' on' : '') + (x.id === 'else' ? ' wide' : '')}
-            style={{ ['--tint' as string]: x.tint }}
+            className={'send-chip' + (dest === x.id ? ' on' : '')}
             onClick={() => {
               haptic()
               setDest(x.id)
             }}
           >
-            <span className="send-name">{x.name}</span>
-            <span className="send-spec mono">{x.spec}</span>
             <span className="send-pip" aria-hidden="true" />
+            {x.name}
           </button>
         ))}
       </div>
+      <span key={d.id} className="send-spec mono rise">
+        {d.spec}
+      </span>
 
       {misfit && (
         <button className="send-hint rise" onClick={onFormat}>
@@ -250,16 +251,16 @@ export function ClipSend({
         )}
       </label>
 
-      <button className="pill accent send-go" onClick={() => handOver(true, 'shared')}>
-        {d.id === 'else' ? 'Send it' : `Send to ${d.name}`}
-        <span className="send-arrow" aria-hidden="true" />
-      </button>
-      <div className="row" style={{ gap: 8 }}>
-        <button className="pill soft" style={{ flex: 1 }} onClick={() => (ios && canShare ? handOver(true, 'photos') : (download(), setSent({ d: dest, how: 'saved' })))}>
-          {ios ? 'Save to Photos' : 'Save the video'}
+      <div className="send-actions">
+        <button className="send-go" onClick={() => handOver(true, 'shared')}>
+          {d.id === 'else' ? 'Send it' : `Send to ${d.name}`}
+          <span className="send-arrow" aria-hidden="true" />
         </button>
-        <button className="pill soft" style={{ flex: 1 }} onClick={copyCaption}>
-          Copy caption
+        <button className="send-small" onClick={() => (ios && canShare ? handOver(true, 'photos') : (download(), setSent({ d: dest, how: 'saved' })))}>
+          Save
+        </button>
+        <button className="send-small" onClick={copyCaption}>
+          Copy
         </button>
       </div>
       <p className="send-foot">
@@ -269,7 +270,7 @@ export function ClipSend({
               ? 'Your phone’s app list opens with just the video.'
               : `Your caption is copied, then pick ${d.name} from your apps. Nothing posts until you tap Post there.`
             : 'This browser can’t hand videos to apps, so the video downloads and the caption is copied.')}
-        {ios && canShare && !note && ' To save, pick Save Video.'}
+        {ios && canShare && !note && ' Save opens your apps: pick Save Video.'}
       </p>
     </div>
   )

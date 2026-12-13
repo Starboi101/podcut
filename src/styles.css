@@ -1929,13 +1929,13 @@ button.er-chip:active {
 }
 .send-sound {
   position: absolute;
-  right: 6px;
-  top: 6px;
-  padding: 3px 7px;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.55);
+  right: 5px;
+  bottom: 14px;
+  padding: 2px 6px;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.6);
   color: #fff;
-  font-size: 9.5px;
+  font-size: 8.5px;
 }
 .send-sound[aria-pressed='true'] {
   background: var(--accent);
@@ -1966,85 +1966,77 @@ button.er-chip:active {
   letter-spacing: 0.08em;
   color: var(--muted);
 }
-.send-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.send-tile {
-  position: relative;
+.send-row {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-end;
-  gap: 3px;
-  min-height: 66px;
-  padding: 11px 14px;
+  gap: 4px;
+  padding: 2px 0;
+}
+.send-row::-webkit-scrollbar {
+  display: none;
+}
+.send-chip {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 8px;
   border-radius: 16px;
-  background: var(--tint);
-  text-align: left;
+  background: var(--card);
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 14px;
+  white-space: nowrap;
   transition:
     background 0.35s var(--spring),
     color 0.35s var(--spring),
     transform 0.35s var(--bounce);
   animation: rc-rise 0.5s var(--spring) both;
 }
-.send-tile:nth-child(2) {
+.send-chip:nth-child(2) {
   animation-delay: 0.04s;
 }
-.send-tile:nth-child(3) {
+.send-chip:nth-child(3) {
   animation-delay: 0.08s;
 }
-.send-tile:nth-child(4) {
+.send-chip:nth-child(4) {
   animation-delay: 0.12s;
 }
-.send-tile:nth-child(5) {
+.send-chip:nth-child(5) {
   animation-delay: 0.16s;
 }
-.send-tile:active {
-  transform: scale(0.96);
+.send-chip:active {
+  transform: scale(0.95);
 }
-.send-tile.wide {
-  grid-column: span 2;
-  min-height: 56px;
-}
-.send-tile.on {
+.send-chip.on {
   background: var(--ink);
   color: var(--bg);
 }
-.send-name {
-  font-family: var(--serif);
-  font-size: 21px;
-  font-style: italic;
-  line-height: 1.05;
-}
-.send-tile.wide .send-name {
-  font-size: 18px;
-}
-.send-spec {
-  font-size: 9.5px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  opacity: 0.6;
-}
 .send-pip {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  width: 10px;
-  height: 10px;
-  border-radius: 5px;
+  flex-shrink: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 3px;
   background: currentColor;
-  opacity: 0.18;
+  opacity: 0.25;
   transition:
     transform 0.45s var(--bounce),
     background 0.3s ease,
     opacity 0.3s ease;
 }
-.send-tile.on .send-pip {
+.send-chip.on .send-pip {
   background: #e8542a;
   opacity: 1;
-  transform: scale(1.5);
+  transform: scale(1.35);
+}
+.send-spec {
+  margin-top: -4px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 .send-hint {
   padding: 10px 14px;
@@ -2057,15 +2049,46 @@ button.er-chip:active {
 .send-caption .over {
   color: var(--accent);
 }
+.send-actions {
+  display: flex;
+  gap: 6px;
+}
+.send-go,
+.send-small {
+  height: 42px;
+  border-radius: 21px;
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: transform 0.3s var(--bounce);
+}
 .send-go {
-  height: 58px;
-  border-radius: 29px;
-  font-size: 16px;
+  flex: 1;
+  padding: 0 16px;
+  background: var(--accent);
+  color: #fff;
+}
+.send-small {
+  padding: 0 15px;
+  background: var(--soft);
+  color: var(--ink);
+}
+.send-done .send-actions {
+  align-self: stretch;
+  justify-content: center;
+}
+.send-go:active,
+.send-small:active {
+  transform: scale(0.96);
 }
 .send-arrow {
-  width: 22px;
-  height: 2px;
-  margin-left: 4px;
+  width: 16px;
+  height: 1.5px;
+  margin-left: 2px;
   background: currentColor;
   position: relative;
   transition: width 0.35s var(--spring);
@@ -2074,15 +2097,15 @@ button.er-chip:active {
   content: '';
   position: absolute;
   right: -1px;
-  top: -4px;
-  width: 8px;
-  height: 8px;
-  border-top: 2px solid currentColor;
-  border-right: 2px solid currentColor;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border-top: 1.5px solid currentColor;
+  border-right: 1.5px solid currentColor;
   transform: rotate(45deg);
 }
 .send-go:active .send-arrow {
-  width: 34px;
+  width: 24px;
 }
 .send-foot {
   margin: 0;
@@ -2115,5 +2138,19 @@ button.er-chip:active {
   100% {
     transform: scale(1);
     box-shadow: 0 0 0 26px rgba(232, 84, 42, 0);
+  }
+}
+@media (max-width: 360px) {
+  .send-chip {
+    padding: 0 6px;
+    font-size: 13px;
+  }
+  .send-chip:not(.on) .send-pip {
+    display: none;
+  }
+  .send-go,
+  .send-small {
+    padding: 0 12px;
+    font-size: 13.5px;
   }
 }
