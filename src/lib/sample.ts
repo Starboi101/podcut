@@ -51,14 +51,39 @@ const TRAILER: Rows = [
   ['NARRATION', 'Kitchen Radio. Stories about the sounds we keep on in the background.'],
   ['NARRATION', 'New episodes every other Thursday.'],
 ]
-const WAITING: Rows = [
-  ['NARRATION', 'The 38 bus is supposed to come every twelve minutes.'],
-  ['NARRATION', 'I have been keeping a list of what happens in those twelve minutes.'],
-  ['NARRATION', 'A woman teaching her son to whistle. A fox, once, at the bottom of the hill.'],
-  ['NARRATION', 'Waiting, I have decided, is not the opposite of doing something.'],
-  ['NARRATION', 'It is a room you walk into on purpose.'],
-  ['NARRATION', 'This essay is about that room, and the people I have met in it.'],
-  ['NARRATION', 'Tonight the bus is late. Good.'],
+const CH1_V1: Rows = [
+  ['NARRATOR', 'Chapter one. Arrival.'],
+  ['NARRATOR', 'We came to the island in the last week of March, when the ferry still ran only twice a day.'],
+  ['NARRATOR', 'My father carried the boxes. I carried the cat, who had opinions about the sea.'],
+  ['NARRATOR', 'The house had been empty for six winters. It smelled of salt and someone else’s soap.'],
+  ['NARRATOR', 'On the kitchen wall, in pencil, a list of names and heights. None of them were ours.'],
+  ['NARRATOR', 'I added mine that night, at the bottom, where nobody would see it.'],
+  ['NARRATOR', 'That was the first thing I did on the island. I made it a little bit mine.'],
+]
+const CH1_V2: Rows = [
+  ...CH1_V1.slice(0, 3),
+  ['NARRATOR', 'The house had been empty for six winters, and it smelled of salt and someone else’s soap.'],
+  ...CH1_V1.slice(4),
+  ['NARRATOR', 'End of chapter one.'],
+]
+const CH2_V1: Rows = [
+  ['NARRATOR', 'Chapter two. The ferry.'],
+  ['NARRATOR', 'Every morning the ferryman counted us out loud, as if we might have changed overnight.'],
+  ['NARRATOR', 'Seven, he would say. Seven, and the cat.'],
+  ['NARRATOR', 'He had worked the crossing for thirty-one years and had never once been seasick.'],
+  ['NARRATOR', 'I asked him what he thought about out there. He said, mostly, the weather.'],
+]
+const KEEPER: Rows = [
+  ['HOST', 'You were the last keeper on this stretch of coast. How long were you out there?'],
+  ['GUEST', 'Nineteen years. Twenty, if you count the year I was only covering for someone.'],
+  ['HOST', 'What did a normal night look like?'],
+  ['GUEST', 'You wind the clock, you check the lamp, you write in the logbook. Then you listen.'],
+  ['HOST', 'Listen for what?'],
+  ['GUEST', 'For anything that is not the sea. A motor. A shout. Once, a dog, swimming.'],
+  ['HOST', 'Do you still have the logbook?'],
+  ['GUEST', 'I have all of them. I read one page every night before bed.'],
+  ['HOST', 'What do you miss most?'],
+  ['GUEST', 'Being the only light for miles. You feel useful in a very simple way.'],
 ]
 
 const timed = (rows: Rows, total: number): Line[] => {
@@ -148,24 +173,35 @@ export async function loadExample() {
   await note(ep0.id, t1, 2, 'Jo, co-host', 'thirty years! keep the laugh after this')
   await saveEpisode({ ...ep0, liveVersionId: t1.id, updatedAt: Date.now() - 5 * day })
 
-  // ---- Show 2: Night Bus Essays ----------------------------------------------
-  const nb = await createShow('Night Bus Essays', 1, 'essay')
-  mark(nb.id)
-  const ep3 = await createEpisode(nb.id, 'On waiting', 'cut')
-  const w1 = await version(ep3, 1, WAITING, 60, 'First full read, no music yet.', 7 * day, 8)
-  await note(ep3.id, w1, 4, 'Rae, editor', 'this is the thesis. slow down here.')
-  await note(ep3.id, w1, 2, me.name, 'add the fox recording from October', false, true)
-  await saveEpisode({ ...ep3, liveVersionId: w1.id, updatedAt: Date.now() - 7 * day })
-  const ep4 = await createEpisode(nb.id, 'A letter to the night driver', 'ideas')
-  await idea(nb, ep4, 'memo', 'What if the essay is a letter', 'Address the whole thing to the driver of the last bus.', { secs: 12, seed: 9, use: true, age: 2 * day })
-  await idea(nb, ep4, 'text', 'Outline', '1. The last bus\n2. Who rides it\n3. What the driver sees\n4. Thank you', { age: 2 * day })
+  // ---- Audio essay series: a book read by its author ---------------------------
+  const bk = await createShow('The Salt Year', 1, 'essay')
+  mark(bk.id)
+  const ch1 = await createEpisode(bk.id, 'Chapter 1 · Arrival', 'cut')
+  const c1 = await version(ch1, 1, CH1_V1, 62, 'First read of chapter one.', 6 * day, 8)
+  const c2 = await version(ch1, 2, CH1_V2, 66, 'Re-read the soap line as one sentence.\nAdded the chapter end.', day, 13)
+  await note(ch1.id, c1, 3, 'Rae, editor', 'read this as one breath, it’s one sentence in the book')
+  await note(ch1.id, c1, 4, me.name, 'mouth click before “pencil”, fix in the edit', false, true)
+  await note(ch1.id, c2, 5, 'Rae, editor', 'perfect. leave a longer pause after this.')
+  await saveEpisode({ ...ch1, liveVersionId: c2.id, updatedAt: Date.now() - day })
+  const ch2 = await createEpisode(bk.id, 'Chapter 2 · The ferry', 'edit')
+  const f1 = await version(ch2, 1, CH2_V1, 44, 'Chapter two, first read with room tone.', 2 * day, 14)
+  await note(ch2.id, f1, 2, 'Rae, editor', 'give the ferryman a slightly lower voice here?')
+  await saveEpisode({ ...ch2, liveVersionId: f1.id, updatedAt: Date.now() - 2 * day })
+  const ch3 = await createEpisode(bk.id, 'Chapter 3 · Winter', 'ideas')
+  await idea(bk, ch3, 'text', 'Pronunciations to check', 'Inishmore · Siobhán · Ballyvaughan\nAsk the author about “Cill”.', { use: true, age: day })
+  await idea(bk, ch3, 'memo', 'Test read: the storm paragraph', 'Trying it slower and quieter than chapter two.', { secs: 15, seed: 15, age: day / 2, notes: [['Rae', 'slower works. keep it.']] })
 
-  // ---- Show 3: Small Hours -----------------------------------------------------
+  // ---- Interview collection ------------------------------------------------------
   const sh = await createShow('Small Hours', 2, 'interview')
   mark(sh.id)
-  const ep5 = await createEpisode(sh.id, 'The lighthouse keeper', 'ideas')
-  await idea(sh, ep5, 'memo', 'Sound of the foghorn, recorded at night', 'Use as the show’s opening sting?', { secs: 16, seed: 10, age: 11 * day })
-  await idea(sh, ep5, 'memo', 'Interview idea: the last keeper on the coast', 'Ask about the logbook. Ask what she misses.', { secs: 10, seed: 11, use: true, age: 10 * day })
+  const ep5 = await createEpisode(sh.id, 'The lighthouse keeper', 'cut')
+  const k1 = await version(ep5, 1, KEEPER, 70, 'Full conversation, lightly trimmed.', 3 * day, 10)
+  await note(ep5.id, k1, 5, 'Jo, producer', 'the dog! open the episode on this.')
+  await note(ep5.id, k1, 9, me.name, 'end here, no outro music', false, true)
+  await saveEpisode({ ...ep5, liveVersionId: k1.id, updatedAt: Date.now() - 3 * day })
+  const ep7 = await createEpisode(sh.id, 'The night baker', 'ideas')
+  await idea(sh, ep7, 'text', 'Questions for the baker', 'What time does your day start?\nWhat does the street sound like at 3am?\nWho is your first customer?', { use: true, age: day })
+  await idea(sh, ep7, 'memo', 'Sound of the proving room, recorded on site', 'Fans and a radio. Could sit under the intro.', { secs: 16, seed: 11, age: 2 * day })
 
   // ---- A single idea on its own, no show around it -----------------------------
   const solo = await createShow('Overheard on the tram', 3, 'ideas', true)
