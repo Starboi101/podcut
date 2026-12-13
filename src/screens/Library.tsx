@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Cover } from '../components/Cover'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
 import { NewMenu, type SheetName } from '../components/NewMenu'
+import { MeDot } from '../components/MeDot'
 import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toast'
 import { lower, wordsOf } from '../lib/kinds'
@@ -90,6 +91,7 @@ export default function Library() {
             <h1 className="serif" style={{ margin: 0, fontSize: 30 }}>
               Library
             </h1>
+<div className="row" style={{ gap: 8 }}>
             {!firstRun && (
               <button
                 className="icon-btn"
@@ -102,6 +104,8 @@ export default function Library() {
                 <Icon name={grid ? 'list' : 'grid'} />
               </button>
             )}
+              <MeDot />
+            </div>
           </div>
           {!firstRun && (
             <>

@@ -2343,3 +2343,208 @@ button.er-chip:active {
   text-transform: uppercase;
   color: var(--accent);
 }
+
+/* ---- You, up top -------------------------------------------------------- */
+
+.me-dot {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 18px;
+  background: var(--ink);
+  color: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.3s var(--bounce);
+}
+.me-dot:active {
+  transform: scale(0.88);
+}
+.me-letter {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 17px;
+  line-height: 1;
+}
+.me-word {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 13px;
+  line-height: 1;
+}
+.back-word {
+  height: 32px;
+  padding: 0 12px 0 10px;
+  border-radius: 16px;
+  background: var(--soft);
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.back-word::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+/* ---- Teams (preview) ----------------------------------------------------- */
+
+.tm-face {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 13px;
+  color: var(--ink);
+  box-shadow: 0 0 0 2px var(--card);
+}
+.tm-face.me {
+  background: var(--ink);
+  color: var(--bg);
+}
+.tm-faces {
+  display: flex;
+}
+.tm-faces > .tm-face + .tm-face {
+  margin-left: -8px;
+}
+.tm-card {
+  border-radius: 16px;
+  background: var(--card);
+  overflow: hidden;
+}
+.tm-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  text-align: left;
+}
+.tm-more {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.5s var(--spring);
+}
+.tm-more > div {
+  overflow: hidden;
+}
+.tm-card.open .tm-more {
+  grid-template-rows: 1fr;
+}
+.tm-inner {
+  padding: 0 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition:
+    opacity 0.3s ease,
+    transform 0.45s var(--spring);
+}
+.tm-card.open .tm-inner {
+  opacity: 1;
+  transform: none;
+  transition-delay: 0.08s;
+}
+.tm-role {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 13px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--bg);
+  color: var(--ink);
+  white-space: nowrap;
+  transition:
+    background 0.25s ease,
+    color 0.25s ease;
+}
+.tm-role.owner {
+  background: var(--ink);
+  color: var(--bg);
+}
+.tm-mini {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 16px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--ink);
+  color: var(--bg);
+  white-space: nowrap;
+}
+.tm-mini.soft {
+  background: var(--bg);
+  color: var(--ink);
+}
+.tm-invite {
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--accent-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tm-invite.leaving {
+  animation: tm-fold 0.45s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+@keyframes tm-fold {
+  to {
+    opacity: 0;
+    transform: scale(0.96) translateY(-6px);
+  }
+}
+.tm-chev {
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: #cfccc4;
+  transition:
+    transform 0.4s var(--bounce),
+    background 0.3s ease;
+}
+.tm-card.open .tm-chev {
+  background: var(--accent);
+  transform: scale(1.4);
+}
+.tm-private {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1.5px dashed #d6d3cb;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.tm-private::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  border: 1.5px dashed var(--muted);
+}
+.tm-act {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.tm-act:last-child {
+  border-bottom: 0;
+}

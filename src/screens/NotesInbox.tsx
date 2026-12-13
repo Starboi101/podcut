@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { NewMenu, type SheetName } from '../components/NewMenu'
+import { MeDot } from '../components/MeDot'
 import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toast'
 import { saveNote, useData } from '../lib/store'
@@ -28,9 +29,12 @@ export default function NotesInbox() {
     <div className="frame">
       <div className={'page' + (sheet ? ' dimmed' : '')}>
         <header className="top">
-          <h1 className="serif" style={{ margin: 0, fontSize: 30 }}>
-            Notes
-          </h1>
+          <div className="row between">
+            <h1 className="serif" style={{ margin: 0, fontSize: 30 }}>
+              Notes
+            </h1>
+            <MeDot />
+          </div>
           <div className="row" style={{ gap: 6 }}>
             {(
               [
