@@ -74,10 +74,11 @@ export function FirstRun() {
 
 type Step = number
 // Welcome, what you make, three "what you can do" pages, sign-up, paywall, done.
-const FEATURES = [2, 3, 4]
-const SIGNUP = 5
-const PAYWALL = 6
-const DONE = 7
+const FEATURES = [2, 3, 4, 5]
+const LAST_FEATURE = 5
+const SIGNUP = 6
+const PAYWALL = 7
+const DONE = 8
 const KINDS: [string, string, string][] = [
   ['podcast', 'Podcast', 'talk, guests'],
   ['essay', 'Audio essay', 'narration, music'],
@@ -221,7 +222,7 @@ function Onboarding() {
 
       {FEATURES.includes(step) && (
         <div key={'f' + step} className={scr}>
-          <div className="ob-art ob-rise">{step === 2 ? <ArtIdeas /> : step === 3 ? <ArtLink /> : <ArtWords />}</div>
+          <div className="ob-art ob-rise">{step === 2 ? <ArtIdeas /> : step === 3 ? <ArtLink /> : step === 4 ? <ArtWords /> : <ArtTeam />}</div>
           {step === 2 && (
             <>
               <h1 className="ob-h1 ob-rise d1">
@@ -246,6 +247,14 @@ function Onboarding() {
               <p className="ob-lead ob-rise d2">Cut and reorder from the transcript, then turn the best line into a clip.</p>
             </>
           )}
+          {step === 5 && (
+            <>
+              <h1 className="ob-h1 ob-rise d1">
+                Notes from your <i>team.</i>
+              </h1>
+              <p className="ob-lead ob-rise d2">Invite people to one show or episode. They only see that, and leave notes where they matter.</p>
+            </>
+          )}
           <div className="ob-grow" />
           <div className="ob-pager" aria-hidden="true">
             {FEATURES.map((f) => (
@@ -253,9 +262,9 @@ function Onboarding() {
             ))}
           </div>
           <button className="ob-btn ob-black ob-tap" onClick={() => go(step + 1)}>
-            {step === 4 ? 'Make my room' : 'Next'}
+            {step === LAST_FEATURE ? 'Make my room' : 'Next'}
           </button>
-          <button className="ob-link ob-tap" style={{ visibility: step === 4 ? 'hidden' : undefined }} onClick={() => go(SIGNUP)}>
+          <button className="ob-link ob-tap" style={{ visibility: step === LAST_FEATURE ? 'hidden' : undefined }} onClick={() => go(SIGNUP)}>
             Skip
           </button>
         </div>
@@ -492,6 +501,47 @@ function ArtWords() {
       <div className="ob-row ob-chips ob-rise d4">
         <span className="ob-chip-s">1 cut</span>
         <span className="ob-chip-s on">Clip · 0:09</span>
+      </div>
+    </div>
+  )
+}
+
+function ArtTeam() {
+  const people: [string, string, string][] = [
+    ['S', 'Sam', 'Editor'],
+    ['A', 'Ana', 'Producer'],
+  ]
+  return (
+    <div className="ob-stack">
+      <div className="ob-card ob-col ob-rise d2">
+        <div className="ob-row">
+          <span className="ob-card-t">Kitchen Radio</span>
+          <span className="ob-soon ob-mono">COMING SOON</span>
+        </div>
+        <div className="ob-row ob-people">
+          {people.map(([i, n, r], k) => (
+            <span key={n} className="ob-person" style={{ animationDelay: `${0.5 + k * 0.2}s` }}>
+              <span className="ob-avatar">{i}</span>
+              {n} <span className="ob-mono ob-card-m">{r}</span>
+            </span>
+          ))}
+        </div>
+        <div className="ob-thread">
+          <p className="ob-tnote" style={{ animationDelay: '1s' }}>
+            <span className="ob-avatar sm">S</span>
+            <span>
+              <b className="ob-mono">3:12</b> Tighten this pause
+            </span>
+          </p>
+          <p className="ob-tnote reply" style={{ animationDelay: '1.5s' }}>
+            <span className="ob-avatar sm me">Y</span>
+            <span>Done, check v4</span>
+          </p>
+        </div>
+      </div>
+      <div className="ob-linkpill ob-rise d4">
+        <span>Invite to this show</span>
+        <span className="ob-copy">Invite</span>
       </div>
     </div>
   )
