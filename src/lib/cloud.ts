@@ -60,7 +60,7 @@ export async function currentSession(): Promise<Session | null> {
 }
 
 // Email and password, no confirmation email (switched off in Supabase while
-// podcut is being tested). Signs in, or makes the account if it's new.
+// Audilio is being tested). Signs in, or makes the account if it's new.
 export async function signInWithPassword(email: string, password: string): Promise<'in' | 'confirm'> {
   if (!sb) throw new Error('Online storage is not set up')
   const e = email.trim().toLowerCase()

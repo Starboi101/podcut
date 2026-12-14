@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { haptic } from '../lib/util'
 
-// podcut's own "send it out" sheet for a finished social clip.
+// Audilio's own "send it out" sheet for a finished social clip.
 // The web can't post into Instagram or TikTok directly, so each destination
 // gets the caption ready on the clipboard, then hands over only the video
 // file (no text, so apps like Instagram accept it and iOS offers Save Video).

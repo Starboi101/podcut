@@ -97,7 +97,7 @@ export default function Settings() {
 
           <Section title="Where your work lives">
             <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
-              Everything is saved in podcut on this device{used ? ` (${used} so far)` : ''}. There is no account and nothing is uploaded, so share links only open here for now. Deleting the app or clearing your browser data deletes your work.
+              Everything is saved in Audilio on this device{used ? ` (${used} so far)` : ''}. There is no account and nothing is uploaded, so share links only open here for now. Deleting the app or clearing your browser data deletes your work.
             </p>
             {listenerName.get() && (
               <span className="muted" style={{ fontSize: 12 }}>
@@ -106,20 +106,20 @@ export default function Settings() {
             )}
           </Section>
 
-          <Section title="Put podcut on your home screen">
+          <Section title="Put Audilio on your home screen">
             {installed ? (
               <p style={{ margin: 0, fontSize: 13 }}>You’re using the home-screen app.</p>
             ) : (
               <ol className="muted" style={{ margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.7 }}>
-                <li>Open podcut in Safari (iPhone) or Chrome (Android).</li>
+                <li>Open Audilio in Safari (iPhone) or Chrome (Android).</li>
                 <li>iPhone: tap Share, then Add to Home Screen. Android: tap the menu, then Install app.</li>
-                <li>Open podcut from your home screen. It opens full screen like an app.</li>
+                <li>Open Audilio from your home screen. It opens full screen like an app.</li>
               </ol>
             )}
           </Section>
 
           <p className="mono muted" style={{ textAlign: 'center', fontSize: 11, margin: '6px 0 0' }}>
-            PODCUT · PROTOTYPE 0.1
+            AUDILIO · PROTOTYPE 0.1
           </p>
         </main>
       </div>
@@ -200,7 +200,7 @@ function DeleteAccount({ flash }: { flash: (t: string) => void }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, borderRadius: 16, background: '#F7E6E0' }}>
       <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
-        This deletes your account, all your work, ideas and notes saved online, and your uploaded audio. It also wipes podcut on this phone and takes you back to the welcome screens. It can’t be undone.
+        This deletes your account, all your work, ideas and notes saved online, and your uploaded audio. It also wipes Audilio on this phone and takes you back to the welcome screens. It can’t be undone.
       </p>
       <label className="field" style={{ fontSize: 13 }}>
         Type DELETE to confirm

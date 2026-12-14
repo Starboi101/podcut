@@ -45,7 +45,7 @@ export default function BoardListener() {
     return (
       <Missing
         text="This link can’t be found."
-        detail="Check you have the whole link and are online. If the creator only keeps this show on their phone, ask them to sign in to podcut so their links work for everyone."
+        detail="Check you have the whole link and are online. If the creator only keeps this show on their phone, ask them to sign in to Audilio so their links work for everyone."
       />
     )
   if (!boardOpen && !focusOpen) return <Missing text="This board is private." detail="The creator hasn’t turned on the link for this ideas board." />

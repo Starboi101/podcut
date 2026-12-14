@@ -717,7 +717,7 @@ export function useShared(slug: string | undefined): SharedView {
 
 // ---- Start over ----------------------------------------------------------------------
 
-/** Wipes everything podcut keeps on this device (records, audio, settings), so the
+/** Wipes everything Audilio keeps on this device (records, audio, settings), so the
  *  next open is a first open: onboarding and the demo shows come back. */
 export async function wipeDevice() {
   const { clear } = await import('idb-keyval')
