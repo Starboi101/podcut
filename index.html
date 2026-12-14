@@ -17,6 +17,83 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Safety net. If Audilio can't start (old app files stuck in the browser,
+      // or something it saved before trips it up) this shows a light page that
+      // says so instead of a black screen. The first time, it quietly clears the
+      // browser's stored copy of the app files (never your work) and reloads.
+      ;(function () {
+        var KEY = 'audilio.recovering'
+        var started = false
+        var flag = function (v) {
+          try {
+            if (v === undefined) return sessionStorage.getItem(KEY)
+            if (v) sessionStorage.setItem(KEY, '1')
+            else sessionStorage.removeItem(KEY)
+          } catch (e) {}
+        }
+        var freshFiles = function () {
+          var jobs = []
+          try {
+            if (navigator.serviceWorker)
+              jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+                return Promise.all(rs.map(function (r) { return r.unregister() }))
+              }))
+            if (window.caches)
+              jobs.push(caches.keys().then(function (ks) {
+                return Promise.all(ks.map(function (k) { return caches.delete(k) }))
+              }))
+          } catch (e) {}
+          return Promise.all(jobs).catch(function () {})
+        }
+        var reload = function () {
+          freshFiles().then(function () { location.reload() })
+        }
+        var show = function (msg) {
+          if (document.getElementById('boot-fail')) return
+          var d = document.createElement('div')
+          d.id = 'boot-fail'
+          d.setAttribute('role', 'alert')
+          d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#FAFAF8;color:#121211;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:32px;font:15px/1.45 Inter,system-ui,-apple-system,sans-serif'
+          d.innerHTML =
+            '<span style="width:14px;height:14px;border-radius:7px;background:#E8542A"></span>' +
+            '<h1 style="margin:0;font:600 26px/1.2 Fraunces,Georgia,serif">Audilio didn’t open</h1>' +
+            '<p style="margin:0;color:#6B6860">Your work is safe on this device. Tap below to load a fresh copy of the app. If this page comes back, send Claude the line underneath.</p>' +
+            '<button style="align-self:flex-start;height:40px;padding:0 18px;border:0;border-radius:20px;background:#121211;color:#fff;font:600 14px Inter,system-ui,sans-serif;cursor:pointer">Load a fresh copy</button>' +
+            '<code style="font:11px/1.4 ui-monospace,monospace;color:#6B6860;word-break:break-word;user-select:text;-webkit-user-select:text"></code>'
+          d.querySelector('code').textContent = String(msg || 'unknown').slice(0, 400)
+          d.querySelector('button').onclick = reload
+          document.body.appendChild(d)
+        }
+        // force: show even after the app started (it can't go on).
+        window.__audilioFail = function (msg, force) {
+          if (started && !force) return
+          if (!flag()) {
+            flag(true)
+            return reload()
+          }
+          show(msg)
+        }
+        window.__audilioStarted = function () {
+          started = true
+          flag(false)
+        }
+        window.addEventListener('error', function (e) {
+          if (!started) window.__audilioFail(e.message)
+        })
+        window.addEventListener('unhandledrejection', function (e) {
+          if (!started) window.__audilioFail((e.reason && e.reason.message) || String(e.reason))
+        })
+        // A screen's file from an older version is gone: get the new ones.
+        window.addEventListener('vite:preloadError', function (e) {
+          e.preventDefault()
+          window.__audilioFail('An app file was out of date', true)
+        })
+        setTimeout(function () {
+          if (!started) window.__audilioFail('Took too long to start')
+        }, 12000)
+      })()
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

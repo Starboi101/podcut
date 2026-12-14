@@ -6,6 +6,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { signInWithPassword, useAccount } from '../lib/cloud'
+import { readJSON } from '../lib/util'
 import '../onboarding.css'
 
 const DONE_KEY = 'podcut.onboarded'
@@ -17,7 +18,13 @@ const PLAN_KEY = 'podcut.plan' // 'free' | 'studio-test'. Test only: nothing is 
 // ---- Show / hide ------------------------------------------------------------
 
 const subs = new Set<() => void>()
-let open = !localStorage.getItem(DONE_KEY)
+let open = (() => {
+  try {
+    return !localStorage.getItem(DONE_KEY)
+  } catch {
+    return false
+  }
+})()
 const setOpen = (v: boolean) => {
   open = v
   subs.forEach((f) => f())
@@ -84,7 +91,7 @@ function Onboarding() {
   const [step, setStepRaw] = useState<Step>(() => (Number(localStorage.getItem(STEP_KEY)) || 0) as Step)
   const [dir, setDir] = useState<'fwd' | 'back'>('fwd')
   const [signin, setSignin] = useState(false)
-  const [picks, setPicks] = useState<string[]>(() => JSON.parse(localStorage.getItem(MAKING_KEY) ?? '[]'))
+  const [picks, setPicks] = useState<string[]>(() => readJSON<string[]>(MAKING_KEY, []))
   const [email, setEmail] = useState(() => localStorage.getItem(EMAIL_KEY) ?? '')
   const [password, setPassword] = useState('')
   const [sent, setSent] = useState(false)

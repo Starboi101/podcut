@@ -11,7 +11,7 @@ import * as teams from './teams'
 import { exampleAudio } from './audio'
 import { compressVoice, smallSize } from './compress'
 import type { Episode, Idea, IdeaNote, Kind, Member, Note, Show, Version } from './types'
-import { uid } from './util'
+import { readJSON, saveLocal, stampOnce, uid } from './util'
 
 const records = createStore('podcut', 'records')
 const audio = createStore('podcut-audio', 'audio')
@@ -208,9 +208,9 @@ export async function addNoteToIdea(i: Idea, text: string) {
 // ---- New notes from teammates on ideas (the dot on the ideas tab) ------------
 
 const SEEN = 'podcut.ideaNotesSeen'
-let seen: Record<string, number> = JSON.parse(localStorage.getItem(SEEN) ?? '{}')
+let seen: Record<string, number> = readJSON(SEEN, {})
 // The first time this runs, everything already here counts as seen.
-const seenSince = Number(localStorage.getItem(SEEN + 'Since') ?? (localStorage.setItem(SEEN + 'Since', String(Date.now())), Date.now()))
+const seenSince = stampOnce(SEEN + 'Since')
 const seenSubs = new Set<() => void>()
 const useSeen = () =>
   useSyncExternalStore(
@@ -242,16 +242,16 @@ export function markIdeaNotesSeen(ideaIds?: string[]) {
   if (!ids.some((id) => unseenIdeaNotes().some((x) => x.idea.id === id))) return
   seen = { ...seen }
   for (const id of ids) seen[id] = now
-  localStorage.setItem(SEEN, JSON.stringify(seen))
+  saveLocal(SEEN, JSON.stringify(seen))
   seenSubs.forEach((f) => f())
 }
 
 // ---- New notes on cuts (the count on the notes tab) ----------------------------
 
 const NSEEN = 'podcut.notesSeen'
-let notesSeen = new Set<string>(JSON.parse(localStorage.getItem(NSEEN) ?? '[]'))
+let notesSeen = new Set<string>(readJSON<string[]>(NSEEN, []))
 // Notes already here the first time this runs count as seen.
-const notesSince = Number(localStorage.getItem(NSEEN + 'Since') ?? (localStorage.setItem(NSEEN + 'Since', String(Date.now())), Date.now()))
+const notesSince = stampOnce(NSEEN + 'Since')
 const nseenSubs = new Set<() => void>()
 const useNotesSeen = () =>
   useSyncExternalStore(
@@ -277,7 +277,7 @@ export function markNotesSeen(ids: string[]) {
   // Keep the list to notes that still exist.
   const live = new Set(data.notes.map((n) => n.id))
   notesSeen = new Set([...notesSeen, ...fresh].filter((id) => live.has(id)))
-  localStorage.setItem(NSEEN, JSON.stringify([...notesSeen]))
+  saveLocal(NSEEN, JSON.stringify([...notesSeen]))
   nseenSubs.forEach((f) => f())
 }
 
@@ -426,10 +426,10 @@ interface Outbox {
   held: string[] // audio that didn't fit online: stays on this phone until there's room
 }
 const OUTBOX = 'podcut.outbox'
-const outbox: Outbox = { ups: {}, dels: [], audio: [], audioDel: [], held: [], ...JSON.parse(localStorage.getItem(OUTBOX) ?? '{}') }
+const outbox: Outbox = { ups: {}, dels: [], audio: [], audioDel: [], held: [], ...readJSON<Partial<Outbox>>(OUTBOX, {}) }
 const counts = () => ({ pending: Object.keys(outbox.ups).length + outbox.dels.length + outbox.audio.length, held: outbox.held.length })
 const saveOutbox = () => {
-  localStorage.setItem(OUTBOX, JSON.stringify(outbox))
+  saveLocal(OUTBOX, JSON.stringify(outbox))
   cloud.setAccount(counts())
   scheduleFlush()
 }
@@ -537,7 +537,7 @@ async function flush() {
   return flushing
 }
 const saveOutboxQuiet = () => {
-  localStorage.setItem(OUTBOX, JSON.stringify(outbox))
+  saveLocal(OUTBOX, JSON.stringify(outbox))
   cloud.setAccount(counts())
 }
 

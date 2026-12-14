@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import App from './App'
+import { Crash } from './components/Crash'
 import { loadDemoOnFirstOpen } from './lib/sample'
 import { load } from './lib/store'
 import './styles.css'
@@ -20,10 +21,18 @@ registerSW({
     window.setInterval(check, 60 * 60 * 1000)
   },
 })
-void load().then(loadDemoOnFirstOpen)
+// Safari sometimes drops its link to the saved data; one retry usually brings it back.
+load()
+  .catch(() => new Promise((r) => setTimeout(r, 600)).then(load))
+  .then(
+    () => void loadDemoOnFirstOpen(),
+    (e: unknown) => window.__audilioFail?.(`Saved data didn’t load: ${e instanceof Error ? e.message : String(e)}`, true),
+  )
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Crash>
+      <App />
+    </Crash>
   </StrictMode>,
 )

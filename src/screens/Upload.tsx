@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { analyse } from '../lib/audio'
 import { place } from '../lib/match'
@@ -8,6 +8,7 @@ import { parseTranscript } from '../lib/transcript'
 import { canTranscribe, transcribeVersion, useTranscribeJob } from '../lib/transcribe'
 import type { Version } from '../lib/types'
 import { fmt, haptic, shareUrl, uid } from '../lib/util'
+import { useBack } from '../lib/back'
 import Missing from './Missing'
 
 type Step = 'pick' | 'work' | 'match' | 'done'
@@ -21,7 +22,7 @@ const STEPS: [Step, string][] = [
 export default function Upload() {
   const { id } = useParams()
   const d = useData()
-  const nav = useNavigate()
+  const back = useBack()
   const ep = d.episodes.find((e) => e.id === id)
   const versions = d.versions.filter((v) => v.episodeId === id).sort((a, b) => b.number - a.number)
   const prev = versions[0]
@@ -115,7 +116,7 @@ export default function Upload() {
       <div className="page">
         <header className="top" style={{ paddingBottom: 6 }}>
           <div className="row between">
-            <button className="icon-btn" aria-label="Close" onClick={() => nav(-1)}>
+            <button className="icon-btn" aria-label="Close" onClick={back}>
               <Icon name="close" />
             </button>
             <span style={{ fontSize: 14, fontWeight: 600 }}>{versions.length ? 'Upload a new version' : 'Upload the first cut'}</span>
