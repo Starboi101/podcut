@@ -7,6 +7,7 @@ import EditRoom from './screens/EditRoom'
 import Ideas from './screens/Ideas'
 import Library from './screens/Library'
 import Listener from './screens/Listener'
+import Join from './screens/Join'
 import Missing from './screens/Missing'
 import { FirstRun } from './screens/Onboarding'
 import NotesInbox from './screens/NotesInbox'
@@ -33,6 +34,7 @@ export default function App() {
         <Route path="/e/:id/clip" element={<ClipMaker />} />
         <Route path="/l/:slug" element={<Listener />} />
         <Route path="/i/:slug" element={<BoardListener />} />
+        <Route path="/join/:token" element={<Join />} />
         <Route path="*" element={<Missing text="Nothing here." />} />
       </Routes>
       <FirstRun />

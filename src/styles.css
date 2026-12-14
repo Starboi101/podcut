@@ -3145,3 +3145,135 @@ button:active .edit-mark {
 /* Online space used (You page) */
 .space-meter { height: 6px; border-radius: 3px; background: var(--soft); overflow: hidden; }
 .space-meter > span { display: block; height: 100%; border-radius: 3px; background: var(--ink); transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+/* ---- Teams (real) ------------------------------------------------------------- */
+
+.orb-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+  vertical-align: 1px;
+  animation: orb-dot-in 0.5s var(--bounce) both;
+}
+@keyframes orb-dot-in {
+  from {
+    transform: scale(0);
+  }
+}
+.tm-invite-dot {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tm-invite-dot .orb-icon > i {
+  background: var(--accent);
+}
+.tm-invite-dot.big {
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+}
+.tm-face.wait {
+  background: transparent;
+  border: 1.5px dashed #c9c5bc;
+  box-shadow: none;
+}
+.tm-role.warn {
+  background: var(--accent);
+  color: #fff;
+}
+.tm-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 28px 16px 8px;
+}
+.tm-empty-arch {
+  position: relative;
+  width: 76px;
+  height: 44px;
+  margin-bottom: 6px;
+}
+.tm-empty-arch > i {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 7px;
+  background: #d9d6ce;
+  animation: tm-arch 3.2s ease-in-out infinite;
+}
+.tm-empty-arch > i:nth-child(1) {
+  left: 0;
+  top: 30px;
+}
+.tm-empty-arch > i:nth-child(2) {
+  left: 18px;
+  top: 6px;
+  animation-delay: 0.2s;
+}
+.tm-empty-arch > i:nth-child(3) {
+  left: 44px;
+  top: 6px;
+  animation-delay: 0.4s;
+}
+.tm-empty-arch > i.on {
+  left: 62px;
+  top: 30px;
+  background: var(--accent);
+  animation-delay: 0.6s;
+}
+@keyframes tm-arch {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+.shared-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  white-space: nowrap;
+}
+.where-btn.shared {
+  cursor: default;
+}
+.join {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  padding: calc(var(--sat) + 48px) 28px 48px;
+  min-height: 100%;
+}
+.join h1 {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.1;
+}
+.join p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+.join-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.join-err {
+  color: var(--accent);
+  font-size: 13.5px !important;
+}

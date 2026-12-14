@@ -104,11 +104,27 @@ export async function pushRows(rows: Row[]) {
     slug: r.coll === 'episodes' ? ((r.data.shareSlug as string) ?? null) : null,
     updated_at: new Date().toISOString(),
   }))
-  for (let i = 0; i < body.length; i += 200) {
-    const { error } = await sb.from('records').upsert(body.slice(i, i + 200))
-    if (error) throw error
-  }
+  // Shows and pieces go first: team rules check a version or note against its piece.
+  const rank = (c: string) => (c === 'shows' ? 0 : c === 'episodes' ? 1 : 2)
+  body.sort((a, b) => rank(a.coll) - rank(b.coll))
+  const parents = body.filter((b) => rank(b.coll) < 2)
+  const rest = body.filter((b) => rank(b.coll) === 2)
+  for (const part of [parents, rest])
+    for (let i = 0; i < part.length; i += 200) {
+      const chunk = part.slice(i, i + 200)
+      const { error } = await sb.from('records').upsert(chunk)
+      if (!error) continue
+      if (!denied(error)) throw error
+      // Something in here isn't ours to change (a shared piece you can only
+      // comment on): send the rest one by one and let those go.
+      for (const one of chunk) {
+        const r = await sb.from('records').upsert(one)
+        if (r.error && !denied(r.error)) throw r.error
+      }
+    }
 }
+
+const denied = (e: { code?: string; message: string }) => e.code === '42501' || /row-level security/i.test(e.message)
 
 export async function deleteRows(ids: string[]) {
   if (!sb || !ids.length) return
