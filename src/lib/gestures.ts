@@ -1,5 +1,5 @@
 import { useEffect, useRef, type PointerEvent as RPointerEvent, type MouseEvent as RMouseEvent, type RefObject } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useBack } from './back'
 import { clamp, clearStyles, reduceMotion, setEntry, styleAll } from './motion'
 import { haptic } from './util'
 
@@ -122,9 +122,10 @@ export function takeOver(go: () => void, ms = 300) {
 // ---- Swipe in from the left edge to go back --------------------------------
 
 // Touch only: a mouse has no edge to swipe from. The page follows the finger
-// and the Library waits behind it.
-export function useEdgeBack(frame: RefObject<HTMLElement | null>, to: string, enabled = true) {
-  const nav = useNavigate()
+// and a light screen waits behind it. It goes back to the screen the person
+// came from (the Library if there's none).
+export function useEdgeBack(frame: RefObject<HTMLElement | null>, fallback = '/', enabled = true) {
+  const back = useBack(fallback)
   useEffect(() => {
     const el = frame.current
     if (!el || !enabled) return
@@ -168,7 +169,7 @@ export function useEdgeBack(frame: RefObject<HTMLElement | null>, to: string, en
       if (go) {
         styleAll([p.page], { transform: `translateX(${w + 40}px)` })
         ghostAt(p.ghost, 1)
-        takeOver(() => nav(to, { replace: true }), 260)
+        takeOver(back, 260)
       } else {
         styleAll([p.page], { transform: 'translateX(0)', borderRadius: '0px' })
         ghostAt(p.ghost, 0, -12)
@@ -186,5 +187,5 @@ export function useEdgeBack(frame: RefObject<HTMLElement | null>, to: string, en
       el.removeEventListener('touchend', end)
       el.removeEventListener('touchcancel', end)
     }
-  }, [frame, to, nav, enabled])
+  }, [frame, back, enabled])
 }

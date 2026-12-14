@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
 import { Sheet } from '../components/Sheet'
 import { ClipSend } from '../components/ClipSend'
@@ -8,7 +8,8 @@ import { clipWords, DEFAULT_LOOK, drawFrame, FONTS, FORMATS, renderVideo, STYLES
 import { audioUrl, useData } from '../lib/store'
 import { usePlayer } from '../lib/usePlayer'
 import type { Line } from '../lib/types'
-import { fmt, haptic } from '../lib/util'
+import { fmt, haptic, readJSON } from '../lib/util'
+import { useBack } from '../lib/back'
 import Missing from './Missing'
 
 const MIN = 5
@@ -25,7 +26,7 @@ type Tab = 'format' | 'art' | 'captions' | 'colour' | 'saved'
 export default function ClipMaker() {
   const { id } = useParams()
   const d = useData()
-  const nav = useNavigate()
+  const back = useBack()
   const [toast, flash] = useToast()
   const ep = d.episodes.find((e) => e.id === id)
   const show = d.shows.find((s) => s.id === ep?.showId)
@@ -48,11 +49,11 @@ export default function ClipMaker() {
   const [range, setRange] = useState<[number, number]>([0, 0])
   const [anchor, setAnchor] = useState<{ start: number; end: number } | null>(null)
   const [look, setLook] = useState<Look>(() => {
-    const saved: SavedStyle[] = JSON.parse(localStorage.getItem(STYLE_KEY) ?? '[]')
+    const saved: SavedStyle[] = readJSON<SavedStyle[]>(STYLE_KEY, [])
     return saved[0]?.look ?? DEFAULT_LOOK
   })
   const [tab, setTab] = useState<Tab>('format')
-  const [saved, setSaved] = useState<SavedStyle[]>(() => JSON.parse(localStorage.getItem(STYLE_KEY) ?? '[]'))
+  const [saved, setSaved] = useState<SavedStyle[]>(() => readJSON<SavedStyle[]>(STYLE_KEY, []))
   const [sheet, setSheet] = useState(false)
   const [post, setPost] = useState('')
   const [render, setRender] = useState<{ state: 'idle' | 'working' | 'done'; pct: number; blob?: Blob }>({ state: 'idle', pct: 0 })
@@ -167,7 +168,7 @@ export default function ClipMaker() {
       <div className={'page' + (sheet ? ' dimmed' : '')}>
         <header className="top" style={{ gap: 12, paddingBottom: 6 }}>
           <div className="row between">
-            <button className="icon-btn" aria-label="Close" onClick={() => nav(-1)}>
+            <button className="icon-btn" aria-label="Close" onClick={back}>
               <Icon name="close" />
             </button>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>

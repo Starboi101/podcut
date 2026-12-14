@@ -5,7 +5,7 @@
 import { fakePeaks } from './audio'
 import { accountSettled, createEpisode, createShow, deleteShow, demoAudioKey, getData, saveEpisode, saveIdea, saveNote, saveShow, saveVersion } from './store'
 import type { Episode, Idea, Line, Show, Version } from './types'
-import { uid } from './util'
+import { readJSON, uid } from './util'
 
 const DEMO_KEY = 'podcut.demoShows'
 const SEEN_KEY = 'podcut.demoSeen'
@@ -13,7 +13,7 @@ const day = 86400000
 
 // Demo shows carry demo: true (older phones also listed them in localStorage).
 export const demoShowIds = (): string[] => [
-  ...new Set([...getData().shows.filter((s) => s.demo && s.ownerId === getData().me.id).map((s) => s.id), ...(JSON.parse(localStorage.getItem(DEMO_KEY) ?? '[]') as string[])]),
+  ...new Set([...getData().shows.filter((s) => s.demo && s.ownerId === getData().me.id).map((s) => s.id), ...readJSON<string[]>(DEMO_KEY, [])]),
 ]
 
 type Rows = [string, string][]

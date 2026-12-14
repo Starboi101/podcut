@@ -55,3 +55,39 @@ export const haptic = () => {
 export const shareUrl = (slug: string) => `${location.origin}${location.pathname}#/l/${slug}`
 
 export const boardUrl = (slug: string) => `${location.origin}${location.pathname}#/i/${slug}`
+
+// Saved settings that can't break the app: a full or blocked localStorage
+// (Safari does both) or an odd value left by an older version falls back
+// instead of throwing while the app starts.
+export function readJSON<T>(key: string, fallback: T, ok: (v: unknown) => boolean = (v) => typeof v === typeof fallback && Array.isArray(v) === Array.isArray(fallback)): T {
+  try {
+    const raw = localStorage.getItem(key)
+    if (raw == null) return fallback
+    const v: unknown = JSON.parse(raw)
+    return v !== null && ok(v) ? (v as T) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+export function saveLocal(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // Full or blocked: keep going, it's only remembered for this visit.
+  }
+}
+
+// A first-seen time, stored once.
+export function stampOnce(key: string) {
+  const now = Date.now()
+  let v = NaN
+  try {
+    v = Number(localStorage.getItem(key) ?? NaN)
+  } catch {
+    /* blocked */
+  }
+  if (Number.isFinite(v) && v > 0) return v
+  saveLocal(key, String(now))
+  return now
+}

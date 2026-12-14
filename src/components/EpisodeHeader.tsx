@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
+import { useBack } from '../lib/back'
 import { createShow, deleteEpisode, moveEpisode, moveEpisodeOut, saveEpisode, useData } from '../lib/store'
 import { kindOf, lower, wordsOf } from '../lib/kinds'
 import { ownerName, roleWord, useRole } from '../lib/teams'
@@ -11,13 +12,14 @@ import { Sheet } from './Sheet'
 import { ShowSettings } from './ShowSettings'
 import { StageNav } from './StageNav'
 
-// Top of every episode screen: back to Library, stage switcher, one action.
+// Top of every episode screen: back to where you came from, stage switcher, one action.
 export function EpisodeTop({ ep, stage, action }: { ep: Episode; stage: Stage; action?: React.ReactNode }) {
+  const back = useBack()
   return (
     <div className="row between">
-      <Link to="/" className="icon-btn tap" aria-label="Back to library">
+      <button className="icon-btn tap" aria-label="Back" onClick={back}>
         <Icon name="back" />
-      </Link>
+      </button>
       <StageNav episodeId={ep.id} current={stage} />
       {action}
     </div>
