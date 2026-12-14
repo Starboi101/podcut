@@ -49,6 +49,7 @@ export interface Episode {
 export interface IdeaNote {
   id: string
   author: string
+  authorId?: string // who wrote it, when signed in (team notes)
   text: string
   createdAt: number
 }

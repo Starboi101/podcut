@@ -56,6 +56,10 @@ const useState_ = () =>
 let onAccessChange: () => void = () => {}
 export const whenAccessChanges = (f: () => void) => (onAccessChange = f)
 
+// Called when shared work changed online (someone else's note, a new version).
+let onRemote: () => void = () => {}
+export const whenRemoteChanges = (f: () => void) => (onRemote = f)
+
 let lastActive = ''
 export async function refreshTeams() {
   if (!sb || !getAccount().userId) return set({ loaded: true, seats: [] })
@@ -89,11 +93,19 @@ export function watchTeams(userId: string | null) {
   if (!userId) return set({ loaded: true, seats: [] })
   void refreshTeams()
   let t = 0
+  let r = 0
   channel = sb
     .channel('teams-' + userId)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'team_members' }, () => {
       clearTimeout(t)
       t = window.setTimeout(() => void refreshTeams(), 300)
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'records' }, (e) => {
+      // Only other people's changes matter here; ours are already on screen.
+      const row = (e.new ?? e.old) as { owner?: string } | undefined
+      if (row?.owner === userId && !(e.new as { data?: { notes?: { authorId?: string }[] } })?.data?.notes?.some((n) => n.authorId && n.authorId !== userId)) return
+      clearTimeout(r)
+      r = window.setTimeout(() => onRemote(), 1200)
     })
     .subscribe()
 }

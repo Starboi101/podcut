@@ -184,6 +184,35 @@ export async function saveIdea(i: Idea) {
   await touchEpisode(i.episodeId)
 }
 
+/** Add a note to an idea. On someone else's idea (shared with you) the note is
+ *  appended online, since the idea itself isn't yours to rewrite. */
+export async function addNoteToIdea(i: Idea, text: string) {
+  const note: IdeaNote = { id: uid(), author: myName(), authorId: data.me.id, text, createdAt: Date.now() }
+  const next = { ...i, notes: [...i.notes, note] }
+  if (i.ownerId === data.me.id || !signedIn()) return saveIdea(next)
+  // Show it right away without queuing an upload of the whole idea.
+  data = { ...data, ideas: data.ideas.map((x) => (x.id === i.id ? next : x)) }
+  emit()
+  await set('ideas', data.ideas, records)
+  try {
+    await cloud.addTeamIdeaNote(i.id, note as unknown as Record<string, unknown>)
+  } catch (e) {
+    data = { ...data, ideas: data.ideas.map((x) => (x.id === i.id ? { ...x, notes: x.notes.filter((n) => n.id !== note.id) } : x)) }
+    emit()
+    await set('ideas', data.ideas, records)
+    throw e
+  }
+}
+
+/** The name to show on an idea or one of its notes: "You" for yours. */
+export function ideaAuthor(i: Idea, n?: IdeaNote) {
+  const who = n ?? i
+  if ('authorId' in who && who.authorId) return who.authorId === data.me.id ? 'You' : who.author
+  // Older notes: written by the idea's owner unless a listener left them by name.
+  if (who.author && who.author !== 'You') return who.author
+  return i.ownerId === data.me.id ? 'You' : teams.ownerName(i.ownerId)
+}
+
 export async function deleteIdea(i: Idea) {
   if (i.audioKey) await deleteAudio(i.audioKey)
   await remove('ideas', i.id)
@@ -496,6 +525,7 @@ async function signedInAs(session: { user: { id: string; email?: string } }) {
 
 // Joined, left or was removed from a team: fetch (or drop) the shared work.
 teams.whenAccessChanges(() => void pull())
+teams.whenRemoteChanges(() => void pull())
 
 let started = false
 async function startCloud() {

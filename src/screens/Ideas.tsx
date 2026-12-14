@@ -10,7 +10,8 @@ import { useToast } from '../components/Toast'
 import { Wave } from '../components/Wave'
 import { startRecording, type Recording } from '../lib/audio'
 import { wordsOf } from '../lib/kinds'
-import { audioRoom, audioUrl, deleteIdea, getAudio, putAudio, saveEpisode, saveIdea, useData } from '../lib/store'
+import { addNoteToIdea, audioRoom, audioUrl, deleteIdea, getAudio, ideaAuthor, myName, putAudio, saveEpisode, saveIdea, useData } from '../lib/store'
+import { useRole } from '../lib/teams'
 import type { Idea } from '../lib/types'
 import { usePlayer } from '../lib/usePlayer'
 import { boardUrl, fmt, haptic, initials, plural, uid, when } from '../lib/util'
@@ -24,6 +25,8 @@ export default function Ideas() {
   const useLabel = kindShow?.kind === 'ideas' ? 'Keeping' : `In ${wordsOf(kindShow).item.toLowerCase()}`
   const nav = useNavigate()
   const [toast, flash] = useToast()
+  // Shared with you as a commenter: listen and leave notes, nothing else.
+  const canEdit = useRole(ep?.showId, ep?.id ?? null, ep?.ownerId, d.me.id) !== 'commenter'
   const frameRef = useRef<HTMLDivElement>(null)
   useEdgeBack(frameRef, '/', Boolean(ep))
   const ideas = d.ideas.filter((i) => i.episodeId === id).sort((a, b) => b.createdAt - a.createdAt)
@@ -57,6 +60,7 @@ export default function Ideas() {
 
   const toggleRec = async () => {
     haptic()
+    if (!canEdit) return flash('You can listen and leave notes here. Ask the owner to make you an editor to add ideas.')
     if (!recording) {
       const full = audioRoom(60)
       if (full) return flash(full)
@@ -82,7 +86,7 @@ export default function Ideas() {
       showId: ep.showId,
       episodeId: ep.id,
       ownerId: d.me.id,
-      author: d.me.name,
+      author: myName(),
       kind: 'memo',
       title: `Voice memo ${n}`,
       body: '',
@@ -99,12 +103,13 @@ export default function Ideas() {
   }
 
   const addText = () => {
+    if (!canEdit) return flash('You can listen and leave notes here. Ask the owner to make you an editor to add ideas.')
     const idea: Idea = {
       id: uid(),
       showId: ep.showId,
       episodeId: ep.id,
       ownerId: d.me.id,
-      author: d.me.name,
+      author: myName(),
       kind: 'text',
       title: '',
       body: '',
@@ -202,11 +207,11 @@ export default function Ideas() {
                       <Icon name="text" size={16} />
                     </span>
                   )}
-                  <button onClick={() => setEditing(it)} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4, textAlign: 'left' }}>
+                  <button onClick={() => (canEdit ? setEditing(it) : undefined)} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4, textAlign: 'left' }}>
                     <span style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.3 }}>{it.title || 'Untitled idea'}</span>
                     <span className="row" style={{ gap: 6 }}>
                       <span aria-hidden="true" style={{ width: 18, height: 18, borderRadius: 9, background: 'var(--ink)', color: '#fff', fontSize: 8, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        {initials(it.author)}
+                        {initials(ideaAuthor(it))}
                       </span>
                       <span className="mono muted" style={{ fontSize: 10.5 }}>
                         {it.kind === 'memo' ? fmt(it.duration) + ' · ' : ''}
@@ -218,6 +223,7 @@ export default function Ideas() {
                     aria-pressed={it.useInEpisode}
                     onClick={() => {
                       haptic()
+                      if (!canEdit) return
                       void saveIdea({ ...it, useInEpisode: !it.useInEpisode })
                     }}
                     className="chip sm"
@@ -249,7 +255,7 @@ export default function Ideas() {
                   <div className="rise" style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 2 }}>
                     {it.notes.map((n) => (
                       <div key={n.id} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '8px 10px', borderRadius: 12, background: '#E9E7E1' }}>
-                        <span style={{ fontSize: 11.5, fontWeight: 600 }}>{n.author}</span>
+                        <span style={{ fontSize: 11.5, fontWeight: 600 }}>{ideaAuthor(it, n)}</span>
                         <span className="mono" style={{ fontSize: 13 }}>
                           {n.text}
                         </span>
@@ -260,7 +266,7 @@ export default function Ideas() {
                       onSubmit={(e) => {
                         e.preventDefault()
                         if (!draft.trim()) return
-                        void saveIdea({ ...it, notes: [...it.notes, { id: uid(), author: d.me.name, text: draft.trim(), createdAt: Date.now() }] })
+                        addNoteToIdea(it, draft.trim()).catch(() => flash('That note didn’t save. Check your connection and try again.'))
                         setDraft('')
                       }}
                     >
