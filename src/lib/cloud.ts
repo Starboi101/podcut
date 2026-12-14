@@ -68,7 +68,8 @@ export async function signInWithPassword(email: string, password: string): Promi
   if (!first.error) return 'in'
   if (!/invalid login credentials/i.test(first.error.message)) throw friendly(first.error)
   // No account with that email and password: try making one.
-  const made = await sb.auth.signUp({ email: e, password })
+  // If confirmation is ever switched on, the email link comes back to this same app.
+  const made = await sb.auth.signUp({ email: e, password, options: { emailRedirectTo: window.location.origin + window.location.pathname } })
   if (made.error) throw friendly(made.error)
   // signUp hands back a user with no identities when the email is already taken.
   if (made.data.user && !made.data.user.identities?.length) throw new Error('That email has an account already. Check the password.')
