@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
 import { NewMenu, type SheetName } from '../components/NewMenu'
 import { MeDot } from '../components/MeDot'
 import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toast'
-import { ideaAuthor, markIdeaNotesSeen, useData, useUnseenIdeaNotes } from '../lib/store'
+import { ideaAuthor, useData, useUnseenIdeaNotes } from '../lib/store'
 import { usePlayer } from '../lib/usePlayer'
 import { fmt, plural, when } from '../lib/util'
 
@@ -20,13 +20,9 @@ export default function AllIdeas() {
   const [playingId, setPlayingId] = useState<string | null>(null)
   const playing = d.ideas.find((i) => i.id === playingId)
   const player = usePlayer(playing?.audioKey, playing?.duration)
-  // New notes from teammates: shown with a dot here, then counted as read.
+  // New notes from teammates stay marked until that idea's notes are opened.
   const unseen = useUnseenIdeaNotes()
-  const [fresh] = useState(() => new Set(unseen.map((x) => x.idea.id)))
-  useEffect(() => {
-    const t = setTimeout(() => markIdeaNotesSeen(), 1200)
-    return () => clearTimeout(t)
-  }, [unseen.length])
+  const newFor = (ideaId: string) => unseen.filter((x) => x.idea.id === ideaId).length
 
   const groups = useMemo(() => {
     const keep = d.ideas.filter((i) => (filter === 'all' ? true : filter === 'use' ? i.useInEpisode : i.kind === filter))
@@ -99,14 +95,14 @@ export default function AllIdeas() {
                           <Icon name="text" size={16} />
                         </span>
                       )}
-                      <Link to={`/e/${it.episodeId}/ideas`} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <Link to={`/e/${it.episodeId}/ideas${newFor(it.id) ? `?notes=${it.id}` : ''}`} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
                         <span style={{ fontSize: 14, fontWeight: 600 }}>{it.title || 'Untitled idea'}</span>
                         <span className="mono muted" style={{ fontSize: 10.5 }}>
                           {it.kind === 'memo' ? `${fmt(it.duration)} · ` : ''}
                           {ideaAuthor(it)} · {when(it.createdAt)}
                           {it.notes.length ? ` · ${plural(it.notes.length, 'note')}` : ''}
-                          {fresh.has(it.id) && <i className="orb-dot" aria-label="new notes" />}
                         </span>
+                        {newFor(it.id) > 0 && <span className="new-note-chip" style={{ marginLeft: 0, marginTop: 4 }}>{newFor(it.id) === 1 ? '1 new note' : `${newFor(it.id)} new notes`}</span>}
                       </Link>
                     </div>
                     {playingId === it.id && (
