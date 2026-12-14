@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { EpisodeTitle, EpisodeTop } from '../components/EpisodeHeader'
 import { ExportSheet } from '../components/ExportSheet'
 import { Ghost } from '../components/Ghost'
@@ -11,7 +11,7 @@ import { useToast } from '../components/Toast'
 import { useEdgeBack } from '../lib/gestures'
 import { lineAt, place, type Placement } from '../lib/match'
 import { useRole } from '../lib/teams'
-import { audioUrl, authorLabel, getAudio, myName, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
+import { markNotesSeen, useUnseenNotes, audioUrl, authorLabel, getAudio, myName, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
 import { bufferFor, moveLineSpeaker, renameSpeakerTracks } from '../lib/edit'
 import { parseTranscript, retimeWords, splitLine, wordsOf } from '../lib/transcript'
 import { canTranscribe, isTranscribing, transcribeVersion, useTranscribeJob } from '../lib/transcribe'
@@ -37,7 +37,19 @@ export default function RoughCut() {
   const player = usePlayer(ver?.audioKey, ver?.duration)
   const frameRef = useRef<HTMLDivElement>(null)
   useEdgeBack(frameRef, '/', Boolean(ep && ver))
-  const [tab, setTab] = useState<'transcript' | 'notes'>('transcript')
+  // Came from a note in the inbox: start on the notes.
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState<'transcript' | 'notes'>(() => (params.get('note') ? 'notes' : 'transcript'))
+  // New notes from others on this piece: marked "new" while you look, then counted as read.
+  const unseenHere = useUnseenNotes().filter((n) => n.episodeId === id)
+  const [freshNotes, setFreshNotes] = useState<Set<string>>(() => new Set(unseenHere.map((n) => n.id)))
+  useEffect(() => {
+    if (tab !== 'notes' || !unseenHere.length) return
+    const ids = unseenHere.map((n) => n.id)
+    setFreshNotes((f) => new Set([...f, ...ids]))
+    const t = setTimeout(() => markNotesSeen(ids), 1500)
+    return () => clearTimeout(t)
+  }, [tab, unseenHere.length]) // eslint-disable-line react-hooks/exhaustive-deps
   const [sheet, setSheet] = useState<SheetName>(null)
   const [noteFilter, setNoteFilter] = useState<'open' | 'resolved'>('open')
   const [leaving, setLeaving] = useState<string | null>(null)
@@ -223,6 +235,7 @@ export default function RoughCut() {
           </button>
           <button role="tab" aria-selected={tab === 'notes'} onClick={() => setTab('notes')}>
             Notes {openCount}
+            {tab !== 'notes' && unseenHere.length > 0 && <span className="new-note-chip">{unseenHere.length} new</span>}
           </button>
           <span className="tab-bar" style={bar} aria-hidden="true" />
         </nav>
@@ -359,7 +372,10 @@ export default function RoughCut() {
                 return (
                   <article key={x.n.id} style={{ animation: leaving === x.n.id ? 'rc-out .35s cubic-bezier(.4,0,1,1) forwards' : `rc-rise .45s var(--spring) ${k * 60}ms both`, display: 'flex', flexDirection: 'column', gap: 6, padding: '12px 14px', borderRadius: 14, background: 'var(--card)' }}>
                     <div className="row between">
-                      <span style={{ fontSize: 13, fontWeight: 600 }}>{authorLabel(x.n, d)}</span>
+                      <span style={{ fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center' }}>
+                        {authorLabel(x.n, d)}
+                        {freshNotes.has(x.n.id) && <span className="new-note-chip">new</span>}
+                      </span>
                       <span className="badge" style={{ color: b.ink, background: b.bg }}>
                         {b.text}
                       </span>

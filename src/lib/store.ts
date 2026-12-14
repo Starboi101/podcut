@@ -246,6 +246,41 @@ export function markIdeaNotesSeen(ideaIds?: string[]) {
   seenSubs.forEach((f) => f())
 }
 
+// ---- New notes on cuts (the count on the notes tab) ----------------------------
+
+const NSEEN = 'podcut.notesSeen'
+let notesSeen = new Set<string>(JSON.parse(localStorage.getItem(NSEEN) ?? '[]'))
+// Notes already here the first time this runs count as seen.
+const notesSince = Number(localStorage.getItem(NSEEN + 'Since') ?? (localStorage.setItem(NSEEN + 'Since', String(Date.now())), Date.now()))
+const nseenSubs = new Set<() => void>()
+const useNotesSeen = () =>
+  useSyncExternalStore(
+    (f) => {
+      nseenSubs.add(f)
+      return () => nseenSubs.delete(f)
+    },
+    () => notesSeen,
+  )
+
+/** Open notes from other people (teammates or listeners) you haven't looked at. */
+export function unseenNotes(d: Data = data, s = notesSeen) {
+  return d.notes.filter((n) => !n.done && !isMyNote(n, d) && n.createdAt > notesSince && !s.has(n.id))
+}
+export function useUnseenNotes() {
+  const d = useData()
+  const s = useNotesSeen()
+  return unseenNotes(d, s)
+}
+export function markNotesSeen(ids: string[]) {
+  const fresh = ids.filter((id) => !notesSeen.has(id))
+  if (!fresh.length) return
+  // Keep the list to notes that still exist.
+  const live = new Set(data.notes.map((n) => n.id))
+  notesSeen = new Set([...notesSeen, ...fresh].filter((id) => live.has(id)))
+  localStorage.setItem(NSEEN, JSON.stringify([...notesSeen]))
+  nseenSubs.forEach((f) => f())
+}
+
 /** The name to show on an idea or one of its notes: "You" for yours. */
 export function ideaAuthor(i: Idea, n?: IdeaNote) {
   const who = n ?? i

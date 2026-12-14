@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { isMyNote, useData, useUnseenIdeaNotes } from '../lib/store'
+import { useUnseenIdeaNotes, useUnseenNotes } from '../lib/store'
 import { useTeams } from '../lib/teams'
 import { haptic } from '../lib/util'
 
@@ -35,8 +35,7 @@ export function Constellation({ id, on }: { id: TabId | 'new'; on: boolean }) {
 }
 
 export function TabBar({ current, onNew }: { current: TabId | null; onNew: () => void }) {
-  const d = useData()
-  const openNotes = d.notes.filter((n) => !n.done && !isMyNote(n, d)).length
+  const openNotes = useUnseenNotes().length
   const invites = useTeams().invites.length
   const ideaNotes = useUnseenIdeaNotes().length
   const tab = (t: (typeof TABS)[number]) => (
@@ -45,7 +44,7 @@ export function TabBar({ current, onNew }: { current: TabId | null; onNew: () =>
       <span className="orb-label">
         {t.label}
         {t.id === 'notes' && openNotes > 0 && (
-          <sup className="mono" aria-label={`${openNotes} open notes from others`}>
+          <sup className="mono" aria-label={`${openNotes} new ${openNotes === 1 ? 'note' : 'notes'}`}>
             {openNotes}
           </sup>
         )}

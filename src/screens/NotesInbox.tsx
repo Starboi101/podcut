@@ -4,7 +4,7 @@ import { NewMenu, type SheetName } from '../components/NewMenu'
 import { MeDot } from '../components/MeDot'
 import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toast'
-import { authorLabel, isMyNote, saveNote, useData } from '../lib/store'
+import { authorLabel, isMyNote, markNotesSeen, saveNote, useData, useUnseenNotes } from '../lib/store'
 import { fmt, haptic, when } from '../lib/util'
 
 type Filter = 'others' | 'mine' | 'resolved'
@@ -16,6 +16,8 @@ export default function NotesInbox() {
   const [sheet, setSheet] = useState<SheetName>(null)
   const [filter, setFilter] = useState<Filter>('others')
   const [leaving, setLeaving] = useState<string | null>(null)
+  // New ones stay marked until you open them.
+  const fresh = new Set(useUnseenNotes().map((n) => n.id))
   const notes = useMemo(
     () =>
       d.notes
@@ -57,7 +59,10 @@ export default function NotesInbox() {
             return (
               <article key={n.id} style={{ animation: leaving === n.id ? 'rc-out .35s cubic-bezier(.4,0,1,1) forwards' : `rc-rise .45s var(--spring) ${Math.min(k, 8) * 50}ms both`, display: 'flex', flexDirection: 'column', gap: 6, padding: '12px 14px', borderRadius: 14, background: 'var(--card)' }}>
                 <div className="row between">
-                  <span style={{ fontSize: 13, fontWeight: 600 }}>{authorLabel(n, d)}</span>
+                  <span style={{ fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center' }}>
+                    {authorLabel(n, d)}
+                    {fresh.has(n.id) && <span className="new-note-chip">new</span>}
+                  </span>
                   <span className="mono muted" style={{ fontSize: 10.5 }}>
                     v{v?.number} · {when(n.createdAt)}
                   </span>
@@ -74,7 +79,7 @@ export default function NotesInbox() {
                   {n.text}
                 </div>
                 <div className="row between">
-                  <Link to={`/e/${n.episodeId}/cut`} style={{ minHeight: 36, display: 'flex', alignItems: 'center', color: 'var(--accent)', fontSize: 13, fontWeight: 600 }}>
+                  <Link to={`/e/${n.episodeId}/cut?note=${n.id}`} onClick={() => markNotesSeen([n.id])} style={{ minHeight: 36, display: 'flex', alignItems: 'center', color: 'var(--accent)', fontSize: 13, fontWeight: 600 }}>
                     Open the cut at {fmt(n.at)}
                   </Link>
                   <button
@@ -82,6 +87,7 @@ export default function NotesInbox() {
                       haptic()
                       setLeaving(n.id)
                       setTimeout(() => {
+                        markNotesSeen([n.id])
                         void saveNote({ ...n, done: !n.done })
                         setLeaving(null)
                       }, 330)
