@@ -2,8 +2,8 @@
 // load automatically the first time the app opens and can be cleared from the
 // Library. The audio is a soft generated tone standing in for real speech.
 
-import { exampleAudio, fakePeaks } from './audio'
-import { createEpisode, createShow, deleteShow, getData, putAudio, saveEpisode, saveIdea, saveNote, saveVersion } from './store'
+import { fakePeaks } from './audio'
+import { accountSettled, createEpisode, createShow, deleteShow, demoAudioKey, getData, saveEpisode, saveIdea, saveNote, saveShow, saveVersion } from './store'
 import type { Episode, Idea, Line, Show, Version } from './types'
 import { uid } from './util'
 
@@ -11,7 +11,10 @@ const DEMO_KEY = 'podcut.demoShows'
 const SEEN_KEY = 'podcut.demoSeen'
 const day = 86400000
 
-export const demoShowIds = (): string[] => JSON.parse(localStorage.getItem(DEMO_KEY) ?? '[]')
+// Demo shows carry demo: true (older phones also listed them in localStorage).
+export const demoShowIds = (): string[] => [
+  ...new Set([...getData().shows.filter((s) => s.demo && s.ownerId === getData().me.id).map((s) => s.id), ...(JSON.parse(localStorage.getItem(DEMO_KEY) ?? '[]') as string[])]),
+]
 
 type Rows = [string, string][]
 
@@ -105,7 +108,7 @@ async function version(ep: Episode, n: number, rows: Rows, secs: number, summary
     number: n,
     summary,
     fileName: `${ep.title.split('·')[0]!.trim().toLowerCase().replace(/\s+/g, '')}_cut_v${n}.wav`,
-    audioKey: await putAudio(exampleAudio(secs, seed, lines.slice(1).map((l) => l.start)), { local: true }),
+    audioKey: await demoAudioKey(secs, seed, lines.slice(1).map((l) => l.start)),
     mime: 'audio/wav',
     duration: secs,
     peaks: fakePeaks(120, seed),
@@ -129,7 +132,7 @@ async function idea(show: Show, ep: Episode, kind: Idea['kind'], title: string, 
     kind,
     title,
     body,
-    audioKey: kind === 'memo' ? await putAudio(exampleAudio(secs, opts.seed ?? 1), { local: true }) : null,
+    audioKey: kind === 'memo' ? await demoAudioKey(secs, opts.seed ?? 1) : null,
     mime: kind === 'memo' ? 'audio/wav' : null,
     duration: secs,
     peaks: kind === 'memo' ? fakePeaks(60, opts.seed ?? 1) : [],
@@ -141,13 +144,16 @@ async function idea(show: Show, ep: Episode, kind: Idea['kind'], title: string, 
 
 export async function loadExample() {
   const me = getData().me
-  const mark = (id: string) => localStorage.setItem(DEMO_KEY, JSON.stringify([...demoShowIds(), id]))
+  const mark = async (s: Show) => {
+    await saveShow({ ...s, demo: true })
+    localStorage.setItem(DEMO_KEY, JSON.stringify([...demoShowIds(), s.id]))
+  }
   const note = (epId: string, v: Version, line: number, author: string, text: string, done = false, owner = false) =>
     saveNote({ id: uid(), episodeId: epId, versionId: v.id, at: v.transcript[line]!.start, quote: v.transcript[line]!.text, author, authorIsOwner: owner, text, done, createdAt: v.createdAt + 3600000 })
 
   // ---- Show 1: Kitchen Radio -------------------------------------------------
   const kr = await createShow('Kitchen Radio', 0)
-  mark(kr.id)
+  await mark(kr)
 
   const ep1 = await createEpisode(kr.id, 'Ep 01 · Cold Open + Interview Rough', 'cut')
   const v1 = await version(ep1, 1, EP01_V1, 75, 'First assembly.', 9 * day, 1)
@@ -175,7 +181,7 @@ export async function loadExample() {
 
   // ---- Audio essay series: a book read by its author ---------------------------
   const bk = await createShow('The Salt Year', 1, 'essay')
-  mark(bk.id)
+  await mark(bk)
   const ch1 = await createEpisode(bk.id, 'Chapter 1 · Arrival', 'cut')
   const c1 = await version(ch1, 1, CH1_V1, 62, 'First read of chapter one.', 6 * day, 8)
   const c2 = await version(ch1, 2, CH1_V2, 66, 'Re-read the soap line as one sentence.\nAdded the chapter end.', day, 13)
@@ -193,7 +199,7 @@ export async function loadExample() {
 
   // ---- Interview collection ------------------------------------------------------
   const sh = await createShow('Small Hours', 2, 'interview')
-  mark(sh.id)
+  await mark(sh)
   const ep5 = await createEpisode(sh.id, 'The lighthouse keeper', 'cut')
   const k1 = await version(ep5, 1, KEEPER, 70, 'Full conversation, lightly trimmed.', 3 * day, 10)
   await note(ep5.id, k1, 5, 'Jo, producer', 'the dog! open the episode on this.')
@@ -205,7 +211,7 @@ export async function loadExample() {
 
   // ---- A single idea on its own, no show around it -----------------------------
   const solo = await createShow('Overheard on the tram', 3, 'ideas', true)
-  mark(solo.id)
+  await mark(solo)
   const ep6 = await createEpisode(solo.id, 'Overheard on the tram', 'ideas')
   await idea(solo, ep6, 'memo', 'Two kids arguing about the moon', 'Could open something. Not sure what yet.', { secs: 8, seed: 12, age: 4 * 3600000 })
 
@@ -217,10 +223,11 @@ export async function loadExample() {
 // Bump when the demo changes: phones holding an older demo get the new one
 // (types for every show, the book narration and the interview). Only demo
 // shows are replaced; the person's own work is never touched.
-const DEMO_VERSION = '2'
+const DEMO_VERSION = '3' // 3: demo goes online with the account, audio made on the device
 const VERSION_KEY = 'podcut.demoVersion'
 
 export async function loadDemoOnFirstOpen() {
+  await accountSettled()
   const ids = demoShowIds()
   const hasOldDemo = ids.length > 0 && getData().shows.some((s) => ids.includes(s.id)) && localStorage.getItem(VERSION_KEY) !== DEMO_VERSION
   if (hasOldDemo) {
