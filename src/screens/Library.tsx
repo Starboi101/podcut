@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Cover } from '../components/Cover'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
 import { NewMenu, type SheetName } from '../components/NewMenu'
+import { EditMark } from '../components/Marks'
 import { MeDot } from '../components/MeDot'
 import { ShowSettings } from '../components/ShowSettings'
 import { TabBar } from '../components/TabBar'
@@ -248,17 +249,23 @@ export default function Library() {
             const w = wordsOf(sh)
             return (
               <div className="show-card rise" key={'s' + sh.id}>
-                <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <span className="mono muted" style={{ fontSize: 10 }}>
-                    {w.group.toUpperCase()}
+                <button className="show-card-main" onClick={() => setSettingsOpen(true)} aria-label={`${sh.name}: change cover, name and description`}>
+                  <span className="em-cover">
+                    <Cover palette={sh.palette} art={sh.art} size={48} radius={11} />
+                    <EditMark size={18} onDark />
                   </span>
-                  <span style={{ fontSize: 15, fontWeight: 600 }}>{sh.name}</span>
-                  <span className="muted" style={{ fontSize: 12.5, lineHeight: 1.4, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-                    {sh.description || `No description yet. Add one, and a cover, in settings.`}
+                  <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <span className="mono muted" style={{ fontSize: 10 }}>
+                      {w.group.toUpperCase()}
+                    </span>
+                    <span style={{ fontSize: 15, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      {sh.name}
+                      <EditMark size={18} />
+                    </span>
+                    <span className="muted" style={{ fontSize: 12.5, lineHeight: 1.4, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                      {sh.description || `No description yet. Tap to add one, and a cover.`}
+                    </span>
                   </span>
-                </span>
-                <button className="chip sm" onClick={() => setSettingsOpen(true)}>
-                  Settings
                 </button>
               </div>
             )
