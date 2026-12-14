@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Ghost } from '../components/Ghost'
 import { useEdgeBack } from '../lib/gestures'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { EpisodeTitle, EpisodeTop } from '../components/EpisodeHeader'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
 import { ShareSheet } from '../components/ShareSheet'
@@ -33,8 +33,22 @@ export default function Ideas() {
   const [playingId, setPlayingId] = useState<string | null>(null)
   const playing = d.ideas.find((i) => i.id === playingId)
   const player = usePlayer(playing?.audioKey, playing?.duration)
-  const [openNotes, setOpenNotes] = useState<string | null>(null)
-  const unseen = new Set(useUnseenIdeaNotes().map((x) => x.idea.id))
+  // Came from a "new note" marker: open that idea's notes and count them as read.
+  const [params] = useSearchParams()
+  const [openNotes, setOpenNotes] = useState<string | null>(() => params.get('notes'))
+  const unseenNotes = useUnseenIdeaNotes()
+  const unseen = new Set(unseenNotes.map((x) => x.idea.id))
+  const newIds = new Set(unseenNotes.map((x) => x.note.id))
+  const [justNew] = useState(() => newIds)
+  useEffect(() => {
+    if (!openNotes || !unseen.has(openNotes)) return
+    const t = setTimeout(() => markIdeaNotesSeen([openNotes]), 600)
+    return () => clearTimeout(t)
+  }, [openNotes, unseen.size]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const k = params.get('notes')
+    if (k) setTimeout(() => document.getElementById(`idea-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 200)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState<Idea | null>(null)
   const [share, setShare] = useState<null | 'board' | string>(null)
@@ -187,7 +201,7 @@ export default function Ideas() {
             const isPlaying = playingId === it.id && player.playing
             const open = openNotes === it.id
             return (
-              <article key={it.id} className="card rise" style={{ animationDelay: `${k * 50}ms`, display: 'flex', flexDirection: 'column', gap: 10, padding: 14, boxShadow: it.useInEpisode ? 'inset 0 0 0 1.5px var(--accent)' : 'none', transition: 'box-shadow .35s ease' }}>
+              <article key={it.id} id={`idea-${it.id}`} className="card rise" style={{ animationDelay: `${k * 50}ms`, display: 'flex', flexDirection: 'column', gap: 10, padding: 14, boxShadow: it.useInEpisode ? 'inset 0 0 0 1.5px var(--accent)' : 'none', transition: 'box-shadow .35s ease' }}>
                 <div className="row" style={{ gap: 12, alignItems: 'flex-start' }}>
                   {it.kind === 'memo' ? (
                     <button
@@ -246,13 +260,10 @@ export default function Ideas() {
                 <div className="row between">
                   <button
                     className="muted"
-                    onClick={() => {
-                      setOpenNotes(open ? null : it.id)
-                      markIdeaNotesSeen([it.id])
-                    }} style={{ minHeight: 32, fontSize: 12.5, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }} aria-expanded={open}>
+                    onClick={() => setOpenNotes(open ? null : it.id)} style={{ minHeight: 32, fontSize: 12.5, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }} aria-expanded={open}>
                     <Icon name="note" size={15} />
                     {it.notes.length ? plural(it.notes.length, 'note') : 'Add a note'}
-                    {unseen.has(it.id) && <i className="orb-dot" aria-label="new" />}
+                    {unseen.has(it.id) && <span className="new-note-chip">{unseenNotes.filter((x) => x.idea.id === it.id).length} new</span>}
                   </button>
                   <button className="muted" onClick={() => setShare(it.id)} aria-label={`Share ${it.title}`} style={{ width: 36, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <Icon name="share" size={16} />
@@ -261,8 +272,11 @@ export default function Ideas() {
                 {open && (
                   <div className="rise" style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 2 }}>
                     {it.notes.map((n) => (
-                      <div key={n.id} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '8px 10px', borderRadius: 12, background: '#E9E7E1' }}>
-                        <span style={{ fontSize: 11.5, fontWeight: 600 }}>{ideaAuthor(it, n)}</span>
+                      <div key={n.id} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '8px 10px', borderRadius: 12, background: justNew.has(n.id) ? 'var(--accent-soft)' : '#E9E7E1' }}>
+                        <span style={{ fontSize: 11.5, fontWeight: 600 }}>
+                          {ideaAuthor(it, n)}
+                          {justNew.has(n.id) && <span style={{ color: 'var(--accent)', marginLeft: 6 }}>new</span>}
+                        </span>
                         <span className="mono" style={{ fontSize: 13 }}>
                           {n.text}
                         </span>
