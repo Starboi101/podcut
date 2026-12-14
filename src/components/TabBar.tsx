@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { isMyNote, useData } from '../lib/store'
+import { isMyNote, useData, useUnseenIdeaNotes } from '../lib/store'
 import { useTeams } from '../lib/teams'
 import { haptic } from '../lib/util'
 
@@ -38,6 +38,7 @@ export function TabBar({ current, onNew }: { current: TabId | null; onNew: () =>
   const d = useData()
   const openNotes = d.notes.filter((n) => !n.done && !isMyNote(n, d)).length
   const invites = useTeams().invites.length
+  const ideaNotes = useUnseenIdeaNotes().length
   const tab = (t: (typeof TABS)[number]) => (
     <Link key={t.id} to={t.to} replace className="orb-tab tap" aria-current={current === t.id ? 'page' : undefined} onClick={() => haptic()}>
       <Constellation id={t.id} on={current === t.id} />
@@ -46,6 +47,11 @@ export function TabBar({ current, onNew }: { current: TabId | null; onNew: () =>
         {t.id === 'notes' && openNotes > 0 && (
           <sup className="mono" aria-label={`${openNotes} open notes from others`}>
             {openNotes}
+          </sup>
+        )}
+        {t.id === 'ideas' && ideaNotes > 0 && (
+          <sup className="mono" aria-label={`${ideaNotes} new ${ideaNotes === 1 ? 'note' : 'notes'} on ideas`}>
+            {ideaNotes}
           </sup>
         )}
         {t.id === 'teams' && invites > 0 && <i className="orb-dot" aria-label={`${invites} new ${invites === 1 ? 'invite' : 'invites'}`} />}

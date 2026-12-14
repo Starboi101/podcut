@@ -205,6 +205,47 @@ export async function addNoteToIdea(i: Idea, text: string) {
   }
 }
 
+// ---- New notes from teammates on ideas (the dot on the ideas tab) ------------
+
+const SEEN = 'podcut.ideaNotesSeen'
+let seen: Record<string, number> = JSON.parse(localStorage.getItem(SEEN) ?? '{}')
+// The first time this runs, everything already here counts as seen.
+const seenSince = Number(localStorage.getItem(SEEN + 'Since') ?? (localStorage.setItem(SEEN + 'Since', String(Date.now())), Date.now()))
+const seenSubs = new Set<() => void>()
+const useSeen = () =>
+  useSyncExternalStore(
+    (f) => {
+      seenSubs.add(f)
+      return () => seenSubs.delete(f)
+    },
+    () => seen,
+  )
+
+/** Notes teammates left on ideas that you haven't looked at yet. */
+export function unseenIdeaNotes(d: Data = data, s = seen) {
+  const out: { idea: Idea; note: IdeaNote }[] = []
+  for (const i of d.ideas)
+    for (const n of i.notes)
+      if (n.authorId && n.authorId !== d.me.id && n.createdAt > Math.max(seenSince, s[i.id] ?? 0)) out.push({ idea: i, note: n })
+  return out
+}
+export function useUnseenIdeaNotes() {
+  const d = useData()
+  const s = useSeen()
+  return unseenIdeaNotes(d, s)
+}
+
+/** Mark these ideas' notes as read (all ideas when none are given). */
+export function markIdeaNotesSeen(ideaIds?: string[]) {
+  const now = Date.now()
+  const ids = ideaIds ?? data.ideas.map((i) => i.id)
+  if (!ids.some((id) => unseenIdeaNotes().some((x) => x.idea.id === id))) return
+  seen = { ...seen }
+  for (const id of ids) seen[id] = now
+  localStorage.setItem(SEEN, JSON.stringify(seen))
+  seenSubs.forEach((f) => f())
+}
+
 /** The name to show on an idea or one of its notes: "You" for yours. */
 export function ideaAuthor(i: Idea, n?: IdeaNote) {
   const who = n ?? i

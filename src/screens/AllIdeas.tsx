@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
 import { NewMenu, type SheetName } from '../components/NewMenu'
 import { MeDot } from '../components/MeDot'
 import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toast'
-import { useData } from '../lib/store'
+import { ideaAuthor, markIdeaNotesSeen, useData, useUnseenIdeaNotes } from '../lib/store'
 import { usePlayer } from '../lib/usePlayer'
 import { fmt, plural, when } from '../lib/util'
 
@@ -20,6 +20,13 @@ export default function AllIdeas() {
   const [playingId, setPlayingId] = useState<string | null>(null)
   const playing = d.ideas.find((i) => i.id === playingId)
   const player = usePlayer(playing?.audioKey, playing?.duration)
+  // New notes from teammates: shown with a dot here, then counted as read.
+  const unseen = useUnseenIdeaNotes()
+  const [fresh] = useState(() => new Set(unseen.map((x) => x.idea.id)))
+  useEffect(() => {
+    const t = setTimeout(() => markIdeaNotesSeen(), 1200)
+    return () => clearTimeout(t)
+  }, [unseen.length])
 
   const groups = useMemo(() => {
     const keep = d.ideas.filter((i) => (filter === 'all' ? true : filter === 'use' ? i.useInEpisode : i.kind === filter))
@@ -96,8 +103,9 @@ export default function AllIdeas() {
                         <span style={{ fontSize: 14, fontWeight: 600 }}>{it.title || 'Untitled idea'}</span>
                         <span className="mono muted" style={{ fontSize: 10.5 }}>
                           {it.kind === 'memo' ? `${fmt(it.duration)} · ` : ''}
-                          {it.author} · {when(it.createdAt)}
+                          {ideaAuthor(it)} · {when(it.createdAt)}
                           {it.notes.length ? ` · ${plural(it.notes.length, 'note')}` : ''}
+                          {fresh.has(it.id) && <i className="orb-dot" aria-label="new notes" />}
                         </span>
                       </Link>
                     </div>

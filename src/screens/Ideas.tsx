@@ -10,7 +10,7 @@ import { useToast } from '../components/Toast'
 import { Wave } from '../components/Wave'
 import { startRecording, type Recording } from '../lib/audio'
 import { wordsOf } from '../lib/kinds'
-import { addNoteToIdea, audioRoom, audioUrl, deleteIdea, getAudio, ideaAuthor, myName, putAudio, saveEpisode, saveIdea, useData } from '../lib/store'
+import { addNoteToIdea, markIdeaNotesSeen, useUnseenIdeaNotes, audioRoom, audioUrl, deleteIdea, getAudio, ideaAuthor, myName, putAudio, saveEpisode, saveIdea, useData } from '../lib/store'
 import { useRole } from '../lib/teams'
 import type { Idea } from '../lib/types'
 import { usePlayer } from '../lib/usePlayer'
@@ -34,6 +34,7 @@ export default function Ideas() {
   const playing = d.ideas.find((i) => i.id === playingId)
   const player = usePlayer(playing?.audioKey, playing?.duration)
   const [openNotes, setOpenNotes] = useState<string | null>(null)
+  const unseen = new Set(useUnseenIdeaNotes().map((x) => x.idea.id))
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState<Idea | null>(null)
   const [share, setShare] = useState<null | 'board' | string>(null)
@@ -243,9 +244,15 @@ export default function Ideas() {
                   </p>
                 )}
                 <div className="row between">
-                  <button className="muted" onClick={() => setOpenNotes(open ? null : it.id)} style={{ minHeight: 32, fontSize: 12.5, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }} aria-expanded={open}>
+                  <button
+                    className="muted"
+                    onClick={() => {
+                      setOpenNotes(open ? null : it.id)
+                      markIdeaNotesSeen([it.id])
+                    }} style={{ minHeight: 32, fontSize: 12.5, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }} aria-expanded={open}>
                     <Icon name="note" size={15} />
                     {it.notes.length ? plural(it.notes.length, 'note') : 'Add a note'}
+                    {unseen.has(it.id) && <i className="orb-dot" aria-label="new" />}
                   </button>
                   <button className="muted" onClick={() => setShare(it.id)} aria-label={`Share ${it.title}`} style={{ width: 36, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <Icon name="share" size={16} />
