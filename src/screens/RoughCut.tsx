@@ -10,7 +10,8 @@ import { Sheet } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { useEdgeBack } from '../lib/gestures'
 import { lineAt, place, type Placement } from '../lib/match'
-import { audioUrl, getAudio, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
+import { useRole } from '../lib/teams'
+import { audioUrl, authorLabel, getAudio, myName, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
 import { bufferFor, moveLineSpeaker, renameSpeakerTracks } from '../lib/edit'
 import { parseTranscript, retimeWords, splitLine, wordsOf } from '../lib/transcript'
 import { canTranscribe, isTranscribing, transcribeVersion, useTranscribeJob } from '../lib/transcribe'
@@ -27,6 +28,8 @@ export default function RoughCut() {
   const nav = useNavigate()
   const [toast, flash] = useToast()
   const ep = d.episodes.find((e) => e.id === id)
+  // Shared with you as a commenter: listen and leave notes, nothing else.
+  const canEdit = useRole(ep?.showId, ep?.id ?? null, ep?.ownerId, d.me.id) !== 'commenter'
   const versions = useMemo(() => d.versions.filter((v) => v.episodeId === id).sort((a, b) => b.number - a.number), [d.versions, id])
   const latest = versions[0]
   const [verId, setVerId] = useState<string | null>(null)
@@ -129,7 +132,7 @@ export default function RoughCut() {
   }
   const postNote = async () => {
     if (!ver || !compose || !draft.trim()) return
-    await saveNote({ id: uid(), episodeId: ep.id, versionId: ver.id, at: compose.at, quote: compose.quote, author: d.me.name, authorIsOwner: true, text: draft.trim(), done: false, createdAt: Date.now() })
+    await saveNote({ id: uid(), episodeId: ep.id, versionId: ver.id, at: compose.at, quote: compose.quote, author: myName(), authorId: d.me.id, authorIsOwner: ep.ownerId === d.me.id, text: draft.trim(), done: false, createdAt: Date.now() })
     setSheet(null)
     setNoteFilter('open')
     flash('Note added')
@@ -262,7 +265,7 @@ export default function RoughCut() {
                   </button>
                 </div>
               )}
-              {speakers.length > 0 && (
+              {speakers.length > 0 && canEdit && (
                 <div className="row between tbar">
                   <span className="mono muted" style={{ fontSize: 11 }}>
                     {fixing ? 'TAP A LINE TO EDIT IT' : 'TAP A NAME TO RENAME IT'}
@@ -308,13 +311,13 @@ export default function RoughCut() {
                             onClick={(e) => {
                               e.stopPropagation()
                               haptic()
-                              setNaming({ from: l.speaker, to: l.speaker })
+                              if (canEdit) setNaming({ from: l.speaker, to: l.speaker })
                             }}
                             onKeyDown={(e) => {
                               if (e.key !== 'Enter' && e.key !== ' ') return
                               e.preventDefault()
                               e.stopPropagation()
-                              setNaming({ from: l.speaker, to: l.speaker })
+                              if (canEdit) setNaming({ from: l.speaker, to: l.speaker })
                             }}
                           >
                             {l.speaker}
@@ -356,7 +359,7 @@ export default function RoughCut() {
                 return (
                   <article key={x.n.id} style={{ animation: leaving === x.n.id ? 'rc-out .35s cubic-bezier(.4,0,1,1) forwards' : `rc-rise .45s var(--spring) ${k * 60}ms both`, display: 'flex', flexDirection: 'column', gap: 6, padding: '12px 14px', borderRadius: 14, background: 'var(--card)' }}>
                     <div className="row between">
-                      <span style={{ fontSize: 13, fontWeight: 600 }}>{x.n.author}</span>
+                      <span style={{ fontSize: 13, fontWeight: 600 }}>{authorLabel(x.n, d)}</span>
                       <span className="badge" style={{ color: b.ink, background: b.bg }}>
                         {b.text}
                       </span>
@@ -422,10 +425,12 @@ export default function RoughCut() {
             />
           ))}
         </div>
-        <button className="pill" onClick={() => nav(`/e/${ep.id}/upload`)}>
-          <Icon name="upload" />
-          Upload v{latest!.number + 1}
-        </button>
+        {canEdit && (
+          <button className="pill" onClick={() => nav(`/e/${ep.id}/upload`)}>
+            <Icon name="upload" />
+            Upload v{latest!.number + 1}
+          </button>
+        )}
       </Sheet>
 
       <ShareSheet

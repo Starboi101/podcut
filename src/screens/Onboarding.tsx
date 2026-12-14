@@ -56,7 +56,7 @@ function finish() {
 export function FirstRun() {
   const isOpen = useOpen()
   const { pathname } = useLocation()
-  if (!isOpen || /^\/(l|i)\//.test(pathname)) return null
+  if (!isOpen || /^\/(l|i|join)\//.test(pathname)) return null
   return <Onboarding />
 }
 

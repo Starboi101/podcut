@@ -119,6 +119,7 @@ export interface Note {
   at: number // seconds, on that version
   quote: string // transcript words the note was attached to ('' if none)
   author: string
+  authorId?: string // who wrote it, when they're signed in (team notes)
   authorIsOwner: boolean
   text: string
   done: boolean

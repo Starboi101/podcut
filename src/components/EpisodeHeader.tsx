@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { createShow, deleteEpisode, moveEpisode, moveEpisodeOut, saveEpisode, useData } from '../lib/store'
 import { kindOf, lower, wordsOf } from '../lib/kinds'
+import { ownerName, roleWord, useRole } from '../lib/teams'
 import type { Episode, Stage } from '../lib/types'
 import { Cover } from './Cover'
 import { Icon } from './Icon'
@@ -30,6 +31,27 @@ export function EpisodeTitle({ ep, sub, size = 22, cover, children }: { ep: Epis
   // What's open: the piece's own sheet (optionally with the move list showing) or the show's settings.
   const [open, setOpen] = useState<null | 'piece' | 'move' | 'show'>(null)
   const grouped = !!show && !show.single
+  const role = useRole(ep.showId, ep.id, ep.ownerId, d.me.id)
+  if (role !== 'owner')
+    // Shared with you: no moving, renaming or deleting someone else's work.
+    return (
+      <div style={{ display: 'flex', gap: 14, alignItems: 'flex-end' }}>
+        {cover && show && <Cover palette={show.palette} art={show.art} size={96} radius={14} label={initialsOf(show.name)} />}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, flex: 1 }}>
+          <span className="where-btn shared">
+            <HopMark />
+            {grouped && <b>{show?.name}</b>}
+            <span>
+              {grouped ? '· ' : ''}shared by {ownerName(ep.ownerId)} · you’re {roleWord(role).toLowerCase()}
+            </span>
+          </span>
+          <h1 className="serif" style={{ margin: 0, fontSize: size, lineHeight: 1.15 }}>
+            {ep.title}
+          </h1>
+          {children}
+        </div>
+      </div>
+    )
   return (
     <div style={{ display: 'flex', gap: 14, alignItems: 'flex-end' }}>
       {cover && show && (

@@ -7,6 +7,7 @@
 import { createStore, get, set, del } from 'idb-keyval'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import * as cloud from './cloud'
+import * as teams from './teams'
 import { compressVoice, smallSize } from './compress'
 import type { Episode, Idea, IdeaNote, Kind, Member, Note, Show, Version } from './types'
 import { uid } from './util'
@@ -196,6 +197,22 @@ export const saveNote = (n: Note) => upsert('notes', n)
 
 export const deleteNote = (id: string) => remove('notes', id)
 
+/** The name to show on a note: "You" for yours. */
+export function authorLabel(n: Note, d: Data = data) {
+  if (isMyNote(n, d)) return 'You'
+  if (n.author && n.author !== 'You') return n.author
+  const ep = d.episodes.find((e) => e.id === n.episodeId)
+  return ep ? teams.ownerName(ep.ownerId) : 'Someone'
+}
+
+/** Did I write this note? (Older notes only know whether the piece's owner did.) */
+export function isMyNote(n: Note, d: Data = data) {
+  if (n.authorId) return n.authorId === d.me.id
+  if (!n.authorIsOwner) return false
+  const ep = d.episodes.find((e) => e.id === n.episodeId)
+  return !ep || ep.ownerId === d.me.id
+}
+
 // ---- Audio files -------------------------------------------------------------
 
 /** Keep an audio file. `local` files (the demo) never go online. */
@@ -262,6 +279,13 @@ export async function setMyName(name: string) {
   data = { ...data, me }
   emit()
   await set('me', me, records)
+  void teams.setTeamName(myName()).catch(() => {})
+}
+
+/** The name other people see on your notes and on teams. */
+export function myName() {
+  const n = data.me.name.trim()
+  return n && n !== 'You' ? n : teams.nameFromEmail(cloud.getAccount().email)
 }
 
 // ---- Sync with the cloud ---------------------------------------------------------
@@ -338,6 +362,9 @@ function scheduleFlush() {
   clearTimeout(flushTimer)
   flushTimer = window.setTimeout(() => void flush(), 800)
 }
+
+/** Send anything waiting now (before something that needs it online). */
+export const syncNow = () => flush()
 
 let flushing: Promise<void> | null = null
 async function flush() {
@@ -463,8 +490,12 @@ async function signedInAs(session: { user: { id: string; email?: string } }) {
   cloud.setAccount({ userId: id, email: session.user.email ?? null })
   if (localStorage.getItem('podcut.cloudUser') !== id || data.me.id !== id) await adopt(id)
   void refreshUsage()
+  teams.watchTeams(id)
   await pull()
 }
+
+// Joined, left or was removed from a team: fetch (or drop) the shared work.
+teams.whenAccessChanges(() => void pull())
 
 let started = false
 async function startCloud() {
@@ -472,12 +503,19 @@ async function startCloud() {
   started = true
   cloud.sb.auth.onAuthStateChange((event, session) => {
     if (event === 'SIGNED_IN' && session && cloud.getAccount().userId !== session.user.id) void signedInAs(session)
-    if (event === 'SIGNED_OUT') cloud.setAccount({ state: 'signed-out', userId: null, email: null, used: null })
+    if (event === 'SIGNED_OUT') {
+      cloud.setAccount({ state: 'signed-out', userId: null, email: null, used: null })
+      teams.watchTeams(null)
+    }
   })
   const session = await cloud.currentSession()
   if (session) await signedInAs(session)
   // Catch up when the app comes back to the front, and now and then.
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void pull())
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return
+    void pull()
+    void teams.refreshTeams()
+  })
   window.setInterval(() => document.visibilityState === 'visible' && void pull(), 60_000)
 }
 

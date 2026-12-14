@@ -4,7 +4,7 @@ import { NewMenu, type SheetName } from '../components/NewMenu'
 import { MeDot } from '../components/MeDot'
 import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toast'
-import { saveNote, useData } from '../lib/store'
+import { authorLabel, isMyNote, saveNote, useData } from '../lib/store'
 import { fmt, haptic, when } from '../lib/util'
 
 type Filter = 'others' | 'mine' | 'resolved'
@@ -19,11 +19,11 @@ export default function NotesInbox() {
   const notes = useMemo(
     () =>
       d.notes
-        .filter((n) => (filter === 'resolved' ? n.done : !n.done && (filter === 'mine' ? n.authorIsOwner : !n.authorIsOwner)))
+        .filter((n) => (filter === 'resolved' ? n.done : !n.done && (filter === 'mine' ? isMyNote(n, d) : !isMyNote(n, d))))
         .sort((a, b) => b.createdAt - a.createdAt),
-    [d.notes, filter],
+    [d, filter],
   )
-  const count = (f: Filter) => d.notes.filter((n) => (f === 'resolved' ? n.done : !n.done && (f === 'mine' ? n.authorIsOwner : !n.authorIsOwner))).length
+  const count = (f: Filter) => d.notes.filter((n) => (f === 'resolved' ? n.done : !n.done && (f === 'mine' ? isMyNote(n, d) : !isMyNote(n, d)))).length
 
   return (
     <div className="frame">
@@ -57,7 +57,7 @@ export default function NotesInbox() {
             return (
               <article key={n.id} style={{ animation: leaving === n.id ? 'rc-out .35s cubic-bezier(.4,0,1,1) forwards' : `rc-rise .45s var(--spring) ${Math.min(k, 8) * 50}ms both`, display: 'flex', flexDirection: 'column', gap: 6, padding: '12px 14px', borderRadius: 14, background: 'var(--card)' }}>
                 <div className="row between">
-                  <span style={{ fontSize: 13, fontWeight: 600 }}>{n.author}</span>
+                  <span style={{ fontSize: 13, fontWeight: 600 }}>{authorLabel(n, d)}</span>
                   <span className="mono muted" style={{ fontSize: 10.5 }}>
                     v{v?.number} · {when(n.createdAt)}
                   </span>

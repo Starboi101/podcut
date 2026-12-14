@@ -11,6 +11,7 @@ import { useToast } from '../components/Toast'
 import { lower, wordsOf } from '../lib/kinds'
 import { clearDemo, demoShowIds, loadExample } from '../lib/sample'
 import { useData } from '../lib/store'
+import { ownerName, useTeams } from '../lib/teams'
 import type { Episode, Stage } from '../lib/types'
 import { usePlayer } from '../lib/usePlayer'
 import { fmt, plural, when } from '../lib/util'
@@ -26,7 +27,8 @@ export default function Library() {
   const d = useData()
   const [toast, flash] = useToast()
   const [q, setQ] = useState('')
-  const [filter, setFilter] = useState<'all' | 'ideas' | 'cuts'>('all')
+  const [filter, setFilter] = useState<'all' | 'ideas' | 'cuts' | 'shared'>('all')
+  useTeams() // re-render when team names arrive
   const [showId, setShowId] = useState<string | null>(null)
   const [grid, setGrid] = useState(false)
   const [sheet, setSheet] = useState<SheetName>(null)
@@ -43,13 +45,17 @@ export default function Library() {
   const episodes = useMemo(
     () =>
       d.episodes
-        .filter((e) => match(e.title, e.showId) && (filter === 'all' || (filter === 'ideas' ? e.stage === 'ideas' : e.stage !== 'ideas')))
+        .filter(
+          (e) =>
+            match(e.title, e.showId) &&
+            (filter === 'all' || (filter === 'shared' ? e.ownerId !== d.me.id : filter === 'ideas' ? e.stage === 'ideas' : e.stage !== 'ideas')),
+        )
         .sort((a, b) => b.updatedAt - a.updatedAt),
     [d.episodes, d.shows, query, showId, filter], // eslint-disable-line react-hooks/exhaustive-deps
   )
   const ideas = useMemo(
     () =>
-      filter === 'cuts'
+      filter === 'cuts' || filter === 'shared'
         ? []
         : d.ideas
             .filter((i) => match(i.title, i.showId))
@@ -59,6 +65,8 @@ export default function Library() {
   )
   const playingIdea = d.ideas.find((i) => i.id === playingId)
   const player = usePlayer(playingIdea?.audioKey, playingIdea?.duration)
+
+  const sharedCount = d.episodes.filter((e) => e.ownerId !== d.me.id).length
 
   const demoIds = demoShowIds()
   const hasDemo = d.shows.some((s) => demoIds.includes(s.id))
@@ -128,6 +136,7 @@ export default function Library() {
                     ['all', 'All'],
                     ['ideas', 'Ideas'],
                     ['cuts', 'Cuts and edits'],
+                    ...(sharedCount ? ([['shared', 'Shared with me']] as const) : []),
                   ] as const
                 ).map(([id, label]) => (
                   <button
@@ -226,7 +235,7 @@ export default function Library() {
                       <span style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                         <span style={{ fontSize: 13, fontWeight: 600 }}>{sh.name}</span>
                         <span className="mono muted" style={{ fontSize: 10.5 }}>
-                          {w.group.toUpperCase()} · {plural(n, lower(w.item))}
+                          {sh.ownerId !== d.me.id ? 'SHARED' : w.group.toUpperCase()} · {plural(n, lower(w.item))}
                           {sh.kind !== 'ideas' && m ? ` · ${plural(m, 'idea')}` : ''}
                         </span>
                       </span>
@@ -249,7 +258,7 @@ export default function Library() {
             const w = wordsOf(sh)
             return (
               <div className="show-card rise" key={'s' + sh.id}>
-                <button className="show-card-main" onClick={() => setSettingsOpen(true)} aria-label={`${sh.name}: change cover, name and description`}>
+                <button className="show-card-main" onClick={() => sh.ownerId === d.me.id && setSettingsOpen(true)} aria-label={`${sh.name}: change cover, name and description`}>
                   <span className="em-cover">
                     <Cover palette={sh.palette} art={sh.art} size={48} radius={11} />
                     <EditMark size={18} onDark />
@@ -290,7 +299,10 @@ export default function Library() {
                           </span>
                         </span>
                         <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                          <span className="kind-tag">{tagOf(e)}</span>
+                          <span className="row" style={{ gap: 6 }}>
+                            <span className="kind-tag">{tagOf(e)}</span>
+                            {e.ownerId !== d.me.id && <span className="shared-tag">{fromLabel(e.ownerId)}</span>}
+                          </span>
                           <span style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.3 }}>{e.title}</span>
                           <span className="mono muted" style={{ fontSize: 10.5 }}>
                             {epMeta(e)}
@@ -311,6 +323,7 @@ export default function Library() {
                         <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
                           <span className="row" style={{ gap: 6, minWidth: 0 }}>
                             <span className="kind-tag">{tagOf(e)}</span>
+                            {e.ownerId !== d.me.id && <span className="shared-tag">{fromLabel(e.ownerId)}</span>}
                             {!sh?.single && (
                               <span className="muted" style={{ fontSize: 11.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                 {sh?.name}
@@ -407,6 +420,11 @@ export default function Library() {
   function openEpisodeForm(i: 'ideas' | 'upload') {
     setSheet(i === 'ideas' ? 'episode-ideas' : 'episode-upload')
   }
+}
+
+const fromLabel = (ownerId: string) => {
+  const n = ownerName(ownerId)
+  return n === 'The owner' ? 'shared' : `from ${n.split(' ')[0]}`
 }
 
 function CoverFill({ palette, art }: { palette: number; art?: string }) {
