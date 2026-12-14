@@ -49,3 +49,4 @@ for each row execute function public.audio_quota_guard();
 -- Keep single records sane (transcripts included).
 alter table public.records drop constraint if exists records_data_size;
 alter table public.records add constraint records_data_size check (octet_length(data::text) < 2097152);
+revoke all on function public.audio_quota_guard() from public, anon, authenticated;
