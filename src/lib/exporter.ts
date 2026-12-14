@@ -228,7 +228,7 @@ export async function runExport(job: ExportJob): Promise<{ blob: Blob; name: str
     report = r.report
     shift = r.report.start
   }
-  const safe = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '').trim().slice(0, 80) || 'podcut'
+  const safe = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '').trim().slice(0, 80) || 'Audilio'
   const name = `${job.show && !job.show.single ? safe(job.show.name) + ' - ' : ''}${safe(job.title)}.${t.ext}`
   if (job.target === 'master') {
     say(0.9, 'Writing the file')

@@ -14,8 +14,8 @@ export default defineConfig({
       injectRegister: false, // registered in main.tsx so a new version reloads the page
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'podcut',
-        short_name: 'podcut',
+        name: 'Audilio',
+        short_name: 'Audilio',
         description: 'A private place for episodes in progress: ideas, rough cuts and notes.',
         theme_color: '#FAFAF8',
         background_color: '#FAFAF8',

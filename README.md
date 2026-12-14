@@ -1,4 +1,4 @@
-# podcut
+# Audilio
 
 A private place for podcast and audio-essay episodes in progress: record ideas, play rough cuts with a synced transcript, collect notes that carry over between versions, and share one link that always plays the latest cut.
 
@@ -8,7 +8,7 @@ This is the first prototype. It is a website that you can add to your phone's ho
 
 1. Open **https://starboi101.github.io/podcut/** in Safari (iPhone) or Chrome (Android).
 2. iPhone: tap the Share button, then **Add to Home Screen**. Android: tap the menu, then **Install app**.
-3. Open podcut from your home screen. Tap **Explore an example show** to look around, or start your own.
+3. Open Audilio from your home screen. Tap **Explore an example show** to look around, or start your own.
 
 ## What works in this prototype
 

@@ -76,7 +76,7 @@ export default function Join() {
               <h1 className="serif rise">This invite isn’t here anymore</h1>
               <p className="muted rise">It may have been cancelled. Ask for a new link.</p>
               <button className="pill sm soft" onClick={() => nav('/', { replace: true })}>
-                Open podcut
+                Open Audilio
               </button>
             </>
           )}

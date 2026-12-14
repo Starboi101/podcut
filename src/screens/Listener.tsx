@@ -51,7 +51,7 @@ export default function Listener() {
   if (!ep || !ver) return (
       <Missing
         text={d.found ? 'There’s no cut on this link yet.' : 'This link can’t be found.'}
-        detail={d.found ? 'The creator hasn’t shared a cut here yet, or turned the link off.' : 'Check you have the whole link and are online. If the creator only keeps this show on their phone, ask them to sign in to podcut so their links work for everyone.'}
+        detail={d.found ? 'The creator hasn’t shared a cut here yet, or turned the link off.' : 'Check you have the whole link and are online. If the creator only keeps this show on their phone, ask them to sign in to Audilio so their links work for everyone.'}
       />
     )
   if (ep.shareAccess === 'private') return <Missing text="The creator has turned this link off." />

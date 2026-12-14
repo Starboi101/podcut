@@ -76,7 +76,7 @@ const KINDS: [string, string, string][] = [
   ['notes', 'Voice notes', 'ideas first'],
 ]
 const WORDS = ['Idea.', 'Rough cut.', 'Edit.', 'Share.']
-const PERKS = ['Unlimited versions on every link', 'Transcripts for every upload', 'Clips without the podcut mark', 'Links anyone can open']
+const PERKS = ['Unlimited versions on every link', 'Transcripts for every upload', 'Clips without the Audilio mark', 'Links anyone can open']
 
 function Onboarding() {
   const nav = useNavigate()
@@ -139,7 +139,7 @@ function Onboarding() {
   const scr = 'ob-screen' + (dir === 'back' ? ' back' : '')
 
   return (
-    <div className="ob" role="dialog" aria-modal="true" aria-label="Welcome to podcut">
+    <div className="ob" role="dialog" aria-modal="true" aria-label="Welcome to Audilio">
       {step >= 1 && step <= PAYWALL && (
         <div className="ob-top">
           <button className="ob-icon ob-tap" aria-label="Back" onClick={() => go((step - 1) as Step, 'back')}>
@@ -154,7 +154,7 @@ function Onboarding() {
 
       {step === 0 && (
         <div key="s0" className={scr}>
-          <div className="ob-brand ob-rise">PODCUT</div>
+          <div className="ob-brand ob-rise">AUDILIO</div>
           <div className="ob-words ob-rise d1" aria-label={WORDS.join(' ')}>
             <span className="ob-dot ob-follow" aria-hidden="true" />
             {WORDS.map((w, i) => (
@@ -303,7 +303,7 @@ function Onboarding() {
                   <button className={'ob-btn ob-tap ob-rise d4 ' + (ok ? 'ob-orange' : 'ob-off')} disabled={!ok || busy} onClick={() => void send()}>
                     {busy ? 'One moment…' : signin ? 'Sign in' : 'Continue'}
                   </button>
-                  <p className="ob-fine ob-mono">New here? This makes your account. 50 MB of online space while podcut is in testing.</p>
+                  <p className="ob-fine ob-mono">New here? This makes your account. 50 MB of online space while Audilio is in testing.</p>
                 </>
               ) : (
                 <p className="ob-note">Online accounts aren’t set up on this copy of the app.</p>
@@ -335,7 +335,7 @@ function Onboarding() {
       {step === PAYWALL && (
         <div key="s3" className={scr}>
           <div className="ob-chip ob-mono ob-rise">TEST MODE · NO REAL PAYMENT</div>
-          <div className="ob-pre ob-rise d1">podcut</div>
+          <div className="ob-pre ob-rise d1">Audilio</div>
           <h1 className="ob-studio ob-rise d1">Studio</h1>
           <div className="ob-perks">
             {PERKS.map((t, i) => (
@@ -472,7 +472,7 @@ function ArtLink() {
         </div>
       </div>
       <div className="ob-linkpill ob-rise d4">
-        <span className="ob-mono">podcut.app/l/ep-01</span>
+        <span className="ob-mono">audilio.app/l/ep-01</span>
         <span className="ob-copy">Copy link</span>
       </div>
     </div>
