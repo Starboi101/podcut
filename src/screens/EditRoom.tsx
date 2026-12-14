@@ -43,7 +43,7 @@ import {
 import { BEDS, bedAudio, peaksOf, roomToneFrom } from '../lib/beds'
 import { animate, ghostAt, parts, reset, takeOver, useDrag, useEdgeBack } from '../lib/gestures'
 import { clamp, rubber, styleAll } from '../lib/motion'
-import { putAudio, saveEpisode, saveVersion, useData } from '../lib/store'
+import { audioRoom, putAudio, saveEpisode, saveVersion, useData } from '../lib/store'
 import { fmt, haptic, plural, uid } from '../lib/util'
 import Missing from './Missing'
 
@@ -479,8 +479,13 @@ export default function EditRoom() {
   }
   const addFile = async (f: File) => {
     setBusy('Reading the file')
-    const key = await putAudio(f)
     const { duration } = await analyse(f, 10)
+    const full = audioRoom(duration)
+    if (full) {
+      setBusy(null)
+      return flash(full)
+    }
+    const key = await putAudio(f)
     setBusy(null)
     await addSource(key, f.name.replace(/\.[^.]+$/, ''), duration)
   }
@@ -494,6 +499,11 @@ export default function EditRoom() {
     setBusy('Mixing the edit')
     try {
       const { blob, duration } = await exportWav(doc)
+      const full = asVersion ? audioRoom(duration) : null
+      if (full) {
+        setBusy(null)
+        return flash(full)
+      }
       if (asVersion) {
         const audioKey = await putAudio(blob)
         const { peaks } = await analyse(blob)

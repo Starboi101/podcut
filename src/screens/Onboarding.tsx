@@ -1,12 +1,11 @@
 // First-run onboarding, in the light "Paper" look: welcome with words that
 // light up while the orange record dot follows them, what you make, sign-up
-// (real email magic link; Apple and Google are coming soon), a test-only
+// (email and password, no confirmation email; Apple and Google are coming soon), a test-only
 // Studio paywall, and a short "You're rolling" ending. Shown once per device.
 
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { sendSignInLink, useAccount } from '../lib/cloud'
-import { TEST_SIGNIN, setTestAccount } from '../lib/testAccount'
+import { signInWithPassword, useAccount } from '../lib/cloud'
 import '../onboarding.css'
 
 const DONE_KEY = 'podcut.onboarded'
@@ -37,15 +36,6 @@ export function replayOnboarding() {
   localStorage.removeItem(DONE_KEY)
   localStorage.removeItem(STEP_KEY)
   setOpen(true)
-}
-
-/** Test "Delete account": deletes nothing, just forgets the pretend account and starts onboarding again. */
-export function testDeleteAccount() {
-  setTestAccount(null)
-  localStorage.removeItem(EMAIL_KEY)
-  localStorage.removeItem(MAKING_KEY)
-  localStorage.removeItem(PLAN_KEY)
-  replayOnboarding()
 }
 
 /** Opens the onboarding straight at the sign-up step. */
@@ -96,7 +86,8 @@ function Onboarding() {
   const [signin, setSignin] = useState(false)
   const [picks, setPicks] = useState<string[]>(() => JSON.parse(localStorage.getItem(MAKING_KEY) ?? '[]'))
   const [email, setEmail] = useState(() => localStorage.getItem(EMAIL_KEY) ?? '')
-  const [sent, setSent] = useState(() => !!localStorage.getItem(EMAIL_KEY) && Number(localStorage.getItem(STEP_KEY)) === SIGNUP)
+  const [password, setPassword] = useState('')
+  const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [soon, setSoon] = useState('')
@@ -119,29 +110,22 @@ function Onboarding() {
     localStorage.setItem(MAKING_KEY, JSON.stringify(picks))
   }, [picks])
 
-  const online = TEST_SIGNIN || acc.state !== 'off'
-  const social = (name: string) => {
-    if (!TEST_SIGNIN) return setSoon(name)
-    setTestAccount(`${name} test account`)
-    go(PAYWALL)
-  }
+  const online = acc.state !== 'off'
+  const social = (name: string) => setSoon(name)
   const okEmail = /.+@.+\..+/.test(email)
+  const ok = okEmail && password.length >= 6
 
   async function send() {
-    if (!okEmail || busy) return
-    if (TEST_SIGNIN) {
-      setTestAccount(email.trim())
-      go(PAYWALL)
-      return
-    }
+    if (!ok || busy) return
     setBusy(true)
     setError('')
     try {
-      await sendSignInLink(email)
+      const r = await signInWithPassword(email, password)
       localStorage.setItem(EMAIL_KEY, email.trim())
-      setSent(true)
+      if (r === 'confirm') setSent(true)
+      else go(PAYWALL)
     } catch (e) {
-      setError((e as Error).message || 'Couldn’t send the link. Try again.')
+      setError((e as Error).message || 'Couldn’t sign in. Try again.')
     } finally {
       setBusy(false)
     }
@@ -302,13 +286,24 @@ function Onboarding() {
                     placeholder="you@yourshow.fm"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && document.getElementById('ob-pass')?.focus()}
+                  />
+                  <input
+                    id="ob-pass"
+                    className="ob-input ob-rise d3"
+                    type="password"
+                    autoComplete={signin ? 'current-password' : 'new-password'}
+                    placeholder="Password, 6 or more characters"
+                    aria-label="Password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && void send()}
                   />
                   {error && <p className="ob-note err">{error}</p>}
-                  <button className={'ob-btn ob-tap ob-rise d4 ' + (okEmail ? 'ob-orange' : 'ob-off')} disabled={!okEmail || busy} onClick={() => void send()}>
-                    {busy ? 'Sending…' : TEST_SIGNIN ? 'Continue' : 'Send magic link'}
+                  <button className={'ob-btn ob-tap ob-rise d4 ' + (ok ? 'ob-orange' : 'ob-off')} disabled={!ok || busy} onClick={() => void send()}>
+                    {busy ? 'One moment…' : signin ? 'Sign in' : 'Continue'}
                   </button>
-                  <p className="ob-fine ob-mono">{TEST_SIGNIN ? 'Test sign-in: any email works, nothing is sent.' : 'No password. We email you a link to sign in.'}</p>
+                  <p className="ob-fine ob-mono">New here? This makes your account. 50 MB of online space while podcut is in testing.</p>
                 </>
               ) : (
                 <p className="ob-note">Online accounts aren’t set up on this copy of the app.</p>
@@ -324,10 +319,10 @@ function Onboarding() {
                 Check your inbox.
               </div>
               <p className="ob-lead">
-                We sent a sign-in link to <b>{email}</b>. Open it in this same browser and you’ll come straight back here.
+                Your account is made, but <b>{email}</b> needs confirming first. Open the email we sent, then sign in here.
               </p>
-              <button className="ob-btn ob-ghost ob-tap" onClick={() => (setSent(false), localStorage.removeItem(EMAIL_KEY))}>
-                Use a different email
+              <button className="ob-btn ob-ghost ob-tap" onClick={() => setSent(false)}>
+                Back to sign in
               </button>
               <button className="ob-link ob-tap" onClick={() => go(PAYWALL)}>
                 Carry on without signing in

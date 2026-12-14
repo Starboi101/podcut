@@ -1,13 +1,13 @@
 import { Link } from 'react-router-dom'
 import { useData } from '../lib/store'
-import { useTestAccount } from '../lib/testAccount'
+import { useAccount } from '../lib/cloud'
 import { haptic } from '../lib/util'
 
 // "You" lives up here now: a small round face in the top corner of the main
 // screens. It opens the You page (account, name, demo work, install).
 export function MeDot() {
   const d = useData()
-  const email = useTestAccount()
+  const email = useAccount().email
   const name = d.me.name && d.me.name !== 'You' ? d.me.name : (email ?? '')
   const letter = name.trim().charAt(0).toUpperCase()
   return (
