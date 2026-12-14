@@ -5,10 +5,9 @@ import { useEdgeBack } from '../lib/gestures'
 import { NewMenu, type SheetName } from '../components/NewMenu'
 import { useToast } from '../components/Toast'
 import { clearDemo, demoShowIds, loadExample } from '../lib/sample'
-import { listenerName, pull, setMyName, useData, wipeDevice } from '../lib/store'
-import { openSignUp, replayOnboarding, testDeleteAccount } from './Onboarding'
-import { TEST_SIGNIN, useTestAccount } from '../lib/testAccount'
-import { deleteMyAccount, sendSignInLink, signOut, useAccount } from '../lib/cloud'
+import { listenerName, pull, refreshUsage, retryHeld, setMyName, useData, wipeDevice } from '../lib/store'
+import { openSignUp, replayOnboarding } from './Onboarding'
+import { LIMITS, deleteMyAccount, signOut, useAccount } from '../lib/cloud'
 
 export default function Settings() {
   const d = useData()
@@ -130,66 +129,49 @@ export default function Settings() {
   )
 }
 
-// Sign in so your shows are kept online, sync across devices, and links open for anyone.
+// Signed in: sync state, and how much of the 50 MB of online space is used.
 function AccountSection({ flash }: { flash: (t: string) => void }) {
   const acc = useAccount()
-  const [email, setEmail] = useState('')
-  const [sent, setSent] = useState('')
-  const [busy, setBusy] = useState(false)
-  if (TEST_SIGNIN || acc.state === 'off' || !acc.userId) return null
-  if (!acc.userId)
-    return (
-      <Section title="Online">
-        <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
-          Sign in to keep your shows online. They sync to your other devices and your share links open for anyone. Demo shows stay on this phone.
-        </p>
-        {sent ? (
-          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
-            Check <b>{sent}</b> and tap the link in the email. Open it in this same browser. Nothing there? Check spam, or{' '}
-            <button className="link" style={{ color: 'var(--accent)', fontWeight: 600 }} onClick={() => setSent('')}>
-              try again
-            </button>
-            .
-          </p>
-        ) : (
-          <>
-            <input className="input" type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <button
-              className="pill"
-              disabled={busy || !/.+@.+\..+/.test(email)}
-              onClick={async () => {
-                setBusy(true)
-                try {
-                  await sendSignInLink(email)
-                  setSent(email.trim())
-                } catch (e) {
-                  flash((e as Error).message || 'Couldn’t send the link')
-                } finally {
-                  setBusy(false)
-                }
-              }}
-            >
-              {busy ? 'Sending…' : 'Email me a sign-in link'}
-            </button>
-          </>
-        )}
-      </Section>
-    )
+  useEffect(() => {
+    void refreshUsage()
+  }, [acc.userId])
+  if (acc.state === 'off' || !acc.userId) return null
   const label = acc.state === 'syncing' ? 'Syncing…' : acc.state === 'offline' ? 'Offline, will retry' : acc.pending ? `${acc.pending} changes waiting` : 'All saved online'
+  const mb = (b: number) => (b / 1048576).toFixed(b < 10 * 1048576 ? 1 : 0)
+  const used = acc.used ?? 0
+  const share = Math.min(1, used / LIMITS.total)
+  const full = used >= LIMITS.total * 0.9
   return (
     <Section title="Online">
       <div className="row between" style={{ gap: 10 }}>
-        <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-          <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{acc.email}</span>
-          <span className="mono muted" style={{ fontSize: 11 }}>
-            <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: 4, marginRight: 6, background: acc.state === 'offline' ? '#C46B6B' : acc.state === 'syncing' || acc.pending ? '#C9A24A' : '#4F9A8E' }} />
-            {label}
-          </span>
+        <span className="mono muted" style={{ fontSize: 11 }}>
+          <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: 4, marginRight: 6, background: acc.state === 'offline' ? '#C46B6B' : acc.state === 'syncing' || acc.pending ? '#C9A24A' : '#4F9A8E' }} />
+          {label}
         </span>
-        <button className="pill soft" style={{ flexShrink: 0 }} onClick={() => void pull().then(() => flash('Up to date'))}>
+        <button className="chip" onClick={() => void pull().then(() => flash('Up to date'))}>
           Sync now
         </button>
       </div>
+      <div className="space-meter" role="meter" aria-valuemin={0} aria-valuemax={LIMITS.total} aria-valuenow={used} aria-label="Online space used">
+        <span style={{ width: `${share * 100}%`, background: full ? 'var(--accent)' : undefined }} />
+      </div>
+      <div className="row between mono muted" style={{ fontSize: 11 }}>
+        <span>{acc.used == null ? 'Checking space…' : `${mb(used)} of ${mb(LIMITS.total)} MB used`}</span>
+        <span>{mb(LIMITS.file)} MB a file</span>
+      </div>
+      {acc.held > 0 && (
+        <div className="row between" style={{ gap: 10 }}>
+          <span style={{ fontSize: 13, lineHeight: 1.45 }}>
+            {acc.held === 1 ? '1 recording is' : `${acc.held} recordings are`} only on this phone because {acc.held === 1 ? 'it' : 'they'} didn’t fit online. Delete old versions or memos to make room, then try again.
+          </span>
+          <button className="chip" style={{ flexShrink: 0 }} onClick={() => (retryHeld(), flash('Trying again'))}>
+            Try again
+          </button>
+        </div>
+      )}
+      <span className="muted" style={{ fontSize: 12, lineHeight: 1.45 }}>
+        Audio is made smaller before it goes online (about half a MB a minute). The full-quality file stays on this phone.
+      </span>
     </Section>
   )
 }
@@ -253,37 +235,7 @@ function DeleteAccount({ flash }: { flash: (t: string) => void }) {
 
 // Always at the top of the You page: who you are, and the ways out.
 function AccountControls({ flash }: { flash: (t: string) => void }) {
-  if (TEST_SIGNIN) return <TestAccountControls />
   return <RealAccountControls flash={flash} />
-}
-
-// Test mode: a pretend account kept on this phone. Delete sends testers back to onboarding.
-function TestAccountControls() {
-  const email = useTestAccount()
-  return (
-    <Section title="Account">
-      {email ? (
-        <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{email}</span>
-      ) : (
-        <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
-          You’re not signed in.
-        </p>
-      )}
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        {!email && (
-          <button className="pill" onClick={openSignUp}>
-            Sign in or create account
-          </button>
-        )}
-        <button className="pill soft" style={{ color: '#E8542A' }} onClick={testDeleteAccount}>
-          Delete account
-        </button>
-      </div>
-      <span className="muted mono" style={{ fontSize: 11 }}>
-        Test mode: sign-in is pretend and Delete account removes nothing. It takes you back to the welcome screens.
-      </span>
-    </Section>
-  )
 }
 
 function RealAccountControls({ flash }: { flash: (t: string) => void }) {

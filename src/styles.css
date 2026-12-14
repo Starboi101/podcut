@@ -3141,3 +3141,7 @@ button:active .edit-mark {
   min-width: 0;
   text-align: left;
 }
+
+/* Online space used (You page) */
+.space-meter { height: 6px; border-radius: 3px; background: var(--soft); overflow: hidden; }
+.space-meter > span { display: block; height: 100%; border-radius: 3px; background: var(--ink); transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }

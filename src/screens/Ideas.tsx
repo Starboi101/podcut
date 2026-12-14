@@ -10,7 +10,7 @@ import { useToast } from '../components/Toast'
 import { Wave } from '../components/Wave'
 import { startRecording, type Recording } from '../lib/audio'
 import { wordsOf } from '../lib/kinds'
-import { audioUrl, deleteIdea, getAudio, putAudio, saveEpisode, saveIdea, useData } from '../lib/store'
+import { audioRoom, audioUrl, deleteIdea, getAudio, putAudio, saveEpisode, saveIdea, useData } from '../lib/store'
 import type { Idea } from '../lib/types'
 import { usePlayer } from '../lib/usePlayer'
 import { boardUrl, fmt, haptic, initials, plural, uid, when } from '../lib/util'
@@ -58,6 +58,8 @@ export default function Ideas() {
   const toggleRec = async () => {
     haptic()
     if (!recording) {
+      const full = audioRoom(60)
+      if (full) return flash(full)
       try {
         player.pause()
         rec.current = await startRecording()

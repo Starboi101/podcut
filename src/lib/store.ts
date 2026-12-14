@@ -7,6 +7,7 @@
 import { createStore, get, set, del } from 'idb-keyval'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import * as cloud from './cloud'
+import { compressVoice, smallSize } from './compress'
 import type { Episode, Idea, IdeaNote, Kind, Member, Note, Show, Version } from './types'
 import { uid } from './util'
 
@@ -197,10 +198,11 @@ export const deleteNote = (id: string) => remove('notes', id)
 
 // ---- Audio files -------------------------------------------------------------
 
-export async function putAudio(blob: Blob) {
+/** Keep an audio file. `local` files (the demo) never go online. */
+export async function putAudio(blob: Blob, opts: { local?: boolean } = {}) {
   const key = uid(16)
   await set(key, blob, audio)
-  if (signedIn()) {
+  if (signedIn() && !opts.local) {
     outbox.audio.push(key)
     saveOutbox()
   }
@@ -226,6 +228,10 @@ export async function getAudio(key: string) {
 
 export async function deleteAudio(key: string) {
   await del(key, audio)
+  if (outbox.held.includes(key)) {
+    outbox.held = outbox.held.filter((k) => k !== key)
+    saveOutbox()
+  }
   if (signedIn()) {
     outbox.audioDel.push(key)
     saveOutbox()
@@ -266,13 +272,41 @@ interface Outbox {
   dels: string[]
   audio: string[]
   audioDel: string[]
+  held: string[] // audio that didn't fit online: stays on this phone until there's room
 }
 const OUTBOX = 'podcut.outbox'
-const outbox: Outbox = { ups: {}, dels: [], audio: [], audioDel: [], ...JSON.parse(localStorage.getItem(OUTBOX) ?? '{}') }
+const outbox: Outbox = { ups: {}, dels: [], audio: [], audioDel: [], held: [], ...JSON.parse(localStorage.getItem(OUTBOX) ?? '{}') }
+const counts = () => ({ pending: Object.keys(outbox.ups).length + outbox.dels.length + outbox.audio.length, held: outbox.held.length })
 const saveOutbox = () => {
   localStorage.setItem(OUTBOX, JSON.stringify(outbox))
-  cloud.setAccount({ pending: Object.keys(outbox.ups).length + outbox.dels.length + outbox.audio.length })
+  cloud.setAccount(counts())
   scheduleFlush()
+}
+
+// ---- Online storage room (tester limits) -----------------------------------------
+
+/** Why new audio of about this many seconds can't go online, or null if it fits.
+ *  Signed-out: always fits (it stays on the phone). */
+export function audioRoom(secs = 0): string | null {
+  if (!signedIn()) return null
+  const { used } = cloud.getAccount()
+  const size = smallSize(secs)
+  if (size > cloud.LIMITS.file) return `That’s too long to keep online. Each file can be up to ${Math.floor(cloud.LIMITS.file / smallSize(60))} minutes.`
+  if (used != null && used + size > cloud.LIMITS.total) return 'Your 50 MB of online space is full. Delete an old version or memo to make room.'
+  return null
+}
+
+export async function refreshUsage() {
+  if (!signedIn()) return
+  const used = await cloud.storageUsed()
+  if (used != null) cloud.setAccount({ used })
+}
+
+/** Try the files kept on this phone again (after making room). */
+export function retryHeld() {
+  for (const k of outbox.held) if (!outbox.audio.includes(k)) outbox.audio.push(k)
+  outbox.held = []
+  saveOutbox()
 }
 const signedIn = () => !!cloud.getAccount().userId
 
@@ -312,17 +346,32 @@ async function flush() {
   flushing = (async () => {
     try {
       cloud.setAccount({ state: 'syncing' })
-      for (const key of [...outbox.audio]) {
-        const blob = await get<Blob>(key, audio)
-        if (blob) await cloud.uploadAudio(key, blob)
-        outbox.audio = outbox.audio.filter((k) => k !== key)
-        saveOutboxQuiet()
-      }
+      // Deletes first, so they free room for what's waiting to go up.
       for (const key of [...outbox.audioDel]) {
         await cloud.removeAudio(key)
         outbox.audioDel = outbox.audioDel.filter((k) => k !== key)
         saveOutboxQuiet()
       }
+      for (const key of [...outbox.audio]) {
+        const blob = await get<Blob>(key, audio)
+        if (blob) {
+          let small = blob
+          try {
+            small = await compressVoice(blob)
+          } catch {
+            // This browser couldn't make it smaller: send it as it is if it fits.
+          }
+          try {
+            await cloud.uploadAudio(key, small)
+          } catch (e) {
+            if (!(e instanceof cloud.TooBig)) throw e
+            if (!outbox.held.includes(key)) outbox.held.push(key)
+          }
+        }
+        outbox.audio = outbox.audio.filter((k) => k !== key)
+        saveOutboxQuiet()
+      }
+      await refreshUsage()
       const ups = Object.entries(outbox.ups)
       const rows: cloud.Row[] = []
       for (const [id, c] of ups) {
@@ -346,7 +395,7 @@ async function flush() {
 }
 const saveOutboxQuiet = () => {
   localStorage.setItem(OUTBOX, JSON.stringify(outbox))
-  cloud.setAccount({ pending: Object.keys(outbox.ups).length + outbox.dels.length + outbox.audio.length })
+  cloud.setAccount(counts())
 }
 
 // Bring this phone up to date: the cloud wins, except for changes not yet sent
@@ -384,7 +433,7 @@ async function adopt(userId: string) {
     const next = { ...data }
     for (const c of COLLS) (next[c] as unknown[]) = (data[c] as { id: string }[]).filter((x) => localOnly(c, x, demo))
     data = next
-    Object.assign(outbox, { ups: {}, dels: [], audio: [], audioDel: [] })
+    Object.assign(outbox, { ups: {}, dels: [], audio: [], audioDel: [], held: [] })
   }
   const old = data.me.id
   const swap = <T extends object>(x: T): T => {
@@ -413,6 +462,7 @@ async function signedInAs(session: { user: { id: string; email?: string } }) {
   const id = session.user.id
   cloud.setAccount({ userId: id, email: session.user.email ?? null })
   if (localStorage.getItem('podcut.cloudUser') !== id || data.me.id !== id) await adopt(id)
+  void refreshUsage()
   await pull()
 }
 
@@ -422,7 +472,7 @@ async function startCloud() {
   started = true
   cloud.sb.auth.onAuthStateChange((event, session) => {
     if (event === 'SIGNED_IN' && session && cloud.getAccount().userId !== session.user.id) void signedInAs(session)
-    if (event === 'SIGNED_OUT') cloud.setAccount({ state: 'signed-out', userId: null, email: null })
+    if (event === 'SIGNED_OUT') cloud.setAccount({ state: 'signed-out', userId: null, email: null, used: null })
   })
   const session = await cloud.currentSession()
   if (session) await signedInAs(session)

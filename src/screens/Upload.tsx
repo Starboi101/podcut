@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { analyse } from '../lib/audio'
 import { place } from '../lib/match'
-import { putAudio, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
+import { audioRoom, putAudio, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
 import { parseTranscript } from '../lib/transcript'
 import { canTranscribe, transcribeVersion, useTranscribeJob } from '../lib/transcribe'
 import type { Version } from '../lib/types'
@@ -36,6 +36,7 @@ export default function Upload() {
   const [auto, setAuto] = useState(canTranscribe())
   const [txId, setTxId] = useState<string | undefined>()
   const [txErr, setTxErr] = useState('')
+  const [roomErr, setRoomErr] = useState('')
   const job = useTranscribeJob(txId)
   const skip = useRef<() => void>(() => {})
   const made: Version | null = d.versions.find((v) => v.id === madeId) ?? null
@@ -51,10 +52,18 @@ export default function Upload() {
     if (!file) return
     haptic()
     setStep('work')
-    setProgress({ label: 'Saving the audio on this phone', pct: 20 })
-    const audioKey = await putAudio(file)
-    setProgress({ label: 'Reading the waveform', pct: 55 })
+    setRoomErr('')
+    setProgress({ label: 'Reading the waveform', pct: 20 })
     const { duration, peaks } = await analyse(file)
+    // Signed in with the online space full (or a file too long): stop here.
+    const full = audioRoom(duration)
+    if (full) {
+      setRoomErr(full)
+      setStep('pick')
+      return
+    }
+    setProgress({ label: 'Saving the audio', pct: 55 })
+    const audioKey = await putAudio(file)
     const pasted = pasteOpen && paste.trim()
     setProgress({ label: pasted ? 'Lining up the transcript' : 'Finishing up', pct: 85 })
     const v: Version = {
@@ -211,6 +220,11 @@ export default function Upload() {
                     </div>
                     {pasteOpen && <textarea className="input mono rise" rows={6} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'0:00 HOST: The first time I heard the tape…\n0:42 GUEST: My mother kept that radio on…'} style={{ background: '#fff' }} />}
                   </div>
+                  {roomErr && (
+                    <p className="rise" role="alert" style={{ margin: 0, fontSize: 13, lineHeight: 1.45, color: 'var(--accent)' }}>
+                      {roomErr}
+                    </p>
+                  )}
                   <button className="pill rise" onClick={start}>
                     Upload v{nextNum}
                   </button>

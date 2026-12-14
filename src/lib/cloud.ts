@@ -15,6 +15,9 @@ export const publicKey = KEY
 
 export const sb = URL && KEY ? createClient(URL, KEY, { auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true } }) : null
 
+// Tester limits, also enforced by Supabase (bucket size limit + upload policy).
+export const LIMITS = { total: 50 * 1024 * 1024, file: 20 * 1024 * 1024 }
+
 export type Coll = 'shows' | 'members' | 'episodes' | 'ideas' | 'versions' | 'notes'
 export interface Row {
   id: string
@@ -31,8 +34,10 @@ export interface Account {
   userId: string | null
   pending: number // changes waiting to upload
   lastSync: number | null
+  used: number | null // bytes of audio stored online
+  held: number // audio files kept on this phone only because they didn't fit
 }
-let account: Account = { state: sb ? 'signed-out' : 'off', email: null, userId: null, pending: 0, lastSync: null }
+let account: Account = { state: sb ? 'signed-out' : 'off', email: null, userId: null, pending: 0, lastSync: null, used: null, held: 0 }
 const subs = new Set<() => void>()
 export function setAccount(patch: Partial<Account>) {
   account = { ...account, ...patch }
@@ -54,13 +59,31 @@ export async function currentSession(): Promise<Session | null> {
   return data.session
 }
 
-// The app's own address, so the sign-in link comes back here (GitHub Pages or Vercel).
-const home = () => window.location.origin + window.location.pathname
-
-export async function sendSignInLink(email: string) {
+// Email and password, no confirmation email (switched off in Supabase while
+// podcut is being tested). Signs in, or makes the account if it's new.
+export async function signInWithPassword(email: string, password: string): Promise<'in' | 'confirm'> {
   if (!sb) throw new Error('Online storage is not set up')
-  const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: home(), shouldCreateUser: true } })
-  if (error) throw error
+  const e = email.trim().toLowerCase()
+  const first = await sb.auth.signInWithPassword({ email: e, password })
+  if (!first.error) return 'in'
+  if (!/invalid login credentials/i.test(first.error.message)) throw friendly(first.error)
+  // No account with that email and password: try making one.
+  // If confirmation is ever switched on, the email link comes back to this same app.
+  const made = await sb.auth.signUp({ email: e, password, options: { emailRedirectTo: window.location.origin + window.location.pathname } })
+  if (made.error) throw friendly(made.error)
+  // signUp hands back a user with no identities when the email is already taken.
+  if (made.data.user && !made.data.user.identities?.length) throw new Error('That email has an account already. Check the password.')
+  return made.data.session ? 'in' : 'confirm'
+}
+
+function friendly(e: { message: string }) {
+  const m = e.message
+  if (/password should be at least/i.test(m)) return new Error('Use at least 6 characters for the password.')
+  if (/already registered/i.test(m)) return new Error('That email has an account already. Check the password.')
+  if (/email not confirmed/i.test(m)) return new Error('This email still needs confirming. Look for the email from Supabase.')
+  if (/rate limit|too many/i.test(m)) return new Error('Too many tries. Wait a minute and try again.')
+  if (/fetch|network/i.test(m)) return new Error('No connection. Try again when you’re online.')
+  return new Error(m)
 }
 
 export async function signOut() {
@@ -138,10 +161,26 @@ export async function addIdeaNote(slug: string, ideaId: string, note: Record<str
 
 const path = (key: string) => `a/${key}`
 
+// Why an upload didn't go: it's over the limits (keep it on the phone), or
+// something else (try again later).
+export class TooBig extends Error {}
+
 export async function uploadAudio(key: string, blob: Blob) {
   if (!sb) return
-  const { error } = await sb.storage.from('audio').upload(path(key), blob, { upsert: true, contentType: blob.type || 'audio/mpeg' })
-  if (error && !/exists/i.test(error.message)) throw error
+  if (blob.size > LIMITS.file) throw new TooBig('file')
+  const type = blob.type && blob.type.startsWith('audio/') ? blob.type.split(';')[0]! : 'audio/mpeg'
+  const { error } = await sb.storage.from('audio').upload(path(key), blob, { upsert: false, contentType: type })
+  if (!error || /exists|duplicate/i.test(error.message)) return
+  const status = Number((error as { statusCode?: string | number }).statusCode ?? 0)
+  if (/storage_full|row-level security|exceeded the maximum|too large|payload/i.test(error.message) || status === 413) throw new TooBig(error.message)
+  throw error
+}
+
+export async function storageUsed(): Promise<number | null> {
+  if (!sb) return null
+  const { data, error } = await sb.rpc('my_storage_used')
+  if (error) return null
+  return Number(data ?? 0)
 }
 
 export async function removeAudio(key: string) {
