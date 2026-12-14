@@ -3012,3 +3012,132 @@ button.er-chip:active {
   border-radius: 16px;
   background: var(--card);
 }
+
+/* ---- Edit and move marks ------------------------------------------------------ */
+.edit-mark {
+  --edit-mark-bg: var(--accent-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--edit-mark-bg);
+  color: var(--accent);
+  vertical-align: middle;
+  transition: transform 0.35s var(--bounce);
+}
+.edit-mark.dark {
+  --edit-mark-bg: var(--accent);
+  color: #fff;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.edit-mark .em-ink {
+  stroke-dasharray: 8;
+  stroke-dashoffset: 8;
+  animation: em-ink 0.7s 0.35s var(--spring) forwards;
+}
+@keyframes em-ink {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+button:active .edit-mark {
+  transform: rotate(-12deg) scale(0.92);
+}
+.title-btn {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+  text-align: left;
+  max-width: 100%;
+}
+.title-btn .edit-mark {
+  margin-left: 0.3em;
+  vertical-align: 0.12em;
+}
+.cover-btn {
+  position: relative;
+  flex-shrink: 0;
+  border-radius: 14px;
+  transition: transform 0.35s var(--bounce);
+}
+.cover-btn:active {
+  transform: scale(0.96);
+}
+.cover-btn .edit-mark {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+}
+.where-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 9px 0 8px;
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.where-btn b {
+  color: var(--ink);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.where-move {
+  font-style: normal;
+  color: var(--accent);
+  font-weight: 600;
+  padding-left: 2px;
+}
+.where-btn .hop-mark {
+  flex-shrink: 0;
+  color: var(--ink);
+}
+.where-btn:active .hop-dot,
+.chip:active .hop-dot {
+  animation: hop 0.5s var(--spring);
+}
+@keyframes hop {
+  0% {
+    transform: translate(-9px, 4px);
+  }
+  60% {
+    transform: translate(-3px, -4px);
+  }
+  100% {
+    transform: none;
+  }
+}
+.chip.with-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.em-head {
+  margin: 4px 0 -6px;
+}
+.em-cover {
+  position: relative;
+  flex-shrink: 0;
+  border-radius: 9px;
+}
+.em-cover .edit-mark {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+}
+.show-card .show-card-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}

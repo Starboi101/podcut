@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { createShow, deleteEpisode, moveEpisode, moveEpisodeOut, saveEpisode, useData } from '../lib/store'
 import { kindOf, lower, wordsOf } from '../lib/kinds'
 import type { Episode, Stage } from '../lib/types'
 import { Cover } from './Cover'
 import { Icon } from './Icon'
+import { EditMark, HopMark } from './Marks'
 import { Sheet } from './Sheet'
 import { ShowSettings } from './ShowSettings'
 import { StageNav } from './StageNav'
@@ -25,22 +26,39 @@ export function EpisodeTop({ ep, stage, action }: { ep: Episode; stage: Stage; a
 export function EpisodeTitle({ ep, sub, size = 22, cover, children }: { ep: Episode; sub: string; size?: number; cover?: boolean; children?: React.ReactNode }) {
   const d = useData()
   const show = d.shows.find((s) => s.id === ep.showId)
-  const [open, setOpen] = useState(false)
+  const w = wordsOf(show)
+  // What's open: the piece's own sheet (optionally with the move list showing) or the show's settings.
+  const [open, setOpen] = useState<null | 'piece' | 'move' | 'show'>(null)
+  const grouped = !!show && !show.single
   return (
     <div style={{ display: 'flex', gap: 14, alignItems: 'flex-end' }}>
-      {cover && show && <Cover palette={show.palette} art={show.art} size={96} radius={14} label={initialsOf(show.name)} />}
+      {cover && show && (
+        <button
+          className="cover-btn"
+          onClick={() => setOpen(grouped ? 'show' : 'piece')}
+          aria-label={grouped ? `${show.name}: change cover, name and description` : `${ep.title}: rename, move or delete`}
+        >
+          <Cover palette={show.palette} art={show.art} size={96} radius={14} label={initialsOf(show.name)} />
+          <EditMark size={24} onDark />
+        </button>
+      )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, flex: 1 }}>
-        <div className="muted" style={{ fontSize: 12, fontWeight: 500 }}>
-          {show?.single ? wordsOf(show).label : show?.name} · {sub}
-        </div>
-        <button onClick={() => setOpen(true)} style={{ textAlign: 'left' }} aria-label={`${ep.title}. Rename or delete`}>
+        <button className="where-btn" onClick={() => setOpen('move')} aria-label={`${grouped ? `In ${show?.name}` : 'On its own'}. Move it`}>
+          <HopMark />
+          {grouped ? <b>{show?.name}</b> : <b>{`A single ${lower(w.item)}`}</b>}
+          <span>· {sub}</span>
+          <i className="where-move">move</i>
+        </button>
+        <button className="title-btn" onClick={() => setOpen('piece')} aria-label={`${ep.title}. Rename, move or delete`}>
           <h1 className="serif" style={{ margin: 0, fontSize: size, lineHeight: 1.15 }}>
             {ep.title}
+            <EditMark size={Math.round(Math.max(18, size * 0.78))} />
           </h1>
         </button>
         {children}
       </div>
-      <EpisodeMenu ep={ep} open={open} onClose={() => setOpen(false)} />
+      <EpisodeMenu ep={ep} open={open === 'piece' || open === 'move'} startMoving={open === 'move'} onClose={() => setOpen(null)} />
+      <ShowSettings show={show} open={open === 'show'} onClose={() => setOpen(null)} />
     </div>
   )
 }
@@ -52,7 +70,7 @@ const initialsOf = (s: string) =>
     .map((w) => w[0]?.toUpperCase() ?? '')
     .join('')
 
-function EpisodeMenu({ ep, open, onClose }: { ep: Episode; open: boolean; onClose: () => void }) {
+function EpisodeMenu({ ep, open, startMoving, onClose }: { ep: Episode; open: boolean; startMoving?: boolean; onClose: () => void }) {
   const nav = useNavigate()
   const d = useData()
   const show = d.shows.find((s) => s.id === ep.showId)
@@ -62,6 +80,13 @@ function EpisodeMenu({ ep, open, onClose }: { ep: Episode; open: boolean; onClos
   const [moving, setMoving] = useState(false)
   const [newGroup, setNewGroup] = useState<string | null>(null)
   const [settings, setSettings] = useState(false)
+  // Each time the sheet opens, show the move list if it was opened for moving.
+  useEffect(() => {
+    if (!open) return
+    setMoving(!!startMoving)
+    setTitle(ep.title)
+    setSure(false)
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   // Groups it can go into: same kind first, then the rest.
   const groups = d.shows.filter((s) => !s.single && s.id !== ep.showId).sort((a, b) => Number(kindOf(b) === kindOf(show)) - Number(kindOf(a) === kindOf(show)))
   const into = async (showId: string, name: string) => {
@@ -88,9 +113,17 @@ function EpisodeMenu({ ep, open, onClose }: { ep: Episode; open: boolean; onClos
           Save
         </button>
 
+        <h3 className="eyebrow em-head">WHERE IT LIVES</h3>
         <div className="em-group">
           <span className="em-where">
-            <Cover palette={show?.palette ?? 0} art={show?.art} size={34} radius={9} />
+            {show && !show.single ? (
+              <button className="em-cover" onClick={() => setSettings(true)} aria-label={`${show.name}: change cover, name and description`}>
+                <Cover palette={show.palette} art={show.art} size={34} radius={9} />
+                <EditMark size={16} onDark />
+              </button>
+            ) : (
+              <Cover palette={show?.palette ?? 0} art={show?.art} size={34} radius={9} />
+            )}
             <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
               <span className="mono muted" style={{ fontSize: 10 }}>
                 {show?.single ? 'ON ITS OWN' : `IN ${w.group.toUpperCase()}`}
@@ -100,17 +133,22 @@ function EpisodeMenu({ ep, open, onClose }: { ep: Episode; open: boolean; onClos
           </span>
           <span className="row" style={{ gap: 6 }}>
             {show && !show.single && (
-              <button className="chip sm" onClick={() => setSettings(true)}>
-                Settings
+              <button className="chip sm with-mark" onClick={() => setSettings(true)} aria-label={`${w.group} settings: cover, name, description`}>
+                <EditMark size={16} />
+                Cover
               </button>
             )}
-            <button className="chip sm" aria-expanded={moving} onClick={() => setMoving(!moving)}>
+            <button className="chip sm with-mark" aria-expanded={moving} aria-pressed={moving} onClick={() => setMoving(!moving)}>
+              <HopMark />
               {show?.single ? 'Move into…' : 'Move'}
             </button>
           </span>
         </div>
         {moving && (
           <div className="em-move rise">
+            <span className="mono muted" style={{ fontSize: 10, padding: '4px 8px 2px' }}>
+              MOVE THIS {w.item.toUpperCase()} INTO
+            </span>
             {groups.map((g) => (
               <button key={g.id} className="em-dest" onClick={() => into(g.id, g.name)}>
                 <Cover palette={g.palette} art={g.art} size={30} radius={8} />
