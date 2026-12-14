@@ -8,6 +8,7 @@ import { createStore, get, set, del } from 'idb-keyval'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import * as cloud from './cloud'
 import * as teams from './teams'
+import { exampleAudio } from './audio'
 import { compressVoice, smallSize } from './compress'
 import type { Episode, Idea, IdeaNote, Kind, Member, Note, Show, Version } from './types'
 import { uid } from './util'
@@ -73,8 +74,8 @@ async function write<C extends Coll>(c: C, list: Data[C], changed: { id: string 
   await set(c, list, records)
   // Tell the cloud: removed items are deleted, changed ones uploaded.
   const keep = new Set((list as { id: string }[]).map((x) => x.id))
-  for (const x of before) if (!keep.has(x.id)) queue({ del: x.id }, c, x)
-  for (const x of changed) queue({ up: x.id, coll: c }, c, x)
+  for (const x of before) if (!keep.has(x.id)) queue({ del: x.id })
+  for (const x of changed) queue({ up: x.id, coll: c })
 }
 
 async function upsert<C extends Coll>(c: C, item: Data[C][number]) {
@@ -255,10 +256,30 @@ export async function putAudio(blob: Blob, opts: { local?: boolean } = {}) {
   return key
 }
 
+// Demo audio is a generated tone, so its key is its recipe: any phone (yours,
+// or a teammate's) makes the same sound from it. It never goes online and
+// doesn't count against anyone's storage.
+const DEMO = 'demo~'
+const isDemoAudio = (key: string) => key.startsWith(DEMO)
+export async function demoAudioKey(secs: number, seed: number, quiet: number[] = []) {
+  const key = `${DEMO}${secs}~${seed}~${quiet.join('_')}`
+  if (!(await get(key, audio))) await set(key, exampleAudio(secs, seed, quiet), audio)
+  return key
+}
+function makeDemoAudio(key: string) {
+  const [secs, seed, quiet] = key.slice(DEMO.length).split('~')
+  return exampleAudio(Number(secs), Number(seed), quiet ? quiet.split('_').map(Number) : [])
+}
+
 // From this device, or downloaded once from the cloud and kept.
 export async function getAudio(key: string) {
   const local = await get<Blob>(key, audio)
   if (local) return local
+  if (isDemoAudio(key)) {
+    const blob = makeDemoAudio(key)
+    await set(key, blob, audio)
+    return blob
+  }
   const url = cloud.audioPublicUrl(key)
   if (!url) return undefined
   try {
@@ -273,6 +294,7 @@ export async function getAudio(key: string) {
 }
 
 export async function deleteAudio(key: string) {
+  if (isDemoAudio(key)) return // shared by every demo copy, and never online
   await del(key, audio)
   if (outbox.held.includes(key)) {
     outbox.held = outbox.held.filter((k) => k !== key)
@@ -289,7 +311,7 @@ const urlCache = new Map<string, string>()
 export async function audioUrl(key: string) {
   const hit = urlCache.get(key)
   if (hit) return hit
-  const blob = await get<Blob>(key, audio)
+  const blob = (await get<Blob>(key, audio)) ?? (isDemoAudio(key) ? await getAudio(key) : undefined)
   if (!blob) return cloud.audioPublicUrl(key)
   const url = URL.createObjectURL(blob)
   urlCache.set(key, url)
@@ -363,19 +385,8 @@ export function retryHeld() {
 }
 const signedIn = () => !!cloud.getAccount().userId
 
-// The demo shows never leave this phone.
-const demoIds = () => new Set<string>(JSON.parse(localStorage.getItem('podcut.demoShows') ?? '[]'))
-function localOnly(c: Coll, x: { id: string }, demo = demoIds()) {
-  if (!demo.size) return false
-  const r = x as unknown as Record<string, string>
-  if (c === 'shows') return demo.has(x.id)
-  if (r.showId) return demo.has(r.showId)
-  const ep = data.episodes.find((e) => e.id === r.episodeId)
-  return !!ep && demo.has(ep.showId)
-}
-
-function queue(op: { up: string; coll: Coll } | { del: string }, c: Coll, x: { id: string }) {
-  if (!signedIn() || localOnly(c, x)) return
+function queue(op: { up: string; coll: Coll } | { del: string }) {
+  if (!signedIn()) return
   if ('up' in op) {
     outbox.ups[op.up] = op.coll
     outbox.dels = outbox.dels.filter((id) => id !== op.up)
@@ -454,19 +465,17 @@ const saveOutboxQuiet = () => {
   cloud.setAccount(counts())
 }
 
-// Bring this phone up to date: the cloud wins, except for changes not yet sent
-// and the demo shows.
+// Bring this phone up to date: the cloud wins, except for changes not yet sent.
 export async function pull() {
   if (!signedIn()) return
   await flush()
   try {
     cloud.setAccount({ state: 'syncing' })
     const rows = await cloud.pullRows()
-    const demo = demoIds()
     const next = { ...data }
     for (const c of COLLS) {
       const fromCloud = rows.filter((r) => r.coll === c).map((r) => r.data as unknown as { id: string })
-      const local = (data[c] as { id: string }[]).filter((x) => localOnly(c, x, demo) || outbox.ups[x.id])
+      const local = (data[c] as { id: string }[]).filter((x) => outbox.ups[x.id])
       const localIds = new Set(local.map((x) => x.id))
       ;(next[c] as unknown[]) = [...fromCloud.filter((x) => !localIds.has(x.id) && !outbox.dels.includes(x.id)), ...local]
     }
@@ -484,10 +493,9 @@ async function adopt(userId: string) {
   const prev = localStorage.getItem('podcut.cloudUser')
   if (prev && prev !== userId) {
     // A different account was used here before: its shows live in its own
-    // cloud, so start this one from its cloud (keeping only the demo).
-    const demo = demoIds()
+    // cloud, so start this one from its cloud.
     const next = { ...data }
-    for (const c of COLLS) (next[c] as unknown[]) = (data[c] as { id: string }[]).filter((x) => localOnly(c, x, demo))
+    for (const c of COLLS) (next[c] as unknown[]) = []
     data = next
     Object.assign(outbox, { ups: {}, dels: [], audio: [], audioDel: [], held: [] })
   }
@@ -502,22 +510,72 @@ async function adopt(userId: string) {
   emit()
   await set('me', data.me, records)
   for (const c of COLLS) await set(c, data[c], records)
-  const demo = demoIds()
+  // The demo is sent by syncDemo, which first checks for a copy already online.
+  const isDemo = inShows(data.shows.filter((s) => s.demo).map((s) => s.id))
   for (const c of COLLS)
     for (const x of data[c] as { id: string }[]) {
-      if (localOnly(c, x, demo)) continue
+      if (isDemo(c, x)) continue
       outbox.ups[x.id] = c
       const key = (x as { audioKey?: string | null }).audioKey
-      if (key && !outbox.audio.includes(key)) outbox.audio.push(key)
+      if (key && !isDemoAudio(key) && !outbox.audio.includes(key)) outbox.audio.push(key)
     }
   localStorage.setItem('podcut.cloudUser', userId)
   saveOutbox()
 }
 
+/** Is this record part of these shows (the show, its pieces, or anything on them)? */
+function inShows(ids: string[]) {
+  const showIds = new Set(ids)
+  const epIds = new Set(data.episodes.filter((e) => showIds.has(e.showId)).map((e) => e.id))
+  return (c: Coll, x: { id: string }) => {
+    const r = x as unknown as Record<string, string>
+    return c === 'shows' ? showIds.has(x.id) : c === 'episodes' ? epIds.has(x.id) : showIds.has(r.showId) || epIds.has(r.episodeId)
+  }
+}
+
+// The demo goes online with your account, so you can invite people to it. One
+// copy per account: a phone that made its own demo before you signed in drops
+// it in favour of the one already online. A demo made while the app was still
+// signing in gets sent up here too.
+async function syncDemo() {
+  const mine = data.shows.filter((s) => s.demo)
+  const stamp = mine.map((s) => s.id).sort().join()
+  if (!mine.length || localStorage.getItem('podcut.demoSynced') === stamp) return
+  const rows = await cloud.pullRows()
+  const online = new Set(rows.map((r) => r.id))
+  const onlineDemo = rows.some((r) => r.coll === 'shows' && (r.data as { demo?: boolean }).demo)
+  const fresh = mine.filter((s) => !online.has(s.id))
+  if (!fresh.length) return localStorage.setItem('podcut.demoSynced', stamp)
+  const isFresh = inShows(fresh.map((s) => s.id))
+  if (onlineDemo) {
+    // Already have a demo online: forget this phone's extra copy.
+    const next = { ...data }
+    for (const c of COLLS) {
+      ;(next[c] as unknown[]) = (data[c] as { id: string }[]).filter((x) => !isFresh(c, x))
+      for (const x of data[c] as { id: string }[]) if (isFresh(c, x)) delete outbox.ups[x.id]
+    }
+    data = next
+    emit()
+    for (const c of COLLS) await set(c, data[c], records)
+    localStorage.removeItem('podcut.demoShows')
+  } else {
+    for (const c of COLLS) for (const x of data[c] as { id: string }[]) if (isFresh(c, x)) outbox.ups[x.id] = c
+  }
+  saveOutbox()
+}
+
+// Settles once the app knows who's signed in on open (and has taken over this
+// phone's work for them), so the demo is made under the right account.
+let settle: () => void = () => {}
+const settled = new Promise<void>((r) => (settle = r))
+export const accountSettled = () => Promise.race([settled, new Promise<void>((r) => setTimeout(r, 5000))])
+
 async function signedInAs(session: { user: { id: string; email?: string } }) {
   const id = session.user.id
   cloud.setAccount({ userId: id, email: session.user.email ?? null })
   if (localStorage.getItem('podcut.cloudUser') !== id || data.me.id !== id) await adopt(id)
+  settle()
+  await syncDemo().catch(() => {})
   void refreshUsage()
   teams.watchTeams(id)
   await pull()
@@ -529,6 +587,7 @@ teams.whenRemoteChanges(() => void pull())
 
 let started = false
 async function startCloud() {
+  if (!cloud.sb) settle()
   if (started || !cloud.sb) return
   started = true
   cloud.sb.auth.onAuthStateChange((event, session) => {
@@ -540,6 +599,7 @@ async function startCloud() {
   })
   const session = await cloud.currentSession()
   if (session) await signedInAs(session)
+  else settle()
   // Catch up when the app comes back to the front, and now and then.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return

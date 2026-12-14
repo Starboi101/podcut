@@ -8,7 +8,6 @@ import { TabBar, Constellation } from '../components/TabBar'
 import { useToast } from '../components/Toast'
 import { openSignUp } from './Onboarding'
 import { kindOf, lower, wordsOf } from '../lib/kinds'
-import { demoShowIds } from '../lib/sample'
 import { authorLabel, isMyNote, myName, syncNow, useData } from '../lib/store'
 import * as T from '../lib/teams'
 import type { Show } from '../lib/types'
@@ -517,9 +516,8 @@ function InviteSheet({ target, onClose, flash, onDone }: { target: { show?: stri
       setEmail('')
     }
   }
-  const demo = new Set(demoShowIds())
-  // Anything you own online can get a team. Notebooks stay private; the demo stays on this phone.
-  const mineOnline = d.shows.filter((s) => s.ownerId === d.me.id && !demo.has(s.id))
+  // Anything you own can get a team, the demo included. Notebooks stay private.
+  const mineOnline = d.shows.filter((s) => s.ownerId === d.me.id)
   const groups = mineOnline.filter((s) => !s.single && kindOf(s) !== 'ideas')
   const singles = mineOnline.filter((s) => s.single && kindOf(s) !== 'ideas')
   const notebooks = mineOnline.filter((s) => kindOf(s) === 'ideas')
@@ -564,7 +562,7 @@ function InviteSheet({ target, onClose, flash, onDone }: { target: { show?: stri
       </h2>
       {groups.length + singles.length === 0 ? (
         <p className="muted" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5 }}>
-          Make a show, series or piece of your own first. Demo work stays on this phone, so it can’t be shared.
+          Make a show, series or piece first, or add the demo from the Library, then invite people to it.
         </p>
       ) : (
         <>
