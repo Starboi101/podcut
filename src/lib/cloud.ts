@@ -167,6 +167,13 @@ export async function addListenerNote(slug: string, note: Record<string, unknown
   if (error) throw error
 }
 
+/** A team member's note on someone else's idea. */
+export async function addTeamIdeaNote(ideaId: string, note: Record<string, unknown>) {
+  if (!sb) throw new Error('offline')
+  const { error } = await sb.rpc('add_team_idea_note', { p_idea: ideaId, p_note: note })
+  if (error) throw error
+}
+
 export async function addIdeaNote(slug: string, ideaId: string, note: Record<string, unknown>) {
   if (!sb) throw new Error('offline')
   const { error } = await sb.rpc('add_idea_note', { p_slug: slug, p_idea: ideaId, p_note: note })
