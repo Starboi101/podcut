@@ -4,6 +4,7 @@
 // Studio paywall, and a short "You're rolling" ending. Shown once per device.
 
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { PRICES, setTestPlan } from '../lib/plans'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { signInWithPassword, useAccount } from '../lib/cloud'
 import { readJSON } from '../lib/util'
@@ -13,7 +14,7 @@ const DONE_KEY = 'podcut.onboarded'
 const STEP_KEY = 'podcut.onboardingStep'
 const EMAIL_KEY = 'podcut.onboardingEmail'
 const MAKING_KEY = 'podcut.making'
-const PLAN_KEY = 'podcut.plan' // 'free' | 'studio-test'. Test only: nothing is charged.
+const PLAN_KEY = 'podcut.plan' // 'free' | 'creator-test'. Test only: nothing is charged.
 
 // ---- Show / hide ------------------------------------------------------------
 
@@ -83,7 +84,7 @@ const KINDS: [string, string, string][] = [
   ['notes', 'Voice notes', 'ideas first'],
 ]
 const WORDS = ['Idea.', 'Rough cut.', 'Edit.', 'Share.']
-const PERKS = ['Unlimited versions on every link', 'Transcripts for every upload', 'Clips without the Audilio mark', 'Links anyone can open']
+const PERKS = ['Unlimited projects', '10 hours of transcripts a month', '20 social clips a month', '2 GB online, 3-hour recordings', 'Work with up to 3 people']
 
 function Onboarding() {
   const nav = useNavigate()
@@ -343,7 +344,7 @@ function Onboarding() {
         <div key="s3" className={scr}>
           <div className="ob-chip ob-mono ob-rise">TEST MODE · NO REAL PAYMENT</div>
           <div className="ob-pre ob-rise d1">Audilio</div>
-          <h1 className="ob-studio ob-rise d1">Studio</h1>
+          <h1 className="ob-studio ob-rise d1">Creator</h1>
           <div className="ob-perks">
             {PERKS.map((t, i) => (
               <div key={t} className="ob-perk">
@@ -358,8 +359,8 @@ function Onboarding() {
           <div className="ob-two ob-plans">
             {(
               [
-                ['year', 'Yearly · save 33%', '$39.99'],
-                ['month', 'Monthly', '$4.99'],
+                ['year', `Yearly · save ${PRICES.save}`, PRICES.year],
+                ['month', 'Monthly', PRICES.month],
               ] as const
             ).map(([id, t, p]) => (
               <button key={id} className={'ob-plan ob-tap' + (plan === id ? ' on' : '')} aria-pressed={plan === id} onClick={() => setPlan(id)}>
@@ -370,13 +371,26 @@ function Onboarding() {
           </div>
           <button
             className="ob-btn ob-orange ob-tap"
-            onClick={() => {
-              localStorage.setItem(PLAN_KEY, 'studio-test')
+            disabled={busy}
+            onClick={async () => {
+              setError('')
+              if (acc.userId) {
+                setBusy(true)
+                try {
+                  await setTestPlan('creator', plan)
+                } catch (e) {
+                  setError((e as Error).message)
+                  return
+                } finally {
+                  setBusy(false)
+                }
+              }
+              localStorage.setItem(PLAN_KEY, 'creator-test')
               setStudio(true)
               go(DONE)
             }}
           >
-            Start 7-day free trial
+            {busy ? 'Starting…' : 'Start Creator'}
           </button>
           <button
             className="ob-link ob-tap ob-strong"
@@ -388,7 +402,8 @@ function Onboarding() {
           >
             Continue free
           </button>
-          <p className="ob-fine ob-mono">Test only. Example prices. Nothing is charged.</p>
+          {error && step === PAYWALL && <p className="ob-fine">{error}</p>}
+          <p className="ob-fine ob-mono">Test only. Nothing is charged. Free: 1 project, 1 hour of transcripts.</p>
         </div>
       )}
 
@@ -404,7 +419,7 @@ function Onboarding() {
               rolling.
             </i>
           </h1>
-          <p className="ob-lead ob-rise d3">{studio ? 'Studio trial is on (test). Your first room is ready.' : 'You’re on Free. Studio waits in Settings whenever you want it.'}</p>
+          <p className="ob-lead ob-rise d3">{studio ? 'Creator is on (test). Your first room is ready.' : 'You’re on Free. Creator waits under You whenever you want it.'}</p>
           <div className="ob-grow" />
           <button
             className="ob-btn ob-black ob-tap ob-rise d4"

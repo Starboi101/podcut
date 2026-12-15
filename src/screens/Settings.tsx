@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { PlanMeters } from '../components/PlanMeters'
+import { usePlan } from '../lib/plans'
 import { Ghost } from '../components/Ghost'
 import { useBack } from '../lib/back'
 import { useEdgeBack } from '../lib/gestures'
@@ -7,7 +10,7 @@ import { useToast } from '../components/Toast'
 import { clearDemo, demoShowIds, loadExample } from '../lib/sample'
 import { listenerName, pull, refreshUsage, retryHeld, setMyName, useData, wipeDevice } from '../lib/store'
 import { openSignUp, replayOnboarding } from './Onboarding'
-import { LIMITS, deleteMyAccount, signOut, useAccount } from '../lib/cloud'
+import { deleteMyAccount, signOut, useAccount } from '../lib/cloud'
 
 export default function Settings() {
   const d = useData()
@@ -43,6 +46,7 @@ export default function Settings() {
         </header>
         <main className="scroll" style={{ padding: '8px 16px 60px', display: 'flex', flexDirection: 'column', gap: 18 }}>
           <AccountControls flash={flash} />
+          <PlanSection />
           <AccountSection flash={flash} />
 
           <Section title="You">
@@ -137,10 +141,6 @@ function AccountSection({ flash }: { flash: (t: string) => void }) {
   }, [acc.userId])
   if (acc.state === 'off' || !acc.userId) return null
   const label = acc.state === 'syncing' ? 'Syncing…' : acc.state === 'offline' ? 'Offline, will retry' : acc.pending ? `${acc.pending} changes waiting` : 'All saved online'
-  const mb = (b: number) => (b / 1048576).toFixed(b < 10 * 1048576 ? 1 : 0)
-  const used = acc.used ?? 0
-  const share = Math.min(1, used / LIMITS.total)
-  const full = used >= LIMITS.total * 0.9
   return (
     <Section title="Online">
       <div className="row between" style={{ gap: 10 }}>
@@ -151,13 +151,6 @@ function AccountSection({ flash }: { flash: (t: string) => void }) {
         <button className="chip" onClick={() => void pull().then(() => flash('Up to date'))}>
           Sync now
         </button>
-      </div>
-      <div className="space-meter" role="meter" aria-valuemin={0} aria-valuemax={LIMITS.total} aria-valuenow={used} aria-label="Online space used">
-        <span style={{ width: `${share * 100}%`, background: full ? 'var(--accent)' : undefined }} />
-      </div>
-      <div className="row between mono muted" style={{ fontSize: 11 }}>
-        <span>{acc.used == null ? 'Checking space…' : `${mb(used)} of ${mb(LIMITS.total)} MB used`}</span>
-        <span>{mb(LIMITS.file)} MB a file</span>
       </div>
       {acc.held > 0 && (
         <div className="row between" style={{ gap: 10 }}>
@@ -172,6 +165,30 @@ function AccountSection({ flash }: { flash: (t: string) => void }) {
       <span className="muted" style={{ fontSize: 12, lineHeight: 1.45 }}>
         Audio is made smaller before it goes online (about half a MB a minute). The full-quality file stays on this phone.
       </span>
+    </Section>
+  )
+}
+
+// Your plan and how much of it you've used, with the way to Plans.
+function PlanSection() {
+  const p = usePlan()
+  const nav = useNavigate()
+  return (
+    <Section title="Plan">
+      <div className="row between" style={{ gap: 10 }}>
+        <span className="row" style={{ gap: 8, alignItems: 'baseline' }}>
+          <span className="serif" style={{ fontSize: 22, fontWeight: 600 }}>
+            {p.plan === 'creator' ? 'Creator' : 'Free'}
+          </span>
+          <span className="mono muted" style={{ fontSize: 10.5 }}>
+            TEST
+          </span>
+        </span>
+        <button className={'chip sm' + (p.plan === 'free' ? ' plan-up' : '')} onClick={() => nav('/plans')}>
+          {p.plan === 'free' ? 'Upgrade' : 'See plans'}
+        </button>
+      </div>
+      <PlanMeters compact />
     </Section>
   )
 }

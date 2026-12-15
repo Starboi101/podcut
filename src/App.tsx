@@ -9,6 +9,8 @@ import Library from './screens/Library'
 import Listener from './screens/Listener'
 import Join from './screens/Join'
 import Missing from './screens/Missing'
+import Plans from './screens/Plans'
+import { UpgradeSheet } from './components/UpgradeSheet'
 import { FirstRun } from './screens/Onboarding'
 import NotesInbox from './screens/NotesInbox'
 import RoughCut from './screens/RoughCut'
@@ -27,6 +29,7 @@ export default function App() {
         <Route path="/notes" element={<NotesInbox />} />
         <Route path="/teams" element={<Teams />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/plans" element={<Plans />} />
         <Route path="/e/:id/ideas" element={<Ideas />} />
         <Route path="/e/:id/cut" element={<RoughCut />} />
         <Route path="/e/:id/edit" element={<EditRoom />} />
@@ -37,6 +40,7 @@ export default function App() {
         <Route path="/join/:token" element={<Join />} />
         <Route path="*" element={<Missing text="Nothing here." />} />
       </Routes>
+      <UpgradeSheet />
       <FirstRun />
     </HashRouter>
   )

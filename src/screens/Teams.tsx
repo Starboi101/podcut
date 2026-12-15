@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { askUpgrade, peopleLeft, refreshPlan, usePlan } from '../lib/plans'
 import { Link } from 'react-router-dom'
 import { Cover } from '../components/Cover'
 import { MeDot } from '../components/MeDot'
@@ -130,6 +131,7 @@ export default function Teams() {
     setBusy(id)
     try {
       await f()
+      void refreshPlan()
       if (ok) flash(ok)
     } catch (e) {
       flash((e as Error).message)
@@ -500,6 +502,8 @@ function MemberRow({ name, role, face, onRole, onRemove }: { name: string; role:
 
 function InviteSheet({ target, onClose, flash, onDone }: { target: { show?: string; episode?: string | null } | null; onClose: () => void; flash: (t: string) => void; onDone: (key: string) => void }) {
   const d = useData()
+  const teams = T.useTeams()
+  usePlan()
   const [pick, setPick] = useState<string | null>(null)
   const [piece, setPiece] = useState<string | null>(null)
   const [role, setRole] = useState<T.TeamRole>('commenter')
@@ -529,11 +533,15 @@ function InviteSheet({ target, onClose, flash, onDone }: { target: { show?: stri
 
   const go = async (withEmail: boolean) => {
     if (!show) return
+    // Someone already invited to anything of yours doesn't take another place.
+    const known = withEmail && teams.seats.some((x) => x.owner === teams.userId && x.email === email.trim().toLowerCase())
+    if (!known && peopleLeft() <= 0) return askUpgrade('people')
     haptic()
     setBusy(withEmail ? 'send' : 'link')
     try {
       await syncNow() // the owner check needs your show online first
       const seat = await T.invite({ show, episodeId: piece, itemName, email: withEmail ? email.trim() : null, role, fromName: myName() })
+      void refreshPlan()
       if (withEmail) {
         flash(`Invite sent. ${email.trim()} will see it on their Teams page.`)
         setEmail('')

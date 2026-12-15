@@ -4,6 +4,7 @@ import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
 import { Sheet } from '../components/Sheet'
 import { ClipSend } from '../components/ClipSend'
 import { useToast } from '../components/Toast'
+import { askUpgrade, clipsLeft, countClip, getPlan, usePlan } from '../lib/plans'
 import { clipWords, DEFAULT_LOOK, drawFrame, FONTS, FORMATS, renderVideo, STYLES, THEMES, type CapMode, type Look } from '../lib/clipArt'
 import { audioUrl, useData } from '../lib/store'
 import { usePlayer } from '../lib/usePlayer'
@@ -24,6 +25,7 @@ interface SavedStyle {
 type Tab = 'format' | 'art' | 'captions' | 'colour' | 'saved'
 
 export default function ClipMaker() {
+  usePlan()
   const { id } = useParams()
   const d = useData()
   const back = useBack()
@@ -137,6 +139,10 @@ export default function ClipMaker() {
   }
 
   const doRender = async () => {
+    if (clipsLeft() <= 0) {
+      setSheet(false)
+      return askUpgrade('clips')
+    }
     const url = await audioUrl(ver.audioKey)
     if (!url) return
     player.pause()
@@ -152,6 +158,7 @@ export default function ClipMaker() {
       })
       setRender({ state: 'done', pct: 1, blob })
       haptic()
+      void countClip().catch(() => {})
     } catch {
       setRender({ state: 'idle', pct: 0 })
       flash('This browser could not make the video. Try Safari or Chrome.')
@@ -472,6 +479,9 @@ export default function ClipMaker() {
               Make the video
             </button>
             <p>It plays through once while it records. Then you choose where it goes.</p>
+            <p className="mono" style={{ fontSize: 11 }}>
+              {clipsLeft() === 1 ? '1 CLIP' : `${clipsLeft()} CLIPS`} LEFT THIS MONTH · {getPlan().plan === 'creator' ? 'CREATOR' : 'FREE'}
+            </p>
           </>
         )}
       </Sheet>

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { createEpisode, createShow, useData } from '../lib/store'
+import { guardProject } from '../lib/plans'
 import { KIND_ORDER, KINDS, lower, wordsOf } from '../lib/kinds'
 import type { Episode, Kind } from '../lib/types'
 import { fmt } from '../lib/util'
@@ -124,6 +125,7 @@ function EpisodeForm({ open, intent, onClose, onDone }: { open: boolean; intent:
   const existing = [...d.episodes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5)
   const create = async () => {
     if (!group) {
+      if (soloKind !== 'ideas' && !guardProject()) return
       const name = title.trim() || `Untitled ${lower(w.item)}`
       const s = await createShow(name, undefined, soloKind, true)
       const e = await createEpisode(s.id, name, intent === 'upload' ? 'cut' : 'ideas')
@@ -200,6 +202,7 @@ function MakeForm({ open, onClose, onGroup, onSingle }: { open: boolean; onClose
   const w = kind ? KINDS[kind] : null
   const save = async () => {
     if (!kind || !w) return
+    if (kind !== 'ideas' && !guardProject()) return
     if (shape === 'single') {
       const title = name.trim() || `Untitled ${lower(w.item)}`
       const s = await createShow(title, palette, kind, true)

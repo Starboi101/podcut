@@ -5,14 +5,18 @@
 // for a transcript with word timings and speakers, and returns a compact
 // version of it. The key never reaches the phone.
 //
-// Sign-in is test-only for now, so there's no user check. Instead it is
-// guarded by: allowed app addresses (CORS), a file size cap, a per-device
-// hourly limit and a daily cap on audio minutes for everyone together.
+// Signed-in callers (Authorization: Bearer <their access token>) are held to
+// their plan's allowance: Free = 1 hour in total, Creator = 10 hours a month
+// (public.transcribed_seconds / plan_limits). REQUIRE_SIGNIN switches off the
+// old signed-out path once every app sends a token. Also guarded by: allowed
+// app addresses (CORS), a file size cap, a per-device hourly limit and a
+// daily cap on audio minutes for everyone together.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const MAX_BYTES = 80 * 1024 * 1024 // the app splits anything bigger
 const PER_CLIENT_PER_HOUR = Number(Deno.env.get('TRANSCRIBE_PER_HOUR') ?? 30)
+const REQUIRE_SIGNIN = (Deno.env.get('TRANSCRIBE_REQUIRE_SIGNIN') ?? 'false') === 'true'
 const DAILY_MINUTES = Number(Deno.env.get('TRANSCRIBE_DAILY_MINUTES') ?? 600) // ~ $2.60/day at Nova-3 prices
 
 const ALLOWED = [
@@ -27,7 +31,7 @@ function cors(origin: string | null) {
   return {
     'Access-Control-Allow-Origin': ok ? origin! : 'null',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info, x-podcut-device',
+    'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info, x-podcut-device, x-audio-seconds',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   }
@@ -80,6 +84,27 @@ Deno.serve(async (req) => {
   const size = Number(req.headers.get('content-length') ?? 0)
   if (size > MAX_BYTES) return reply(413, { error: 'This piece of audio is too big', code: 'too-big' })
 
+  // Who is asking, and how much of their allowance is left.
+  const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '')
+  let userId: string | null = null
+  if (token && token.split('.').length === 3) {
+    const { data } = await db.auth.getUser(token)
+    userId = data.user?.id ?? null
+  }
+  if (!userId && REQUIRE_SIGNIN) return reply(401, { error: 'Sign in to get transcripts', code: 'sign-in' })
+  if (userId) {
+    const [plan, used] = await Promise.all([
+      db.rpc('plan_of', { p_user: userId }),
+      db.rpc('transcribed_seconds', { p_user: userId }),
+    ])
+    const { data: lim } = await db.rpc('plan_limits', { p_plan: plan.data ?? 'free' })
+    const allowance = Number(lim?.transcribe_seconds ?? 3600)
+    const left = allowance - Number(used.data ?? 0)
+    const want = Number(req.headers.get('x-audio-seconds') ?? 0) || 0
+    if (left <= 0 || want > left + 30)
+      return reply(402, { error: 'Not enough transcription time left on your plan', code: 'allowance', left: Math.max(0, left), plan: plan.data ?? 'free' })
+  }
+
   const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0]!.trim() || 'unknown'
   const client = await hash(ip + '|' + (req.headers.get('x-podcut-device') ?? ''))
 
@@ -110,7 +135,7 @@ Deno.serve(async (req) => {
   if (lang && /^[a-z]{2,3}(-[A-Za-z]{2,4})?$|^multi$/.test(lang)) q.set('language', lang)
   else q.set('detect_language', 'true')
 
-  const row = { client, bytes: audio.byteLength, seconds: 0, ok: false }
+  const row = { client, user_id: userId, bytes: audio.byteLength, seconds: 0, ok: false }
   let dg: Response
   try {
     dg = await fetch(`https://api.deepgram.com/v1/listen?${q}`, {

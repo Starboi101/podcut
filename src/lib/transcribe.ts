@@ -4,7 +4,8 @@
 // mono is plenty for speech) and, if still big, sent in pieces.
 
 import { useSyncExternalStore } from 'react'
-import { fnUrl, publicKey } from './cloud'
+import { currentSession, fnUrl, getAccount, publicKey } from './cloud'
+import { askUpgrade, getPlan, hours, noteTranscribed, refreshPlan, transcribeLeft } from './plans'
 import { toWav } from './edit'
 import { getAudio, getData, saveVersion } from './store'
 import type { Line, TWord } from './types'
@@ -71,12 +72,19 @@ function deviceId() {
   return id
 }
 
-async function send(blob: Blob): Promise<Reply> {
+async function send(blob: Blob, seconds: number): Promise<Reply> {
   let r: Response
+  const token = (await currentSession())?.access_token
   try {
     r = await fetch(fnUrl('transcribe'), {
       method: 'POST',
-      headers: { apikey: publicKey, 'Content-Type': blob.type || 'application/octet-stream', 'x-podcut-device': deviceId() },
+      headers: {
+        apikey: publicKey,
+        'Content-Type': blob.type || 'application/octet-stream',
+        'x-podcut-device': deviceId(),
+        'x-audio-seconds': String(Math.ceil(seconds)),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: blob,
     })
   } catch {
@@ -92,6 +100,12 @@ async function send(blob: Blob): Promise<Reply> {
       rate: 'That’s a lot of transcripts this hour. Try again in a little while.',
       daily: 'Today’s transcription allowance is used up. Try again tomorrow.',
       'too-big': 'This file is too big to send.',
+      allowance: 'There isn’t enough transcription time left on your plan for this.',
+      'sign-in': 'Sign in to get transcripts. Your hours are kept on your account.',
+    }
+    if (code === 'allowance') {
+      void refreshPlan()
+      askUpgrade('transcribe')
     }
     throw new TranscribeError(nice[code] ?? body.error ?? `The transcriber failed (${r.status}).`, code)
   }
@@ -102,12 +116,12 @@ async function send(blob: Blob): Promise<Reply> {
 
 const isUncompressed = (b: Blob) => /wav|aiff|x-aiff|pcm/i.test(b.type)
 
-async function prepare(blob: Blob, onStep: (label: string) => void): Promise<{ blob: Blob; offset: number }[]> {
-  if (blob.size <= SEND_AS_IS && !isUncompressed(blob)) return [{ blob, offset: 0 }]
+async function prepare(blob: Blob, duration: number, onStep: (label: string) => void): Promise<{ blob: Blob; offset: number; secs: number }[]> {
+  if (blob.size <= SEND_AS_IS && !isUncompressed(blob)) return [{ blob, offset: 0, secs: duration }]
   onStep('Shrinking the audio for sending')
   const ac = new AudioContext()
   const decoded = await ac.decodeAudioData(await blob.arrayBuffer()).finally(() => ac.close())
-  const pieces: { blob: Blob; offset: number }[] = []
+  const pieces: { blob: Blob; offset: number; secs: number }[] = []
   for (let from = 0; from < decoded.duration; from += PIECE_SECONDS) {
     const len = Math.min(PIECE_SECONDS, decoded.duration - from)
     const ctx = new OfflineAudioContext(1, Math.max(1, Math.ceil(len * RATE)), RATE)
@@ -115,7 +129,7 @@ async function prepare(blob: Blob, onStep: (label: string) => void): Promise<{ b
     src.buffer = decoded
     src.connect(ctx.destination)
     src.start(0, from, len)
-    pieces.push({ blob: toWav(await ctx.startRendering()), offset: from })
+    pieces.push({ blob: toWav(await ctx.startRendering()), offset: from, secs: len })
   }
   return pieces
 }
@@ -165,13 +179,25 @@ function closeGaps(lines: Line[], duration: number) {
 // ---- The whole job ------------------------------------------------------------
 
 export async function transcribeBlob(blob: Blob, duration: number, onStep: (label: string, pct: number) => void = () => {}): Promise<Line[]> {
-  const pieces = await prepare(blob, (l) => onStep(l, 8))
+  // Transcript hours belong to an account.
+  if (!getAccount().userId) throw new TranscribeError('Sign in to get transcripts. Free comes with 1 hour.', 'sign-in')
+  // Check the plan's allowance first (the server checks again).
+  const left = transcribeLeft()
+  if (getPlan().loaded && duration > left + 30) {
+    askUpgrade('transcribe')
+    throw new TranscribeError(
+      left < 60 ? 'Your transcription time is used up.' : `This is ${hours(duration)} long and you have ${hours(left)} of transcription left.`,
+      'allowance',
+    )
+  }
+  const pieces = await prepare(blob, duration, (l) => onStep(l, 8))
   // Each piece numbers its speakers from 0; map them in order of first appearance.
   const lines: Line[] = []
   for (let i = 0; i < pieces.length; i++) {
     const p = pieces[i]!
     onStep(pieces.length > 1 ? `Transcribing part ${i + 1} of ${pieces.length}` : 'Listening and writing it down', 15 + (75 * i) / pieces.length)
-    const reply = await send(p.blob)
+    const reply = await send(p.blob, p.secs)
+    noteTranscribed(reply.duration || p.secs)
     const seen = new Map<number, number>()
     lines.push(
       ...linesFrom(reply, p.offset, (n) => {
@@ -202,6 +228,7 @@ export function transcribeVersion(versionId: string): Promise<void> {
       const lines = await transcribeBlob(blob, v0.duration, (label, pct) => setJob(versionId, { label, pct }))
       const v = latest()
       if (v) await saveVersion({ ...v, transcript: lines, transcriptStatus: 'done', transcriptSource: 'auto', transcriptError: undefined })
+      void refreshPlan()
     } catch (e) {
       const v = latest()
       if (v) await saveVersion({ ...v, transcriptStatus: v.transcript.length ? 'done' : 'failed', transcriptError: e instanceof Error ? e.message : String(e) })

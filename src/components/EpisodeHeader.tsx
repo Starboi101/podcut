@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useBack } from '../lib/back'
+import { guardProject } from '../lib/plans'
 import { createShow, deleteEpisode, moveEpisode, moveEpisodeOut, saveEpisode, useData } from '../lib/store'
 import { kindOf, lower, wordsOf } from '../lib/kinds'
 import { ownerName, roleWord, useRole } from '../lib/teams'
@@ -198,6 +199,7 @@ function EpisodeMenu({ ep, open, startMoving, onClose }: { ep: Episode; open: bo
                 <button
                   className="pill sm"
                   onClick={async () => {
+                    if (!show?.single && kindOf(show) !== 'ideas' && !guardProject()) return
                     const name = newGroup.trim() || `Untitled ${lower(w.group)}`
                     const s = await createShow(name, show?.palette, kindOf(show))
                     await into(s.id, name)
@@ -212,6 +214,7 @@ function EpisodeMenu({ ep, open, startMoving, onClose }: { ep: Episode; open: bo
               <button
                 className="em-dest"
                 onClick={async () => {
+                  if (kindOf(show) !== 'ideas' && !guardProject()) return
                   await moveEpisodeOut(ep.id)
                   setMoving(false)
                   onClose()
