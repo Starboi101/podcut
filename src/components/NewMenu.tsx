@@ -20,7 +20,7 @@ export function NewMenu({ sheet, setSheet, flash }: { sheet: SheetName | string;
       <Sheet open={sheet === 'new'} onClose={() => setSheet(null)} label="Create something new">
         <h2>Start something</h2>
         <NewOption delay={60} icon={<span style={{ width: 14, height: 14, borderRadius: 7, background: '#fff' }} />} bg="var(--accent)" title="Record an idea" sub="A voice memo or note, for something new or something you have" onClick={() => setSheet('episode-ideas')} />
-        <NewOption delay={110} icon={<Icon name="upload" stroke={2.2} />} bg="var(--ink)" ink="var(--bg)" title="Upload a rough cut" sub="Or a new version of one you already shared" onClick={() => setSheet('episode-upload')} />
+        <NewOption delay={110} icon={<Icon name="upload" stroke={2.2} />} bg="var(--ink)" ink="var(--bg)" title="Add a rough cut" sub="Record it here or upload a file, or add a new version" onClick={() => setSheet('episode-upload')} />
         <NewOption
           delay={135}
           icon={
@@ -138,8 +138,8 @@ function EpisodeForm({ open, intent, onClose, onDone }: { open: boolean; intent:
     onDone(e)
   }
   return (
-    <Sheet open={open} onClose={onClose} label={intent === 'upload' ? 'Upload a rough cut' : 'Record an idea'}>
-      <h2>{intent === 'upload' ? 'Upload a rough cut' : 'Record an idea'}</h2>
+    <Sheet open={open} onClose={onClose} label={intent === 'upload' ? 'Add a rough cut' : 'Record an idea'}>
+      <h2>{intent === 'upload' ? 'Add a rough cut' : 'Record an idea'}</h2>
       {existing.length > 0 && (
         <>
           <p>Add to something you already have</p>
@@ -183,7 +183,7 @@ function EpisodeForm({ open, intent, onClose, onDone }: { open: boolean; intent:
         <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={group ? `e.g. ${w.item} ${d.episodes.filter((e) => e.showId === group.id).length + 1}` : w.example} onKeyDown={(e) => e.key === 'Enter' && create()} />
       </label>
       <button className="pill" onClick={create}>
-        {intent === 'upload' ? 'Next: choose the audio' : 'Start the ideas board'}
+        {intent === 'upload' ? 'Next: record or upload' : 'Start the ideas board'}
       </button>
     </Sheet>
   )

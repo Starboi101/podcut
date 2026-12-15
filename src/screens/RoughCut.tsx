@@ -170,12 +170,18 @@ export default function RoughCut() {
           </header>
           <main className="scroll" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
             <p className="empty" style={{ margin: '30px 0 8px' }}>
-              No cut yet. Upload your first assembly and it becomes <span className="mono">v1</span>. Every new upload becomes the next version, and the share link always plays the newest one.
+              No cut yet. Record or upload your first assembly and it becomes <span className="mono">v1</span>. Every new cut becomes the next version, and the share link always plays the newest one.
             </p>
-            <Link to={`/e/${ep.id}/upload`} className="pill tap">
-              <Icon name="upload" />
-              Upload the first cut
-            </Link>
+            <div className="row" style={{ gap: 8 }}>
+              <Link to={`/e/${ep.id}/upload?record=1`} className="pill accent tap" style={{ flex: 1 }}>
+                <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: 6, background: '#fff' }} />
+                Record it
+              </Link>
+              <Link to={`/e/${ep.id}/upload`} className="pill tap" style={{ flex: 1 }}>
+                <Icon name="upload" />
+                Upload a file
+              </Link>
+            </div>
           </main>
         </div>
       </div>
@@ -442,10 +448,16 @@ export default function RoughCut() {
           ))}
         </div>
         {canEdit && (
-          <button className="pill" onClick={() => nav(`/e/${ep.id}/upload`)}>
-            <Icon name="upload" />
-            Upload v{latest!.number + 1}
-          </button>
+          <div className="row" style={{ gap: 8 }}>
+            <button className="pill soft" style={{ flex: 1 }} onClick={() => nav(`/e/${ep.id}/upload?record=1`)}>
+              <span aria-hidden="true" style={{ width: 11, height: 11, borderRadius: 6, background: 'var(--accent)' }} />
+              Record v{latest!.number + 1}
+            </button>
+            <button className="pill" style={{ flex: 1 }} onClick={() => nav(`/e/${ep.id}/upload`)}>
+              <Icon name="upload" />
+              Upload v{latest!.number + 1}
+            </button>
+          </div>
         )}
       </Sheet>
 
