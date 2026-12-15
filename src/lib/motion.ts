@@ -68,4 +68,4 @@ export function clearStyles(els: (HTMLElement | null | undefined)[], keys: strin
   for (const el of els) if (el) for (const k of keys) el.style.removeProperty(k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()))
 }
 
-export const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+export const reduceMotion = () => document.documentElement.classList.contains('still') || (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false)

@@ -2,33 +2,53 @@ import { useAccount } from '../lib/cloud'
 import { hours, projectCount, size, usePlan } from '../lib/plans'
 import { useData } from '../lib/store'
 
+export interface UsageRow {
+  key: 'projects' | 'transcribe' | 'clips' | 'storage' | 'people'
+  label: string
+  now: number
+  max: number | null // null = unlimited
+  say: string // "2 of 3"
+  left: string // "1 left"
+  monthly: boolean
+}
+
 // How much of the plan is used: projects, transcripts, clips, online audio, people.
-export function PlanMeters({ compact }: { compact?: boolean }) {
+export function useUsage(): UsageRow[] {
   useData()
   const p = usePlan()
   const acc = useAccount()
   const l = p.limits
   const used = acc.used ?? p.storage
-  const rows: { label: string; now: number; max: number | null; say: string }[] = [
-    { label: 'Projects', now: projectCount(), max: l.projects, say: l.projects == null ? `${projectCount()} · unlimited` : `${projectCount()} of ${l.projects}` },
+  const tMonthly = l.transcribePer === 'month'
+  return [
+    { key: 'projects', label: 'Projects', now: projectCount(), max: l.projects, say: l.projects == null ? `${projectCount()} · unlimited` : `${projectCount()} of ${l.projects}`, left: l.projects == null ? 'Unlimited' : `${Math.max(0, l.projects - projectCount())} left`, monthly: false },
     {
-      label: l.transcribePer === 'month' ? 'Transcripts this month' : 'Transcripts',
+      key: 'transcribe',
+      label: tMonthly ? 'Transcripts this month' : 'Transcripts',
       now: p.transcribed,
       max: l.transcribeSeconds,
       say: `${hours(p.transcribed)} of ${hours(l.transcribeSeconds)}`,
+      left: `${hours(Math.max(0, l.transcribeSeconds - p.transcribed))} left`,
+      monthly: tMonthly,
     },
-    { label: 'Social clips this month', now: p.clipsMonth, max: l.clipsMonth, say: `${p.clipsMonth} of ${l.clipsMonth}` },
+    { key: 'clips', label: 'Social clips this month', now: p.clipsMonth, max: l.clipsMonth, say: `${p.clipsMonth} of ${l.clipsMonth}`, left: `${Math.max(0, l.clipsMonth - p.clipsMonth)} left`, monthly: true },
     ...(acc.userId
-      ? [
-          { label: 'Online audio', now: used, max: l.storage, say: `${size(used)} of ${size(l.storage)}` },
-          { label: 'People invited', now: p.people, max: l.people, say: `${p.people} of ${l.people}` },
-        ]
+      ? ([
+          { key: 'storage', label: 'Online audio', now: used, max: l.storage, say: `${size(used)} of ${size(l.storage)}`, left: `${size(Math.max(0, l.storage - used))} free`, monthly: false },
+          { key: 'people', label: 'People invited', now: p.people, max: l.people, say: `${p.people} of ${l.people}`, left: `${Math.max(0, l.people - p.people)} left`, monthly: false },
+        ] as UsageRow[])
       : []),
   ]
+}
+
+export const shareOf = (r: UsageRow) => (r.max == null ? 0.06 : Math.min(1, r.now / Math.max(1, r.max)))
+
+export function PlanMeters({ compact }: { compact?: boolean }) {
+  const rows = useUsage()
   return (
     <div className="plan-meters" style={{ gap: compact ? 10 : 12 }}>
       {rows.map((r) => {
-        const share = r.max == null ? 0.06 : Math.min(1, r.now / Math.max(1, r.max))
+        const share = shareOf(r)
         const full = r.max != null && r.now >= r.max
         return (
           <div key={r.label} className="plan-meter">

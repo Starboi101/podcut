@@ -1,3 +1,4 @@
+import { getPrefs } from './prefs'
 export const uid = (n = 12) => {
   const a = new Uint8Array(n)
   crypto.getRandomValues(a)
@@ -43,6 +44,7 @@ export const COVER_PALETTES = [
 ]
 
 export const haptic = () => {
+  if (!getPrefs().buzz) return
   try {
     navigator.vibrate?.(8)
   } catch {

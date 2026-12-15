@@ -1,5 +1,6 @@
 // Audio helpers: reading length and a waveform from a file, recording from the
 // microphone, and making the example episode's audio.
+import { getPrefs } from './prefs'
 
 export async function analyse(blob: Blob, bars = 120): Promise<{ duration: number; peaks: number[] }> {
   const duration = await durationOf(blob)
@@ -67,7 +68,15 @@ export interface Recording {
 }
 
 export async function startRecording(): Promise<Recording> {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } })
+  const { cleanMic, awake } = getPrefs()
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: cleanMic, noiseSuppression: cleanMic } })
+  // Keep the screen on while recording, where the phone allows it.
+  let lock: { release: () => Promise<void> } | null = null
+  if (awake)
+    void (navigator as Navigator & { wakeLock?: { request: (k: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock
+      ?.request('screen')
+      .then((l) => (lock = l))
+      .catch(() => {})
   const mime = recordingMime()
   const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined)
   const chunks: Blob[] = []
@@ -93,6 +102,8 @@ export async function startRecording(): Promise<Recording> {
   rec.start(1000)
   const cleanup = () => {
     clearInterval(sampler)
+    void lock?.release().catch(() => {})
+    lock = null
     stream.getTracks().forEach((t) => t.stop())
     void ctx.close()
   }
