@@ -489,6 +489,7 @@ async function flush() {
   flushing = (async () => {
     try {
       cloud.setAccount({ state: 'syncing' })
+      let audioFailed = false
       // Deletes first, so they free room for what's waiting to go up.
       for (const key of [...outbox.audioDel]) {
         await cloud.removeAudio(key)
@@ -507,7 +508,13 @@ async function flush() {
           try {
             await cloud.uploadAudio(key, small)
           } catch (e) {
-            if (!(e instanceof cloud.TooBig)) throw e
+            if (!(e instanceof cloud.TooBig || e instanceof cloud.Refused)) {
+              // Offline or a hiccup: keep it waiting, but still send the rest
+              // (pieces, versions, notes), so one stuck file never hides your
+              // work from your team.
+              audioFailed = true
+              continue
+            }
             if (!outbox.held.includes(key)) outbox.held.push(key)
           }
         }
@@ -527,7 +534,7 @@ async function flush() {
       await cloud.deleteRows(dels)
       outbox.dels = outbox.dels.filter((id) => !dels.includes(id))
       saveOutboxQuiet()
-      cloud.setAccount({ state: 'synced', lastSync: Date.now() })
+      cloud.setAccount(audioFailed ? { state: 'offline' } : { state: 'synced', lastSync: Date.now() })
     } catch {
       cloud.setAccount({ state: 'offline' })
     } finally {
