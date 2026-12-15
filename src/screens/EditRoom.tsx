@@ -85,6 +85,7 @@ export default function EditRoom() {
   const [extraPeaks, setExtraPeaks] = useState<Map<string, { peaks: number[]; duration: number }>>(new Map())
   const [viewW, setViewW] = useState(280)
   const playheadRef = useRef<HTMLSpanElement>(null)
+  const wordsApi = useRef<WordsApi | null>(null)
   const timeRef = useRef<HTMLSpanElement>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const engine = useRef(new Engine())
@@ -160,6 +161,7 @@ export default function EditRoom() {
       }
       // The playhead stays still and the tracks glide under it.
       if (scroller.current) scroller.current.scrollLeft = now * pps
+      wordsApi.current?.show(now)
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -206,6 +208,7 @@ export default function EditRoom() {
         .then((p) => setExtraPeaks((m) => new Map(m).set(k, p)))
         .catch(() => {})
   }, [doc, peakMap])
+  const timeNow = useCallback(() => (engine.current.playing ? engine.current.time() : posRef.current), [])
   // The edit's words, laid on its timeline (only while the Words tab is open).
   const words = useMemo<EditWord[]>(() => (doc && tab === 'words' ? editWords(doc, d.versions) : []), [doc, tab, d.versions])
   const downRef = useRef<(ev: React.PointerEvent, c: Clip, mode: Drag['mode']) => void>(() => {})
@@ -258,6 +261,7 @@ export default function EditRoom() {
   const seek = (to: number, smooth = true) => {
     const v = Math.max(0, Math.min(length, to))
     posRef.current = v
+    wordsApi.current?.show(v)
     setT(v)
     if (playing && doc) void engine.current.play(doc, v)
     else {
@@ -269,8 +273,11 @@ export default function EditRoom() {
   const onScroll = () => {
     const sc = scroller.current
     if (!sc || engine.current.playing) return
-    const v = Math.max(0, Math.min(length, sc.scrollLeft / pps))
+    let v = Math.max(0, Math.min(length, sc.scrollLeft / pps))
+    // The scroll lands on whole pixels: keep an exact seek (a tapped word) if this is just rounding.
+    if (Math.abs(v - posRef.current) <= 1.5 / pps) v = posRef.current
     posRef.current = v
+    wordsApi.current?.show(v)
     engine.current.from = v
     if (timeRef.current) timeRef.current.textContent = fmt(v)
     if (overHead.current && length) overHead.current.style.left = `${(v / length) * 100}%`
@@ -389,7 +396,6 @@ export default function EditRoom() {
   }
 
   // ---- Words ----
-  const wordNow = words.findIndex((w) => w.e > t)
   const tapWord = (i: number) => {
     haptic()
     const w = words[i]!
@@ -745,7 +751,7 @@ export default function EditRoom() {
               </div>
 
               <div className={'er-panel-body' + (tab === 'words' || tab === 'sound' ? ' tall' : '')} key={tab}>
-                {tab === 'words' && <WordsPanel words={words} now={wordNow} sel={wordSel} onTap={tapWord} />}
+                {tab === 'words' && <WordsPanel words={words} sel={wordSel} onTap={tapWord} apiRef={wordsApi} timeNow={timeNow} />}
                 {tab === 'sound' && (
                   <>
                     <div className="er-beds" role="list" aria-label="Music beds">
@@ -1054,11 +1060,102 @@ export default function EditRoom() {
 
 // The edit as text. Tap a word to pick it (and move the playhead there), tap
 // another to stretch the pick, then Cut: the audio goes with the words.
-const WordsPanel = memo(function WordsPanel({ words, now, sel, onTap }: { words: EditWord[]; now: number; sel: [number, number] | null; onTap: (i: number) => void }) {
+// A red line sits under the word at the playhead and glides along with the
+// audio. It is moved straight on the page (no redraw), so it can follow every frame.
+type WordsApi = { show: (time: number) => void }
+const wordAt = (words: EditWord[], time: number) => {
+  // First word that hasn't ended yet (binary search: this runs every frame).
+  let lo = 0
+  let hi = words.length
+  while (lo < hi) {
+    const m = (lo + hi) >> 1
+    if (words[m]!.e > time) hi = m
+    else lo = m + 1
+  }
+  return lo < words.length ? lo : -1
+}
+const WordsPanel = memo(function WordsPanel({ words, sel, onTap, apiRef, timeNow }: { words: EditWord[]; sel: [number, number] | null; onTap: (i: number) => void; apiRef: React.MutableRefObject<WordsApi | null>; timeNow: () => number }) {
   const box = useRef<HTMLDivElement>(null)
+  const line = useRef<HTMLSpanElement>(null)
+  const cur = useRef(-1)
+  const lastTop = useRef<number | null>(null)
+  const userScroll = useRef(0)
+
+  const place = useCallback(
+    (i: number, force = false) => {
+      const el = box.current
+      const ln = line.current
+      if (!el || !ln) return
+      if (i === cur.current && !force) return
+      el.querySelector('.er-w.now')?.classList.remove('now')
+      cur.current = i
+      const w = i >= 0 ? el.querySelector<HTMLElement>(`[data-i="${i}"]`) : null
+      if (!w) {
+        ln.style.opacity = '0'
+        lastTop.current = null
+        return
+      }
+      w.classList.add('now')
+      // The word's own box, minus the trailing space.
+      const r = w.getClientRects()
+      const first = r[0]
+      const last = r[r.length - 1]!
+      const host = el.getBoundingClientRect()
+      const left = (first ? first.left : last.left) - host.left
+      const top = last.bottom - host.top
+      const width = Math.max(6, (first && r.length === 1 ? first.width : last.width) - spaceW(w))
+      // Gliding along a line; jumping (no slide back across) when the text wraps.
+      const wrap = lastTop.current !== null && Math.abs(lastTop.current - top) > 2
+      ln.style.transition = wrap || lastTop.current === null ? 'none' : ''
+      ln.style.transform = `translate(${left}px, ${top - 3}px)`
+      ln.style.width = `${width}px`
+      ln.style.opacity = '1'
+      lastTop.current = top
+      // Keep the word in view while it plays, unless they just scrolled the text.
+      const sc = el.parentElement
+      if (sc && Date.now() - userScroll.current > 2500) {
+        const sr = sc.getBoundingClientRect()
+        const wr = last
+        if (wr.bottom > sr.bottom - 36 || wr.top < sr.top + 8) sc.scrollBy({ top: wr.top - sr.top - sr.height * 0.35, behavior: force ? 'auto' : 'smooth' })
+      }
+    },
+    [],
+  )
+
+  useEffect(() => {
+    apiRef.current = { show: (time) => place(wordAt(words, time)) }
+    return () => {
+      apiRef.current = null
+    }
+  }, [apiRef, words, place])
+  // A redraw (a new pick, a cut) can wipe the marker class: put it back.
+  useLayoutEffect(() => {
+    place(wordAt(words, timeNow()), true)
+  })
+  // Opening the tab: start with the playhead's word in the middle.
   useEffect(() => {
     box.current?.querySelector('.now')?.scrollIntoView({ block: 'center' })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // Text reflows on resize: line up the marker again.
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const ro = new ResizeObserver(() => place(cur.current, true))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [place])
+  useEffect(() => {
+    const sc = box.current?.parentElement
+    if (!sc) return
+    const mark = () => (userScroll.current = Date.now())
+    sc.addEventListener('wheel', mark, { passive: true })
+    sc.addEventListener('touchmove', mark, { passive: true })
+    return () => {
+      sc.removeEventListener('wheel', mark)
+      sc.removeEventListener('touchmove', mark)
+    }
+  }, [])
+
   if (!words.length) return <p className="er-hint">No words yet. Add a transcript to the rough cut, and the edit reads like text here.</p>
   const paras: { speaker: string; from: number; to: number }[] = []
   words.forEach((w, i) => {
@@ -1075,6 +1172,7 @@ const WordsPanel = memo(function WordsPanel({ words, now, sel, onTap }: { words:
         if (i) onTap(Number(i))
       }}
     >
+      <span ref={line} className="er-words-line" aria-hidden="true" />
       {paras.map((p) => (
         <p key={p.from}>
           <span className="er-words-who mono">{speakerLabel(p.speaker)}</span>
@@ -1082,7 +1180,7 @@ const WordsPanel = memo(function WordsPanel({ words, now, sel, onTap }: { words:
             const i = p.from + k
             const on = sel && i >= sel[0] && i <= sel[1]
             return (
-              <span key={i} data-i={i} className={'er-w' + (on ? ' on' : '') + (i === now ? ' now' : '') + (w.guess ? ' guess' : '')}>
+              <span key={i} data-i={i} className={'er-w' + (on ? ' on' : '') + (w.guess ? ' guess' : '')}>
                 {w.w}{' '}
               </span>
             )
@@ -1092,6 +1190,18 @@ const WordsPanel = memo(function WordsPanel({ words, now, sel, onTap }: { words:
     </div>
   )
 })
+
+// Width of the space after a word, so the line ends with the word.
+let spaceCache: { font: string; w: number } | null = null
+const spaceW = (el: HTMLElement) => {
+  const font = getComputedStyle(el).font
+  if (spaceCache?.font === font) return spaceCache.w
+  const ctx = document.createElement('canvas').getContext('2d')
+  if (!ctx) return 0
+  ctx.font = font
+  spaceCache = { font, w: ctx.measureText(' ').width }
+  return spaceCache.w
+}
 
 const speakerLabel = (s: string) => {
   const k = s.trim().toUpperCase()
