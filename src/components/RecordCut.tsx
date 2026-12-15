@@ -19,26 +19,12 @@ export function RecordCut({ onTake, onCancel }: { onTake: (file: File, duration:
   const [levels, setLevels] = useState<number[]>(Array(BARS).fill(0.06))
   const [take, setTake] = useState<Take | null>(null)
   const rec = useRef<Recording | null>(null)
-  const lock = useRef<{ release: () => Promise<void> } | null>(null)
 
   // Hearing the take back.
   const [url, setUrl] = useState('')
   const el = useRef<HTMLAudioElement | null>(null)
   const [playing, setPlaying] = useState(false)
   const [t, setT] = useState(0)
-
-  const stayAwake = async () => {
-    try {
-      const wl = (navigator as Navigator & { wakeLock?: { request: (k: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock
-      lock.current = (await wl?.request('screen')) ?? null
-    } catch {
-      /* not offered here; the phone may dim, recording carries on while the tab is open */
-    }
-  }
-  const sleepOk = () => {
-    void lock.current?.release().catch(() => {})
-    lock.current = null
-  }
 
   const start = async () => {
     haptic()
@@ -53,7 +39,6 @@ export function RecordCut({ onTake, onCancel }: { onTake: (file: File, duration:
     setSecs(0)
     setLevels(Array(BARS).fill(0.06))
     setPhase('live')
-    void stayAwake()
   }
 
   const stop = async (why = '') => {
@@ -61,7 +46,6 @@ export function RecordCut({ onTake, onCancel }: { onTake: (file: File, duration:
     if (!r) return
     rec.current = null
     haptic()
-    sleepOk()
     setPhase('saving')
     const out = await r.stop()
     if (out.duration < 1) {
@@ -96,8 +80,7 @@ export function RecordCut({ onTake, onCancel }: { onTake: (file: File, duration:
   useEffect(
     () => () => {
       rec.current?.cancel()
-      sleepOk()
-    },
+      },
     [],
   )
   useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url])

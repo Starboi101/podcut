@@ -1,232 +1,441 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { PlanMeters } from '../components/PlanMeters'
-import { usePlan } from '../lib/plans'
+import { useUsage, shareOf } from '../components/PlanMeters'
+import { UsageRings, UsageSheet } from '../components/UsageSheet'
+import { Sheet } from '../components/Sheet'
+import { usePlan, hours, transcribeLeft } from '../lib/plans'
+import { usePrefs, setPref, type Prefs } from '../lib/prefs'
+import { canTranscribe } from '../lib/transcribe'
 import { Ghost } from '../components/Ghost'
 import { useBack } from '../lib/back'
 import { useEdgeBack } from '../lib/gestures'
 import { NewMenu, type SheetName } from '../components/NewMenu'
 import { useToast } from '../components/Toast'
 import { clearDemo, demoShowIds, loadExample } from '../lib/sample'
-import { listenerName, pull, refreshUsage, retryHeld, setMyName, useData, wipeDevice } from '../lib/store'
+import { pull, refreshUsage, retryHeld, setMyName, useData, wipeDevice } from '../lib/store'
 import { openSignUp, replayOnboarding } from './Onboarding'
 import { deleteMyAccount, signOut, useAccount } from '../lib/cloud'
+import { haptic } from '../lib/util'
+
+type Pane = 'usage' | 'install' | 'delete' | null
 
 export default function Settings() {
   const d = useData()
+  const acc = useAccount()
   const [toast, flash] = useToast()
   const [sheet, setSheet] = useState<SheetName>(null)
+  const [pane, setPane] = useState<Pane>(null)
   const back = useBack()
   const frameRef = useRef<HTMLDivElement>(null)
   useEdgeBack(frameRef, '/')
-  const [name, setName] = useState(d.me.name === 'You' ? '' : d.me.name)
   const [used, setUsed] = useState<string>('')
-  const [busy, setBusy] = useState(false)
-  const [sure, setSure] = useState(false)
-  const hasDemo = d.shows.some((s) => demoShowIds().includes(s.id))
-  const installed = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone
+  const close = () => setPane(null)
 
   useEffect(() => {
     void navigator.storage?.estimate?.().then((e) => setUsed(`${((e.usage ?? 0) / 1048576).toFixed(1)} MB`))
   }, [d.versions.length, d.ideas.length])
+  useEffect(() => {
+    void refreshUsage()
+  }, [acc.userId])
 
   return (
     <div ref={frameRef} className="frame">
       <Ghost kind="library" />
-      <div className={'page' + (sheet ? ' dimmed' : '')}>
-        <header className="top">
-          <div className="row" style={{ gap: 10 }}>
+      <div className={'page' + (sheet || pane ? ' dimmed' : '')}>
+        <header className="top" style={{ paddingBottom: 0 }}>
+          <div className="row between">
             <button className="back-word tap" onClick={back}>
               back
             </button>
-          </div>
-          <h1 className="serif" style={{ margin: 0, fontSize: 30 }}>
-            You
-          </h1>
-        </header>
-        <main className="scroll" style={{ padding: '8px 16px 60px', display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <AccountControls flash={flash} />
-          <PlanSection />
-          <AccountSection flash={flash} />
-
-          <Section title="You">
-            <label className="field">
-              Your name on notes and ideas
-              <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Mhran" onBlur={() => setMyName(name)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
-            </label>
-            <span className="muted" style={{ fontSize: 12 }}>
-              Saved when you leave the box. Applies to new notes and ideas.
+            <span className="mono muted" style={{ fontSize: 10.5, letterSpacing: '0.08em' }}>
+              YOU
             </span>
-          </Section>
-
-          <Section title="Welcome tour">
-            <button className="pill soft" style={{ alignSelf: 'flex-start' }} onClick={replayOnboarding}>
-              Show the welcome screens again
-            </button>
-          </Section>
-
-          <Section title="Demo work">
-            <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
-              Three made-up shows with ideas, a rough cut with three versions, notes and an edit, so you can try everything. Clearing them never touches your own work.
-            </p>
-            {hasDemo ? (
-              <button
-                className="pill soft"
-                style={{ color: sure ? '#fff' : '#E8542A', background: sure ? '#E8542A' : undefined }}
-                onClick={async () => {
-                  if (!sure) return setSure(true)
-                  await clearDemo()
-                  setSure(false)
-                  flash('Demo cleared')
-                }}
-              >
-                {sure ? 'Tap again to clear the demo' : 'Clear the demo'}
-              </button>
-            ) : (
-              <button
-                className="pill soft"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true)
-                  await loadExample()
-                  setBusy(false)
-                  flash('Demo added')
-                }}
-              >
-                {busy && <span className="spinner" />}
-                {busy ? 'Adding…' : 'Add the demo'}
-              </button>
-            )}
-          </Section>
-
-          <Section title="Where your work lives">
-            <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
-              Everything is saved in Audilio on this device{used ? ` (${used} so far)` : ''}. There is no account and nothing is uploaded, so share links only open here for now. Deleting the app or clearing your browser data deletes your work.
-            </p>
-            {listenerName.get() && (
-              <span className="muted" style={{ fontSize: 12 }}>
-                Name used when you preview as a listener: {listenerName.get()}
-              </span>
-            )}
-          </Section>
-
-          <Section title="Put Audilio on your home screen">
-            {installed ? (
-              <p style={{ margin: 0, fontSize: 13 }}>You’re using the home-screen app.</p>
-            ) : (
-              <ol className="muted" style={{ margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.7 }}>
-                <li>Open Audilio in Safari (iPhone) or Chrome (Android).</li>
-                <li>iPhone: tap Share, then Add to Home Screen. Android: tap the menu, then Install app.</li>
-                <li>Open Audilio from your home screen. It opens full screen like an app.</li>
-              </ol>
-            )}
-          </Section>
-
-          <p className="mono muted" style={{ textAlign: 'center', fontSize: 11, margin: '6px 0 0' }}>
+          </div>
+        </header>
+        <main className="scroll you-page">
+          <Profile />
+          <UsageCard onOpen={() => (haptic(), setPane('usage'))} />
+          <Options used={used} flash={flash} onInstall={() => setPane('install')} />
+          <AccountGroup flash={flash} onDelete={() => setPane('delete')} />
+          <p className="mono muted" style={{ textAlign: 'center', fontSize: 10.5, margin: '4px 0 0', letterSpacing: '0.08em' }}>
             AUDILIO · PROTOTYPE 0.1
           </p>
         </main>
       </div>
+      <UsageSheet open={pane === 'usage'} onClose={close} />
+      <InstallSheet open={pane === 'install'} onClose={close} />
+      <DeleteSheet open={pane === 'delete'} onClose={close} flash={flash} />
       <NewMenu sheet={sheet} setSheet={setSheet} flash={flash} />
       {toast}
     </div>
   )
 }
 
-// Signed in: sync state, and how much of the 50 MB of online space is used.
-function AccountSection({ flash }: { flash: (t: string) => void }) {
+// ---- Who you are --------------------------------------------------------------
+
+function Profile() {
+  const d = useData()
   const acc = useAccount()
+  const [editing, setEditing] = useState(false)
+  const saved = d.me.name === 'You' ? '' : d.me.name
+  const [name, setName] = useState(saved)
+  const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    void refreshUsage()
-  }, [acc.userId])
-  if (acc.state === 'off' || !acc.userId) return null
-  const label = acc.state === 'syncing' ? 'Syncing…' : acc.state === 'offline' ? 'Offline, will retry' : acc.pending ? `${acc.pending} changes waiting` : 'All saved online'
+    if (editing) input.current?.focus()
+  }, [editing])
+  const shown = (editing ? name : saved).trim() || acc.email?.split('@')[0] || ''
+  const letter = shown.charAt(0).toUpperCase()
+  const save = () => {
+    setEditing(false)
+    void setMyName(name.trim())
+  }
+  const status = !acc.userId
+    ? { tone: '#B9B2A5', say: 'On this phone only' }
+    : acc.state === 'offline'
+      ? { tone: '#C46B6B', say: 'Offline, will retry' }
+      : acc.state === 'syncing' || acc.pending
+        ? { tone: '#C9A24A', say: acc.pending ? `${acc.pending} changes waiting` : 'Syncing…' }
+        : { tone: '#4F9A8E', say: 'All saved online' }
   return (
-    <Section title="Online">
-      <div className="row between" style={{ gap: 10 }}>
-        <span className="mono muted" style={{ fontSize: 11 }}>
-          <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: 4, marginRight: 6, background: acc.state === 'offline' ? '#C46B6B' : acc.state === 'syncing' || acc.pending ? '#C9A24A' : '#4F9A8E' }} />
-          {label}
-        </span>
-        <button className="chip" onClick={() => void pull().then(() => flash('Up to date'))}>
-          Sync now
-        </button>
+    <section className="you-head rise">
+      <div className="you-face" aria-hidden="true">
+        {letter ? <span className="me-letter">{letter}</span> : <span className="me-word">you</span>}
       </div>
-      {acc.held > 0 && (
-        <div className="row between" style={{ gap: 10 }}>
-          <span style={{ fontSize: 13, lineHeight: 1.45 }}>
-            {acc.held === 1 ? '1 recording is' : `${acc.held} recordings are`} only on this phone because {acc.held === 1 ? 'it' : 'they'} couldn’t go online. If your space is full, delete old versions or memos to make room, then try again.
-          </span>
-          <button className="chip" style={{ flexShrink: 0 }} onClick={() => (retryHeld(), flash('Trying again'))}>
-            Try again
+      <div className="you-id">
+        {editing ? (
+          <input
+            ref={input}
+            className="you-name-input serif"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={save}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            placeholder="Your name"
+            aria-label="Your name on notes and ideas"
+            maxLength={40}
+          />
+        ) : (
+          <button className="you-name serif" onClick={() => (setName(saved), setEditing(true))} aria-label="Change your name">
+            {shown || 'Add your name'}
+            <span className="you-edit mono">edit</span>
           </button>
-        </div>
-      )}
-      <span className="muted" style={{ fontSize: 12, lineHeight: 1.45 }}>
-        Audio is made smaller before it goes online (about half a MB a minute). The full-quality file stays on this phone.
-      </span>
-    </Section>
-  )
-}
-
-// Your plan and how much of it you've used, with the way to Plans.
-function PlanSection() {
-  const p = usePlan()
-  const nav = useNavigate()
-  return (
-    <Section title="Plan">
-      <div className="row between" style={{ gap: 10 }}>
-        <span className="row" style={{ gap: 8, alignItems: 'baseline' }}>
-          <span className="serif" style={{ fontSize: 22, fontWeight: 600 }}>
-            {p.plan === 'creator' ? 'Creator' : 'Free'}
-          </span>
-          <span className="mono muted" style={{ fontSize: 10.5 }}>
-            TEST
-          </span>
+        )}
+        <span className="you-sub mono">
+          <span className="you-dot" style={{ background: status.tone }} />
+          {acc.email ? <span className="you-email">{acc.email}</span> : status.say}
         </span>
-        <button className={'chip sm' + (p.plan === 'free' ? ' plan-up' : '')} onClick={() => nav('/plans')}>
-          {p.plan === 'free' ? 'Upgrade' : 'See plans'}
-        </button>
       </div>
-      <PlanMeters compact />
-    </Section>
-  )
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="card rise" style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 16 }}>
-      <h2 className="eyebrow">{title}</h2>
-      {children}
     </section>
   )
 }
 
-// Deletes the online account (shows, audio, sign-in) and wipes this phone, then
-// starts again from the welcome screens. Two taps, with a typed confirmation.
-function DeleteAccount({ flash }: { flash: (t: string) => void }) {
-  const [open, setOpen] = useState(false)
-  const [word, setWord] = useState('')
-  const [busy, setBusy] = useState(false)
-  if (!open)
-    return (
-      <button className="link" style={{ alignSelf: 'flex-start', fontSize: 13, color: '#E8542A', fontWeight: 600 }} onClick={() => setOpen(true)}>
-        Delete account
+// ---- Usage (opens the half sheet) ------------------------------------------------
+
+function UsageCard({ onOpen }: { onOpen: () => void }) {
+  const rows = useUsage()
+  const p = usePlan()
+  const nav = useNavigate()
+  const busiest = rows.filter((r) => r.max != null).sort((a, b) => shareOf(b) - shareOf(a))[0]
+  return (
+    <section className="you-usage rise">
+      <button className="you-usage-main" onClick={onOpen} aria-label="Your usage, tap for details">
+        <UsageRings rows={rows} size={52} stroke={4} gap={2} />
+        <span className="you-usage-text">
+          <span className="row" style={{ gap: 6, alignItems: 'baseline' }}>
+            <span className="serif" style={{ fontSize: 19, fontWeight: 600 }}>
+              {p.plan === 'creator' ? 'Creator' : 'Free'}
+            </span>
+            <span className="mono muted" style={{ fontSize: 9.5, letterSpacing: '0.08em' }}>
+              TEST
+            </span>
+          </span>
+          <span className="muted" style={{ fontSize: 12 }}>
+            {busiest ? `${busiest.label}: ${busiest.say}` : 'See what you’ve used'}
+          </span>
+        </span>
+        <span className="you-chev" aria-hidden="true">
+          ›
+        </span>
       </button>
+      {p.plan === 'free' && (
+        <button className="chip sm plan-up" onClick={() => nav('/plans')}>
+          Upgrade
+        </button>
+      )}
+    </section>
+  )
+}
+
+// ---- Settings --------------------------------------------------------------------
+
+function Group({ title, children, foot }: { title: string; children: ReactNode; foot?: ReactNode }) {
+  return (
+    <section className="you-group rise">
+      <h2 className="eyebrow">{title}</h2>
+      <div className="you-rows">{children}</div>
+      {foot && <p className="you-foot">{foot}</p>}
+    </section>
+  )
+}
+
+function Row({ label, sub, children, onClick, danger }: { label: ReactNode; sub?: ReactNode; children?: ReactNode; onClick?: () => void; danger?: boolean }) {
+  const body = (
+    <>
+      <span className="you-row-text">
+        <span className="you-row-label" style={danger ? { color: 'var(--accent)' } : undefined}>
+          {label}
+        </span>
+        {sub && <span className="you-row-sub">{sub}</span>}
+      </span>
+      {children}
+    </>
+  )
+  return onClick ? (
+    <button className="you-row tap-row" onClick={onClick}>
+      {body}
+    </button>
+  ) : (
+    <div className="you-row">{body}</div>
+  )
+}
+
+function Toggle({ k, label, sub }: { k: { [K in keyof Prefs]: Prefs[K] extends boolean ? K : never }[keyof Prefs]; label: string; sub?: ReactNode }) {
+  const p = usePrefs()
+  const on = p[k]
+  return (
+    <button className="you-row tap-row" role="switch" aria-checked={on} onClick={() => (setPref(k, !on), haptic())}>
+      <span className="you-row-text">
+        <span className="you-row-label">{label}</span>
+        {sub && <span className="you-row-sub">{sub}</span>}
+      </span>
+      <span className={'switch sm' + (on ? ' on' : '')} aria-hidden="true" />
+    </button>
+  )
+}
+
+function Choice<T extends string | number>({ value, options, onPick, show, label }: { value: T; options: readonly T[]; onPick: (v: T) => void; show: (v: T) => string; label: string }) {
+  return (
+    <div className="you-seg" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button key={String(o)} role="radio" aria-checked={o === value} className={o === value ? 'on' : ''} onClick={() => (onPick(o), haptic())}>
+          {show(o)}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+const Chev = () => (
+  <span className="you-chev" aria-hidden="true">
+    ›
+  </span>
+)
+
+function Options({ used, flash, onInstall }: { used: string; flash: (t: string) => void; onInstall: () => void }) {
+  const p = usePrefs()
+  const d = useData()
+  const acc = useAccount()
+  const nav = useNavigate()
+  const [sure, setSure] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const hasDemo = d.shows.some((s) => demoShowIds().includes(s.id))
+  const installed = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone
+  const txOk = canTranscribe()
+  return (
+    <>
+      <Group title="Listening">
+        <Row label="Start playing at">
+          <Choice label="Start speed" value={p.speed} options={[0.8, 1, 1.25, 1.5, 2] as const} show={(v) => `${v}×`} onPick={(v) => setPref('speed', v)} />
+        </Row>
+        <Row label="Skip buttons jump" sub="With a transcript they jump line by line.">
+          <Choice label="Skip length" value={p.skip} options={[10, 15, 30] as const} show={(v) => `${v}s`} onPick={(v) => setPref('skip', v)} />
+        </Row>
+      </Group>
+
+      <Group title="Recording">
+        <Toggle k="cleanMic" label="Clean up background noise" sub="Takes out hum and echo. Off sounds most natural." />
+        <Toggle k="awake" label="Keep the screen on" sub="So the phone doesn’t dim mid-take." />
+      </Group>
+
+      <Group title="Transcripts">
+        <Toggle
+          k="autoTranscript"
+          label="Transcribe new cuts"
+          sub={txOk ? `Every upload gets one. ${hours(transcribeLeft())} left.` : 'Transcripts aren’t set up on this copy of the app.'}
+        />
+      </Group>
+
+      <Group title="Feel">
+        <Toggle k="still" label="Calmer motion" sub="Fewer slides and springs between screens." />
+        <Toggle k="buzz" label="Tap vibrations" sub="On phones that support them." />
+      </Group>
+
+      <Group title="Your work">
+        <Row
+          label={acc.userId ? 'Online' : 'Saved on this phone'}
+          sub={
+            acc.userId
+              ? `Audio goes up smaller (about half a MB a minute). Full quality stays here${used ? `, ${used} so far` : ''}.`
+              : `Not signed in, so nothing leaves this phone${used ? ` (${used} so far)` : ''}. Clearing browser data deletes it.`
+          }
+        >
+          {acc.userId && (
+            <button className="chip sm" onClick={() => void pull().then(() => flash('Up to date'))}>
+              Sync now
+            </button>
+          )}
+        </Row>
+        {acc.held > 0 && (
+          <Row
+            label={acc.held === 1 ? '1 recording waiting' : `${acc.held} recordings waiting`}
+            sub="Couldn’t go online. If your space is full, delete old versions or memos first."
+          >
+            <button className="chip sm" onClick={() => (retryHeld(), flash('Trying again'))}>
+              Retry
+            </button>
+          </Row>
+        )}
+        <Row label="Demo work" sub={hasDemo ? 'Made-up shows to try things on.' : 'Add three made-up shows to explore.'}>
+          {hasDemo ? (
+            <button
+              className={'chip sm' + (sure ? ' danger-on' : ' danger')}
+              onClick={async () => {
+                if (!sure) return setSure(true)
+                await clearDemo()
+                setSure(false)
+                flash('Demo cleared')
+              }}
+            >
+              {sure ? 'Tap to confirm' : 'Clear'}
+            </button>
+          ) : (
+            <button
+              className="chip sm"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true)
+                await loadExample()
+                setBusy(false)
+                flash('Demo added')
+              }}
+            >
+              {busy ? 'Adding…' : 'Add'}
+            </button>
+          )}
+        </Row>
+      </Group>
+
+      <Group title="App">
+        <Row label="Plans and prices" onClick={() => nav('/plans')}>
+          <Chev />
+        </Row>
+        <Row label="Welcome tour" onClick={replayOnboarding}>
+          <Chev />
+        </Row>
+        {installed ? (
+          <Row label="On your home screen">
+            <span className="mono muted" style={{ fontSize: 11 }}>
+              ✓
+            </span>
+          </Row>
+        ) : (
+          <Row label="Add to home screen" sub="Opens full screen, like an app." onClick={onInstall}>
+            <Chev />
+          </Row>
+        )}
+      </Group>
+    </>
+  )
+}
+
+// ---- Account --------------------------------------------------------------------
+
+function AccountGroup({ flash, onDelete }: { flash: (t: string) => void; onDelete: () => void }) {
+  const acc = useAccount()
+  const [sure, setSure] = useState(false)
+  if (acc.userId)
+    return (
+      <Group title="Account">
+        <Row label="Sign out" sub="Your work stays on this phone." onClick={() => void signOut().then(() => flash('Signed out. Your work stays on this phone.'))}>
+          <Chev />
+        </Row>
+        <Row label="Delete account" danger onClick={onDelete}>
+          <Chev />
+        </Row>
+      </Group>
     )
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, borderRadius: 16, background: '#F7E6E0' }}>
-      <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
-        This deletes your account, all your work, ideas and notes saved online, and your uploaded audio. It also wipes Audilio on this phone and takes you back to the welcome screens. It can’t be undone.
-      </p>
+    <Group title="Account">
+      {acc.state !== 'off' && (
+        <Row label="Sign in or create account" sub="Keep work online and share links with anyone." onClick={openSignUp}>
+          <Chev />
+        </Row>
+      )}
+      <Row
+        label={sure ? 'Tap again to wipe this phone' : 'Reset app'}
+        sub="Deletes everything here and starts over."
+        danger
+        onClick={async () => {
+          if (!sure) return setSure(true)
+          await wipeDevice()
+          window.location.replace(window.location.pathname)
+        }}
+      >
+        <Chev />
+      </Row>
+    </Group>
+  )
+}
+
+// ---- Half sheets ------------------------------------------------------------------
+
+function InstallSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
+  const steps = ios
+    ? ['Open Audilio in Safari.', 'Tap Share, the square with an arrow.', 'Tap Add to Home Screen, then Add.']
+    : ['Open Audilio in Chrome.', 'Tap the menu, the three dots.', 'Tap Install app, then Install.']
+  return (
+    <Sheet open={open} onClose={onClose} label="Add to home screen">
+      <span className="eyebrow" style={{ marginTop: 4 }}>
+        {ios ? 'iPhone' : 'Android'}
+      </span>
+      <h2 style={{ marginTop: 0 }}>Put Audilio on your home screen</h2>
+      <ol className="you-steps">
+        {steps.map((s, i) => (
+          <li key={s}>
+            <span className="you-step-n mono">{i + 1}</span>
+            {s}
+          </li>
+        ))}
+      </ol>
+      <p>It opens full screen, without the browser bars.</p>
+      <button className="pill soft" style={{ height: 44, fontSize: 14 }} onClick={onClose}>
+        Done
+      </button>
+    </Sheet>
+  )
+}
+
+// Deletes the online account (shows, audio, sign-in) and wipes this phone, then
+// starts again from the welcome screens. Needs DELETE typed to go ahead.
+function DeleteSheet({ open, onClose, flash }: { open: boolean; onClose: () => void; flash: (t: string) => void }) {
+  const [word, setWord] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!open) setWord('')
+  }, [open])
+  return (
+    <Sheet open={open} onClose={onClose} label="Delete account">
+      <h2 style={{ marginTop: 6 }}>Delete your account?</h2>
+      <p>This deletes your account, all your work, ideas and notes saved online, and your uploaded audio. It also wipes Audilio on this phone. It can’t be undone.</p>
       <label className="field" style={{ fontSize: 13 }}>
         Type DELETE to confirm
         <input className="input" value={word} onChange={(e) => setWord(e.target.value)} autoCapitalize="characters" placeholder="DELETE" />
       </label>
       <div className="row" style={{ gap: 8 }}>
         <button
-          className="pill"
-          style={{ background: '#E8542A', color: '#fff' }}
+          className="pill accent"
+          style={{ flex: 1, height: 44, fontSize: 14 }}
           disabled={busy || word.trim().toUpperCase() !== 'DELETE'}
           onClick={async () => {
             setBusy(true)
@@ -242,57 +451,10 @@ function DeleteAccount({ flash }: { flash: (t: string) => void }) {
         >
           {busy ? 'Deleting…' : 'Delete everything'}
         </button>
-        <button className="pill soft" onClick={() => (setOpen(false), setWord(''))}>
+        <button className="pill soft" style={{ height: 44, fontSize: 14 }} onClick={onClose}>
           Cancel
         </button>
       </div>
-    </div>
-  )
-}
-
-// Always at the top of the You page: who you are, and the ways out.
-function AccountControls({ flash }: { flash: (t: string) => void }) {
-  return <RealAccountControls flash={flash} />
-}
-
-function RealAccountControls({ flash }: { flash: (t: string) => void }) {
-  const acc = useAccount()
-  const [sure, setSure] = useState(false)
-  if (acc.userId)
-    return (
-      <Section title="Account">
-        <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{acc.email}</span>
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <button className="pill soft" onClick={() => void signOut().then(() => flash('Signed out. Your work stays on this phone.'))}>
-            Sign out
-          </button>
-        </div>
-        <DeleteAccount flash={flash} />
-      </Section>
-    )
-  return (
-    <Section title="Account">
-      <p className="muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
-        You’re not signed in. Everything is on this phone only.
-      </p>
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        {acc.state !== 'off' && (
-          <button className="pill" onClick={openSignUp}>
-            Sign in or create account
-          </button>
-        )}
-        <button
-          className="pill soft"
-          style={{ color: sure ? '#fff' : '#E8542A', background: sure ? '#E8542A' : undefined }}
-          onClick={async () => {
-            if (!sure) return setSure(true)
-            await wipeDevice()
-            window.location.replace(window.location.pathname)
-          }}
-        >
-          {sure ? 'Tap again: wipe this phone and start over' : 'Reset app'}
-        </button>
-      </div>
-    </Section>
+    </Sheet>
   )
 }
