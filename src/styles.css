@@ -3403,3 +3403,122 @@ button:active .edit-mark {
   background: var(--accent);
   color: #fff;
 }
+
+/* ---- Record a rough cut in the app -------------------------------------- */
+.rec-cut {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 26px 18px 20px;
+  border-radius: 20px;
+  background: var(--card);
+}
+.rec-cut-big {
+  width: 84px;
+  height: 84px;
+  border-radius: 42px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.35s var(--bounce);
+}
+.rec-cut-big:active {
+  transform: scale(0.94);
+}
+.rec-cut-dot {
+  width: 34px;
+  height: 34px;
+  border-radius: 17px;
+  background: var(--accent);
+  animation: rec-cut-breathe 2.6s ease-in-out infinite;
+}
+@keyframes rec-cut-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(232, 84, 42, 0.22);
+  }
+  50% {
+    box-shadow: 0 0 0 12px rgba(232, 84, 42, 0);
+  }
+}
+.rec-cut-led {
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--muted);
+  transition: background 0.3s ease;
+}
+.rec-cut-led.on {
+  background: var(--accent);
+  animation: rec-cut-blink 1.2s ease-in-out infinite;
+}
+@keyframes rec-cut-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+.rec-cut-clock {
+  font-size: 44px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.rec-cut-meter {
+  width: 100%;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.rec-cut-meter i {
+  flex: 1;
+  min-height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: height 0.09s linear, background 0.3s ease;
+}
+.rec-cut-meter.still i {
+  background: #d6d3cc;
+}
+.rec-cut-play {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 22px;
+  background: var(--accent);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.add-cut-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.add-cut-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px 14px;
+  border-radius: 18px;
+  background: var(--card);
+  text-align: left;
+  transition: transform 0.35s var(--bounce);
+}
+.add-cut-choice:active {
+  transform: scale(0.97);
+}
+.add-cut-choice .ic {
+  width: 38px;
+  height: 38px;
+  border-radius: 19px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

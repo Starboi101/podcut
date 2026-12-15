@@ -61,6 +61,9 @@ export interface Recording {
   stop: () => Promise<{ blob: Blob; mime: string; duration: number; peaks: number[] }>
   cancel: () => void
   level: () => number // 0..1, current loudness for the live meter
+  pause: () => void
+  resume: () => void
+  elapsed: () => number // seconds recorded so far, not counting pauses
 }
 
 export async function startRecording(): Promise<Recording> {
@@ -76,14 +79,17 @@ export async function startRecording(): Promise<Recording> {
   src.connect(an)
   const buf = new Uint8Array(an.fftSize)
   const levels: number[] = []
-  const started = performance.now()
+  let started = performance.now()
+  let banked = 0 // seconds recorded before the last pause
+  let paused = false
+  const elapsed = () => banked + (paused ? 0 : (performance.now() - started) / 1000)
   const level = () => {
     an.getByteTimeDomainData(buf)
     let m = 0
     for (const v of buf) m = Math.max(m, Math.abs(v - 128) / 128)
     return Math.min(1, m * 1.6)
   }
-  const sampler = setInterval(() => levels.push(level()), 100)
+  const sampler = setInterval(() => !paused && levels.push(level()), 100)
   rec.start(1000)
   const cleanup = () => {
     clearInterval(sampler)
@@ -92,6 +98,19 @@ export async function startRecording(): Promise<Recording> {
   }
   return {
     level,
+    elapsed,
+    pause: () => {
+      if (paused || rec.state !== 'recording') return
+      rec.pause()
+      banked = elapsed()
+      paused = true
+    },
+    resume: () => {
+      if (!paused || rec.state !== 'paused') return
+      rec.resume()
+      started = performance.now()
+      paused = false
+    },
     cancel: () => {
       try {
         rec.stop()
@@ -102,11 +121,11 @@ export async function startRecording(): Promise<Recording> {
     },
     stop: () =>
       new Promise((resolve) => {
+        const duration = elapsed()
         rec.onstop = () => {
           cleanup()
           const type = rec.mimeType || mime || 'audio/webm'
           const blob = new Blob(chunks, { type })
-          const duration = (performance.now() - started) / 1000
           resolve({ blob, mime: type, duration, peaks: squash(levels, 60) })
         }
         rec.stop()

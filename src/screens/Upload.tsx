@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
+import { RecordCut } from '../components/RecordCut'
 import { analyse } from '../lib/audio'
 import { place } from '../lib/match'
 import { audioRoom, putAudio, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
@@ -29,6 +30,10 @@ export default function Upload() {
   const nextNum = (prev?.number ?? 0) + 1
   const [step, setStep] = useState<Step>('pick')
   const [file, setFile] = useState<File | null>(null)
+  // A take recorded here rather than a file: how long it is, as the recorder measured it.
+  const [recDur, setRecDur] = useState<number | null>(null)
+  const [params] = useSearchParams()
+  const [recordMode, setRecordMode] = useState(params.get('record') === '1')
   const [summary, setSummary] = useState('')
   const [pasteOpen, setPasteOpen] = useState(false)
   const [paste, setPaste] = useState('')
@@ -55,7 +60,10 @@ export default function Upload() {
     setStep('work')
     setRoomErr('')
     setProgress({ label: 'Reading the waveform', pct: 20 })
-    const { duration, peaks } = await analyse(file)
+    const read = await analyse(file)
+    const { peaks } = read
+    // Phone recordings don't always say how long they are; trust the recorder then.
+    const duration = recDur && (!read.duration || Math.abs(read.duration - recDur) > 2) ? recDur : read.duration
     // Signed in with the online space full (or a file too long): stop here.
     const full = audioRoom(duration)
     if (full) {
@@ -119,7 +127,7 @@ export default function Upload() {
             <button className="icon-btn" aria-label="Close" onClick={back}>
               <Icon name="close" />
             </button>
-            <span style={{ fontSize: 14, fontWeight: 600 }}>{versions.length ? 'Upload a new version' : 'Upload the first cut'}</span>
+            <span style={{ fontSize: 14, fontWeight: 600 }}>{versions.length ? 'Add a new version' : 'Add the first cut'}</span>
             <span style={{ width: 40 }} />
           </div>
           <div className="row" style={{ gap: 6 }} aria-hidden="true">
@@ -143,20 +151,45 @@ export default function Upload() {
                 {ep.title}
               </h1>
               <p className="muted" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
-                This upload becomes <span className="mono" style={{ color: 'var(--ink)' }}>v{nextNum}</span>.{' '}
-                {prev ? `Your share link plays it as soon as it’s ready. v${prev.number} stays in the version history.` : 'Every new upload becomes the next version.'}
+                This cut becomes <span className="mono" style={{ color: 'var(--ink)' }}>v{nextNum}</span>.{' '}
+                {prev ? `Your share link plays it as soon as it’s ready. v${prev.number} stays in the version history.` : 'Every new cut you add becomes the next version.'}
               </p>
-              <input ref={input} type="file" accept="audio/*,.m4a,.wav,.mp3,.aif,.aiff" hidden onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-              {!file ? (
-                <button onClick={() => input.current?.click()} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '34px 20px', borderRadius: 20, border: '1.5px dashed #CFCBC2', background: 'var(--card)' }}>
-                  <span style={{ width: 52, height: 52, borderRadius: 26, background: 'var(--ink)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Icon name="upload" size={22} stroke={2.2} />
-                  </span>
-                  <span style={{ fontSize: 16, fontWeight: 600 }}>Choose an audio file</span>
-                  <span className="muted" style={{ fontSize: 12.5 }}>
-                    WAV, MP3, M4A or AIFF, from Files or Voice Memos
-                  </span>
-                </button>
+              <input ref={input} type="file" accept="audio/*,.m4a,.wav,.mp3,.aif,.aiff" hidden
+                onChange={(e) => {
+                  setFile(e.target.files?.[0] ?? null)
+                  setRecDur(null)
+                }}
+              />
+              {!file && recordMode ? (
+                <RecordCut
+                  onCancel={() => setRecordMode(false)}
+                  onTake={(f, secs) => {
+                    setFile(f)
+                    setRecDur(secs)
+                    setRecordMode(false)
+                  }}
+                />
+              ) : !file ? (
+                <div className="add-cut-choices">
+                  <button className="add-cut-choice rise" onClick={() => setRecordMode(true)}>
+                    <span className="ic" style={{ background: 'var(--bg)', boxShadow: 'inset 0 0 0 1.5px var(--line)' }}>
+                      <span style={{ width: 14, height: 14, borderRadius: 7, background: 'var(--accent)' }} />
+                    </span>
+                    <span style={{ fontSize: 15, fontWeight: 600 }}>Record it here</span>
+                    <span className="muted" style={{ fontSize: 12, lineHeight: 1.4 }}>
+                      Read your essay or talk it through
+                    </span>
+                  </button>
+                  <button className="add-cut-choice rise" style={{ animationDelay: '60ms' }} onClick={() => input.current?.click()}>
+                    <span className="ic" style={{ background: 'var(--ink)', color: '#fff' }}>
+                      <Icon name="upload" size={18} stroke={2.2} />
+                    </span>
+                    <span style={{ fontSize: 15, fontWeight: 600 }}>Choose a file</span>
+                    <span className="muted" style={{ fontSize: 12, lineHeight: 1.4 }}>
+                      WAV, MP3, M4A or AIFF, from Files or Voice Memos
+                    </span>
+                  </button>
+                </div>
               ) : (
                 <div className="card rise row between" style={{ padding: '12px 14px' }}>
                   <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
@@ -164,11 +197,20 @@ export default function Upload() {
                       {file.name}
                     </span>
                     <span className="mono muted" style={{ fontSize: 11 }}>
+                      {recDur != null ? `Recorded here · ${fmt(recDur)} · ` : ''}
                       {(file.size / 1048576).toFixed(1)} MB
                     </span>
                   </span>
-                  <button className="chip sm" onClick={() => input.current?.click()}>
-                    Change
+                  <button
+                    className="chip sm"
+                    onClick={() => {
+                      if (recDur == null) return input.current?.click()
+                      setFile(null)
+                      setRecDur(null)
+                      setRecordMode(true)
+                    }}
+                  >
+                    {recDur != null ? 'Record again' : 'Change'}
                   </button>
                 </div>
               )}
@@ -227,7 +269,7 @@ export default function Upload() {
                     </p>
                   )}
                   <button className="pill rise" onClick={start}>
-                    Upload v{nextNum}
+                    {recDur != null ? 'Save' : 'Upload'} v{nextNum}
                   </button>
                 </>
               )}

@@ -168,7 +168,7 @@ export default function Library() {
               {(
                 [
                   ['1', 'var(--accent)', '#fff', 'Record an idea', 'Talk through a segment before you have tape', () => openEpisodeForm('ideas')],
-                  ['2', 'var(--ink)', '#fff', 'Upload a rough cut', 'Play it with a transcript and notes', () => openEpisodeForm('upload')],
+                  ['2', 'var(--ink)', '#fff', 'Add a rough cut', 'Record it here or upload it, then play it with notes', () => openEpisodeForm('upload')],
                   ['3', '#E4E2DC', 'var(--ink)', 'Share one link', 'It always plays your latest version', () => flash('Upload a cut first, then tap the link button on it.')],
                 ] as const
               ).map(([n, bg, ink, title, sub, go], i) => (

@@ -1,0 +1,252 @@
+import { useEffect, useRef, useState } from 'react'
+import { startRecording, type Recording } from '../lib/audio'
+import { audioRoom } from '../lib/store'
+import { fmt, haptic } from '../lib/util'
+import { Icon, PauseIcon, PlayIcon } from './Icon'
+import { Wave } from './Wave'
+
+type Take = { blob: Blob; mime: string; duration: number; peaks: number[] }
+type Phase = 'ready' | 'live' | 'paused' | 'saving' | 'review'
+
+const BARS = 48
+
+// Record a whole rough cut (an essay, a read-through) right in the app. The
+// take is heard back first, then handed to the upload flow as if it were a file.
+export function RecordCut({ onTake, onCancel }: { onTake: (file: File, duration: number) => void; onCancel: () => void }) {
+  const [phase, setPhase] = useState<Phase>('ready')
+  const [err, setErr] = useState('')
+  const [secs, setSecs] = useState(0)
+  const [levels, setLevels] = useState<number[]>(Array(BARS).fill(0.06))
+  const [take, setTake] = useState<Take | null>(null)
+  const rec = useRef<Recording | null>(null)
+  const lock = useRef<{ release: () => Promise<void> } | null>(null)
+
+  // Hearing the take back.
+  const [url, setUrl] = useState('')
+  const el = useRef<HTMLAudioElement | null>(null)
+  const [playing, setPlaying] = useState(false)
+  const [t, setT] = useState(0)
+
+  const stayAwake = async () => {
+    try {
+      const wl = (navigator as Navigator & { wakeLock?: { request: (k: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock
+      lock.current = (await wl?.request('screen')) ?? null
+    } catch {
+      /* not offered here; the phone may dim, recording carries on while the tab is open */
+    }
+  }
+  const sleepOk = () => {
+    void lock.current?.release().catch(() => {})
+    lock.current = null
+  }
+
+  const start = async () => {
+    haptic()
+    setErr('')
+    const full = audioRoom(60)
+    if (full) return setErr(full)
+    try {
+      rec.current = await startRecording()
+    } catch {
+      return setErr('The microphone is blocked. Allow it for this site in your browser or phone settings, then try again.')
+    }
+    setSecs(0)
+    setLevels(Array(BARS).fill(0.06))
+    setPhase('live')
+    void stayAwake()
+  }
+
+  const stop = async (why = '') => {
+    const r = rec.current
+    if (!r) return
+    rec.current = null
+    haptic()
+    sleepOk()
+    setPhase('saving')
+    const out = await r.stop()
+    if (out.duration < 1) {
+      setErr('That was too short to keep. Try again.')
+      return setPhase('ready')
+    }
+    setTake(out)
+    setUrl(URL.createObjectURL(out.blob))
+    setT(0)
+    setErr(why)
+    setPhase('review')
+  }
+
+  // Live clock and meter. Stops on its own if the take would be too big to keep online.
+  useEffect(() => {
+    if (phase !== 'live') return
+    const id = setInterval(() => {
+      const r = rec.current
+      if (!r) return
+      const s = r.elapsed()
+      setSecs(s)
+      setLevels((ls) => [...ls.slice(1), Math.max(0.06, r.level())])
+      if (Math.floor(s) % 5 === 0) {
+        const full = audioRoom(s + 10)
+        if (full) void stop(`Recording stopped: ${full}`)
+      }
+    }, 90)
+    return () => clearInterval(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase])
+
+  useEffect(
+    () => () => {
+      rec.current?.cancel()
+      sleepOk()
+    },
+    [],
+  )
+  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url])
+
+  const pause = () => {
+    haptic()
+    rec.current?.pause()
+    setPhase('paused')
+  }
+  const resume = () => {
+    haptic()
+    rec.current?.resume()
+    setPhase('live')
+  }
+
+  const again = () => {
+    el.current?.pause()
+    setPlaying(false)
+    setTake(null)
+    setUrl('')
+    setErr('')
+    setPhase('ready')
+  }
+
+  const use = () => {
+    if (!take) return
+    el.current?.pause()
+    const ext = take.mime.includes('mp4') ? 'm4a' : take.mime.includes('ogg') ? 'ogg' : 'webm'
+    const d = new Date()
+    const name = `Recording ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${d.toTimeString().slice(0, 5).replace(':', '.')}.${ext}`
+    onTake(new File([take.blob], name, { type: take.mime }), take.duration)
+  }
+
+  const dur = take?.duration ?? 0
+  const recording = phase === 'live' || phase === 'paused' || phase === 'saving'
+
+  return (
+    <div className="rec-cut rise">
+      {phase === 'ready' && (
+        <>
+          <button className="rec-cut-big" onClick={start} aria-label="Start recording">
+            <span className="rec-cut-dot" aria-hidden="true" />
+          </button>
+          <span style={{ fontSize: 16, fontWeight: 600 }}>Tap to start recording</span>
+          <span className="muted" style={{ fontSize: 12.5, lineHeight: 1.5, textAlign: 'center', maxWidth: 280 }}>
+            Read your essay or talk it through. Pause whenever you like, then hear it back before you keep it.
+          </span>
+          <button className="chip sm" onClick={onCancel} style={{ marginTop: 4 }}>
+            Choose a file instead
+          </button>
+        </>
+      )}
+
+      {recording && (
+        <>
+          <span className="row" style={{ gap: 8 }}>
+            <span className={'rec-cut-led' + (phase === 'live' ? ' on' : '')} aria-hidden="true" />
+            <span className="mono" style={{ fontSize: 11, letterSpacing: '.08em', color: phase === 'live' ? 'var(--accent)' : 'var(--muted)' }}>
+              {phase === 'live' ? 'RECORDING' : phase === 'paused' ? 'PAUSED' : 'SAVING'}
+            </span>
+          </span>
+          <span className="mono rec-cut-clock" aria-live="off">
+            {fmt(secs)}
+          </span>
+          <div className={'rec-cut-meter' + (phase === 'live' ? '' : ' still')} aria-hidden="true">
+            {levels.map((l, i) => (
+              <i key={i} style={{ height: `${Math.round(l * 100)}%` }} />
+            ))}
+          </div>
+          <div className="row" style={{ gap: 8, width: '100%' }}>
+            {phase === 'live' ? (
+              <button className="pill soft sm" style={{ flex: 1 }} onClick={pause}>
+                <PauseIcon size={14} />
+                Pause
+              </button>
+            ) : (
+              <button className="pill soft sm" style={{ flex: 1 }} onClick={resume} disabled={phase === 'saving'}>
+                <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 5, background: 'var(--accent)' }} />
+                Resume
+              </button>
+            )}
+            <button className="pill sm" style={{ flex: 1 }} onClick={() => void stop()} disabled={phase === 'saving'}>
+              <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 2, background: '#fff' }} />
+              Finish
+            </button>
+          </div>
+        </>
+      )}
+
+      {phase === 'review' && take && (
+        <>
+          <audio
+            ref={el}
+            src={url}
+            preload="auto"
+            onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
+            onPlay={() => setPlaying(true)}
+            onPause={() => setPlaying(false)}
+            onEnded={() => setPlaying(false)}
+          />
+          <span style={{ fontSize: 16, fontWeight: 600 }}>Hear it back</span>
+          <div className="row" style={{ gap: 12, width: '100%' }}>
+            <button
+              className="rec-cut-play"
+              aria-label={playing ? 'Pause' : 'Play the take'}
+              onClick={() => {
+                const a = el.current
+                if (!a) return
+                if (a.paused) void a.play()
+                else a.pause()
+              }}
+            >
+              {playing ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
+            </button>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <Wave
+                peaks={take.peaks}
+                progress={dur ? t / dur : 0}
+                height={34}
+                bars={56}
+                off="#D6D3CC"
+                onSeek={(f) => {
+                  if (el.current) el.current.currentTime = f * dur
+                  setT(f * dur)
+                }}
+                label="Seek in the take"
+              />
+            </div>
+          </div>
+          <span className="mono muted" style={{ fontSize: 11, alignSelf: 'flex-end' }}>
+            {fmt(t)} / {fmt(dur)}
+          </span>
+          <div className="row" style={{ gap: 8, width: '100%' }}>
+            <button className="pill soft sm" style={{ flex: 1 }} onClick={again}>
+              Record again
+            </button>
+            <button className="pill sm" style={{ flex: 1 }} onClick={use}>
+              <Icon name="check" size={14} />
+              Keep this take
+            </button>
+          </div>
+        </>
+      )}
+
+      {err && (
+        <p role="alert" style={{ margin: 0, fontSize: 13, lineHeight: 1.45, color: 'var(--accent)', textAlign: 'center' }}>
+          {err}
+        </p>
+      )}
+    </div>
+  )
+}
