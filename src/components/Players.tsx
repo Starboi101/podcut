@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { getPrefs } from '../lib/prefs'
 import { Cover } from './Cover'
 import { animate, ghostAt, parts, reset, takeOver, useDrag } from '../lib/gestures'
 import { lineAt } from '../lib/match'
@@ -233,7 +234,7 @@ export function FullPlayer({
       const target = dir < 0 ? (cur && player.t - cur.start > 2 ? k : k - 1) : k + 1
       const l = lines[Math.max(0, Math.min(lines.length - 1, target))]
       if (l) player.seek(l.start)
-    } else player.seek(player.t + dir * 15)
+    } else player.seek(player.t + dir * getPrefs().skip)
   }
   const goEdit = () => {
     if (!up) return
@@ -267,7 +268,7 @@ export function FullPlayer({
             <button className="calm-small mono" onClick={nextSpeed} aria-label={`Speed ${player.rate}×, tap to change`}>
               {player.rate}×
             </button>
-            <button className="calm-skip" onClick={() => go(-1)} aria-label={lines.length ? 'Previous line' : 'Back 15 seconds'}>
+            <button className="calm-skip" onClick={() => go(-1)} aria-label={lines.length ? 'Previous line' : `Back ${getPrefs().skip} seconds`}>
               <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M11 6v12L2.5 12zM21 6v12l-8.5-6z" />
               </svg>
@@ -275,7 +276,7 @@ export function FullPlayer({
             <button className={'calm-play' + (player.playing ? ' on' : '')} onClick={player.toggle} aria-label={player.playing ? 'Pause' : 'Play'}>
               {player.playing ? <PauseIcon size={26} /> : <PlayIcon size={28} />}
             </button>
-            <button className="calm-skip" onClick={() => go(1)} aria-label={lines.length ? 'Next line' : 'Forward 15 seconds'}>
+            <button className="calm-skip" onClick={() => go(1)} aria-label={lines.length ? 'Next line' : `Forward ${getPrefs().skip} seconds`}>
               <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M13 6v12l8.5-6zM3 6v12l8.5-6z" />
               </svg>

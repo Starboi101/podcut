@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { getPrefs } from '../lib/prefs'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { RecordCut } from '../components/RecordCut'
@@ -39,7 +40,7 @@ export default function Upload() {
   const [paste, setPaste] = useState('')
   const [progress, setProgress] = useState({ label: '', pct: 0 })
   const [madeId, setMadeId] = useState<string | null>(null)
-  const [auto, setAuto] = useState(canTranscribe())
+  const [auto, setAuto] = useState(canTranscribe() && getPrefs().autoTranscript)
   const [txId, setTxId] = useState<string | undefined>()
   const [txErr, setTxErr] = useState('')
   const [roomErr, setRoomErr] = useState('')

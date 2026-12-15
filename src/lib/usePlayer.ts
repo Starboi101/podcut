@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { getPrefs } from './prefs'
 import { audioUrl } from './store'
 
 // One audio element per screen, with its time, length, speed and play state.
@@ -7,7 +8,7 @@ export function usePlayer(audioKey: string | null | undefined, knownDuration = 0
   const [t, setT] = useState(0)
   const [duration, setDuration] = useState(knownDuration)
   const [playing, setPlaying] = useState(false)
-  const [rate, setRateState] = useState(1)
+  const [rate, setRateState] = useState(() => getPrefs().speed)
   const [ready, setReady] = useState(false)
   const [loop, setLoopState] = useState(false)
 
