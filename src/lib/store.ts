@@ -443,7 +443,7 @@ export function audioRoom(secs = 0): string | null {
   const { used } = cloud.getAccount()
   const size = smallSize(secs)
   if (size > cloud.LIMITS.file) return `That’s too long to keep online. Each file can be up to ${Math.floor(cloud.LIMITS.file / smallSize(60))} minutes.`
-  if (used != null && used + size > cloud.LIMITS.total) return 'Your 50 MB of online space is full. Delete an old version or memo to make room.'
+  if (used != null && used + size > cloud.LIMITS.total) return `Your ${Math.round(cloud.LIMITS.total / 1048576) >= 1024 ? Math.round(cloud.LIMITS.total / 1073741824) + ' GB' : Math.round(cloud.LIMITS.total / 1048576) + ' MB'} of online space is full. Delete an old version or memo to make room, or upgrade to Creator.`
   return null
 }
 
