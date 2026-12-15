@@ -155,7 +155,7 @@ function AccountSection({ flash }: { flash: (t: string) => void }) {
       {acc.held > 0 && (
         <div className="row between" style={{ gap: 10 }}>
           <span style={{ fontSize: 13, lineHeight: 1.45 }}>
-            {acc.held === 1 ? '1 recording is' : `${acc.held} recordings are`} only on this phone because {acc.held === 1 ? 'it' : 'they'} didn’t fit online. Delete old versions or memos to make room, then try again.
+            {acc.held === 1 ? '1 recording is' : `${acc.held} recordings are`} only on this phone because {acc.held === 1 ? 'it' : 'they'} couldn’t go online. If your space is full, delete old versions or memos to make room, then try again.
           </span>
           <button className="chip" style={{ flexShrink: 0 }} onClick={() => (retryHeld(), flash('Trying again'))}>
             Try again

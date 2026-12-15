@@ -191,12 +191,45 @@ export class TooBig extends Error {}
 export async function uploadAudio(key: string, blob: Blob) {
   if (!sb) return
   if (blob.size > LIMITS.file) throw new TooBig('file')
-  const type = blob.type && blob.type.startsWith('audio/') ? blob.type.split(';')[0]! : 'audio/mpeg'
-  const { error } = await sb.storage.from('audio').upload(path(key), blob, { upsert: false, contentType: type })
+  // The file goes up as a form part, which carries the file's own type, not the
+  // contentType option. Phones often label audio as video/quicktime, video/mp4
+  // or nothing at all, and the bucket only takes audio/*: relabel it first.
+  const type = await audioType(blob)
+  const body = blob.type === type ? blob : new Blob([blob], { type })
+  const { error } = await sb.storage.from('audio').upload(path(key), body, { upsert: false, contentType: type })
   if (!error || /exists|duplicate/i.test(error.message)) return
-  const status = Number((error as { statusCode?: string | number }).statusCode ?? 0)
+  const status = Number((error as { status?: number }).status ?? (error as { statusCode?: string | number }).statusCode ?? 0)
   if (/storage_full|row-level security|exceeded the maximum|too large|payload/i.test(error.message) || status === 413) throw new TooBig(error.message)
+  // Refused for good (a file the bucket won't take): retrying won't help.
+  if (/mime|invalid/i.test(error.message) || (status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 429)) throw new Refused(error.message)
   throw error
+}
+
+/** Upload refused for a reason that trying again won't fix. */
+export class Refused extends Error {}
+
+/** An audio/* type for this file: its own if it has one, else from its first bytes. */
+export async function audioType(blob: Blob): Promise<string> {
+  const own = (blob.type || '').split(';')[0]!.trim().toLowerCase()
+  if (own.startsWith('audio/')) return own
+  let b = new Uint8Array(0)
+  try {
+    b = new Uint8Array(await blob.slice(0, 12).arrayBuffer())
+  } catch {
+    // Can't read it: fall back on the label.
+  }
+  const at = (i: number, s: string) => [...s].every((c, k) => b[i + k] === c.charCodeAt(0))
+  if (at(4, 'ftyp')) return 'audio/mp4' // .m4a, .mp4, .mov
+  if (at(0, 'RIFF') && at(8, 'WAVE')) return 'audio/wav'
+  if (at(0, 'ID3') || (b[0] === 0xff && (b[1]! & 0xe0) === 0xe0)) return 'audio/mpeg'
+  if (at(0, 'OggS')) return 'audio/ogg'
+  if (at(0, 'fLaC')) return 'audio/flac'
+  if (at(0, 'FORM')) return 'audio/aiff'
+  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'audio/webm'
+  if (/mp4|quicktime|m4a/.test(own)) return 'audio/mp4'
+  if (/webm/.test(own)) return 'audio/webm'
+  if (/ogg/.test(own)) return 'audio/ogg'
+  return 'audio/mpeg'
 }
 
 export async function storageUsed(): Promise<number | null> {
