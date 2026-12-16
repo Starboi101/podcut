@@ -1,24 +1,37 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { startRecording, type Recording } from '../lib/audio'
 import { audioRoom } from '../lib/store'
 import { fmt, haptic } from '../lib/util'
 import { Icon, PauseIcon, PlayIcon } from './Icon'
 import { Wave } from './Wave'
+import { Prompter, ScriptEditor, type Phase, type ReadThrough } from './Prompter'
+import { loadDraft, saveDraft, scriptTranscript } from '../lib/script'
+import type { Line } from '../lib/types'
 
-type Take = { blob: Blob; mime: string; duration: number; peaks: number[] }
-type Phase = 'ready' | 'live' | 'paused' | 'saving' | 'review'
+type Take = { blob: Blob; mime: string; duration: number; peaks: number[]; read?: ReadThrough }
 
 const BARS = 48
 
 // Record a whole rough cut (an essay, a read-through) right in the app. The
 // take is heard back first, then handed to the upload flow as if it were a file.
-export function RecordCut({ onTake, onCancel }: { onTake: (file: File, duration: number) => void; onCancel: () => void }) {
+export function RecordCut({ scriptId, onTake, onCancel }: { scriptId: string; onTake: (file: File, duration: number, script?: Line[]) => void; onCancel: () => void }) {
   const [phase, setPhase] = useState<Phase>('ready')
   const [err, setErr] = useState('')
   const [secs, setSecs] = useState(0)
   const [levels, setLevels] = useState<number[]>(Array(BARS).fill(0.06))
   const [take, setTake] = useState<Take | null>(null)
   const rec = useRef<Recording | null>(null)
+
+  // Reading from a script: the text (a draft kept on this phone per piece),
+  // and whether it is being written or read from.
+  const [script, setScript] = useState(() => loadDraft(scriptId))
+  const [view, setView] = useState<'off' | 'edit' | 'read'>('off')
+  const read = useRef<ReadThrough | null>(null)
+  const editScript = (t: string) => {
+    setScript(t)
+    saveDraft(scriptId, t)
+  }
 
   // Hearing the take back.
   const [url, setUrl] = useState('')
@@ -52,7 +65,8 @@ export function RecordCut({ onTake, onCancel }: { onTake: (file: File, duration:
       setErr('That was too short to keep. Try again.')
       return setPhase('ready')
     }
-    setTake(out)
+    const rt = view === 'read' ? read.current : null
+    setTake({ ...out, ...(rt ? { read: { script: rt.script, stamps: [...rt.stamps] } } : {}) })
     setUrl(URL.createObjectURL(out.blob))
     setT(0)
     setErr(why)
@@ -111,7 +125,8 @@ export function RecordCut({ onTake, onCancel }: { onTake: (file: File, duration:
     const ext = take.mime.includes('mp4') ? 'm4a' : take.mime.includes('ogg') ? 'ogg' : 'webm'
     const d = new Date()
     const name = `Recording ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${d.toTimeString().slice(0, 5).replace(':', '.')}.${ext}`
-    onTake(new File([take.blob], name, { type: take.mime }), take.duration)
+    const lines = take.read ? scriptTranscript(take.read.script, take.read.stamps, take.duration) : undefined
+    onTake(new File([take.blob], name, { type: take.mime }), take.duration, lines?.length ? lines : undefined)
   }
 
   const dur = take?.duration ?? 0
@@ -119,6 +134,24 @@ export function RecordCut({ onTake, onCancel }: { onTake: (file: File, duration:
 
   return (
     <div className="rec-cut rise">
+      {view === 'edit' && phase === 'ready' && createPortal(<ScriptEditor text={script} onChange={editScript} onDone={() => setView('read')} onClose={() => setView('off')} />, document.body)}
+      {view === 'read' && phase !== 'review' && createPortal(
+        <Prompter
+          text={script}
+          phase={phase}
+          secs={secs}
+          rec={rec}
+          out={read}
+          onStart={start}
+          onPause={pause}
+          onResume={resume}
+          onFinish={() => void stop()}
+          onEdit={() => setView('edit')}
+          onClose={() => setView('off')}
+          err={err}
+        />,
+        document.body,
+      )}
       {phase === 'ready' && (
         <>
           <button className="rec-cut-big" onClick={start} aria-label="Start recording">
@@ -128,9 +161,15 @@ export function RecordCut({ onTake, onCancel }: { onTake: (file: File, duration:
           <span className="muted" style={{ fontSize: 12.5, lineHeight: 1.5, textAlign: 'center', maxWidth: 280 }}>
             Read your essay or talk it through. Pause whenever you like, then hear it back before you keep it.
           </span>
-          <button className="chip sm" onClick={onCancel} style={{ marginTop: 4 }}>
-            Choose a file instead
-          </button>
+          <span className="row" style={{ gap: 6, marginTop: 4, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <button className="chip sm rec-script-chip" onClick={() => setView(script.trim() ? 'read' : 'edit')}>
+              <Icon name="text" size={13} />
+              {script.trim() ? 'Read from my script' : 'Read from a script'}
+            </button>
+            <button className="chip sm" onClick={onCancel}>
+              Choose a file instead
+            </button>
+          </span>
         </>
       )}
 
@@ -182,6 +221,11 @@ export function RecordCut({ onTake, onCancel }: { onTake: (file: File, duration:
             onEnded={() => setPlaying(false)}
           />
           <span style={{ fontSize: 16, fontWeight: 600 }}>Hear it back</span>
+          {take.read && (
+            <span className="muted" style={{ fontSize: 12, marginTop: -6 }}>
+              Your script becomes its transcript, free.
+            </span>
+          )}
           <div className="row" style={{ gap: 12, width: '100%' }}>
             <button
               className="rec-cut-play"

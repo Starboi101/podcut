@@ -9,10 +9,13 @@ export interface Prefs {
   autoTranscript: boolean // new cuts get a transcript without asking
   still: boolean // calmer motion: no slides, springs or fades
   buzz: boolean // tiny vibrations on taps (Android)
+  scriptSize: number // script text size when reading while recording (px)
+  scriptFollow: 'voice' | 'pace' // the script follows the voice, or moves at a steady pace
+  scriptWpm: number // the steady pace, in words a minute
 }
 
 const KEY = 'podcut.prefs'
-const DEFAULTS: Prefs = { speed: 1, skip: 15, cleanMic: false, awake: true, autoTranscript: true, still: false, buzz: true }
+const DEFAULTS: Prefs = { speed: 1, skip: 15, cleanMic: false, awake: true, autoTranscript: true, still: false, buzz: true, scriptSize: 26, scriptFollow: 'voice', scriptWpm: 150 }
 
 function saved(): Partial<Prefs> {
   try {
