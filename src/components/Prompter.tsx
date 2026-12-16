@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import type { Recording } from '../lib/audio'
-import { canFollowVoice, listen, type Ears } from '../lib/follow'
+import { Beats, canFollowVoice, canHearWords, listen, type Ears } from '../lib/follow'
 import { getPrefs, setPref, usePrefs } from '../lib/prefs'
 import { advance, cleanScript, parseScript, type Script } from '../lib/script'
 import { fmt, haptic } from '../lib/util'
@@ -54,10 +54,9 @@ export function Prompter({
   const [pos, setPos] = useState(0)
   const posRef = useRef(0)
   const stamps = useRef<(number | undefined)[]>([])
-  const [forcedPace, setForcedPace] = useState('')
   const [lost, setLost] = useState(false)
   const [aa, setAa] = useState(false)
-  const voice = prefs.scriptFollow === 'voice' && canFollowVoice() && !forcedPace
+  const voice = prefs.scriptFollow === 'voice' && canFollowVoice()
   const live = phase === 'live'
 
   // A new script starts from the top.
@@ -67,11 +66,6 @@ export function Prompter({
     stamps.current = new Array(script.words.length).fill(undefined)
     out.current = { script, stamps: stamps.current }
   }, [script, out])
-
-  // Picking "with my voice" again gives listening another go.
-  useEffect(() => {
-    if (prefs.scriptFollow === 'voice') setForcedPace('')
-  }, [prefs.scriptFollow])
 
   const moveTo = (np: number, stamp: boolean, lag = 0) => {
     np = Math.max(0, Math.min(script.words.length, np))
@@ -98,13 +92,35 @@ export function Prompter({
     let loudUnheard = 0 // ticks of a loud voice with nothing heard
     let credit = 0
     let lastTick = performance.now()
-    const fallBack = (why: string) => {
+    // Following by sound: beats of the voice move the words on, a syllable at a time.
+    let bySound = false
+    let beats = 0
+    let soundId = 0
+    const followSound = () => {
+      if (bySound) return
+      bySound = true
+      const b = new Beats()
+      soundId = window.setInterval(() => {
+        const r = rec.current
+        if (!r) return
+        beats += b.feed(r.level(), performance.now())
+        let w = script.words[posRef.current]
+        while (w && beats >= w.syl) {
+          beats -= w.syl
+          moveTo(posRef.current + 1, true, 0.15)
+          w = script.words[posRef.current]
+        }
+      }, 25)
+    }
+    // Words couldn't be heard: follow the sound of the voice instead, quietly.
+    const fallBack = () => {
       ears?.stop()
       ears = null
       setLost(false)
-      setForcedPace(why)
+      followSound()
     }
-    if (voice) {
+    if (voice && !canHearWords()) followSound()
+    else if (voice) {
       ears = listen({
         heard: (words) => {
           lastHeard = performance.now()
@@ -116,9 +132,9 @@ export function Prompter({
             moveTo(np, true, 0.35)
           }
         },
-        failed: () => fallBack('Your voice couldn’t be followed here, so the words move at a steady pace.'),
+        failed: () => fallBack(),
       })
-      if (!ears) fallBack('This browser can’t follow your voice, so the words move at a steady pace.')
+      if (!ears) fallBack()
     }
     const id = setInterval(() => {
       const now = performance.now()
@@ -128,13 +144,14 @@ export function Prompter({
       if (!r) return
       if (ears) {
         // The phone gave the mic to the listener: stop listening so the take keeps its sound.
-        if (r.muted()) return fallBack('Listening was taking the microphone, so the words now move at a steady pace.')
+        if (r.muted()) return fallBack()
         if (r.level() > 0.18 && now - lastHeard > 3000) loudUnheard++
-        if (loudUnheard > 50) return fallBack('Your voice couldn’t be followed here, so the words move at a steady pace.')
+        if (loudUnheard > 50) return fallBack()
         // Words are coming in but none of them are in the script nearby.
         setLost(now - lastHeard < 2000 && now - lastMove > 9000)
         return
       }
+      if (bySound) return
       const p = getPrefs()
       credit += (dt * p.scriptWpm) / 60
       const w = script.words[posRef.current]
@@ -147,6 +164,7 @@ export function Prompter({
     }, 100)
     return () => {
       clearInterval(id)
+      clearInterval(soundId)
       ears?.stop()
       setLost(false)
     }
@@ -201,8 +219,6 @@ export function Prompter({
           <span style={{ color: 'var(--accent)' }}>{err}</span>
         ) : lost ? (
           'Lost your place? Tap the word you’re on.'
-        ) : forcedPace && recording ? (
-          forcedPace
         ) : done && live ? (
           'That’s the end of the script. Finish when you’re ready.'
         ) : phase === 'ready' ? (
@@ -254,7 +270,7 @@ export function Prompter({
         <div className="pr-set">
           <span className="pr-set-label">Words move</span>
           <div className="row" style={{ gap: 6 }}>
-            <button className="chip sm" aria-pressed={voice || (prefs.scriptFollow === 'voice' && !!forcedPace)} disabled={!canFollowVoice()} onClick={() => setPref('scriptFollow', 'voice')}>
+            <button className="chip sm" aria-pressed={voice} disabled={!canFollowVoice()} onClick={() => setPref('scriptFollow', 'voice')}>
               With my voice
             </button>
             <button className="chip sm" aria-pressed={prefs.scriptFollow === 'pace'} onClick={() => setPref('scriptFollow', 'pace')}>
@@ -274,7 +290,9 @@ export function Prompter({
         </div>
         <p className="muted" style={{ margin: 0, fontSize: 12, lineHeight: 1.5 }}>
           {canFollowVoice()
-            ? 'The words follow your voice by default. If your voice can’t be heard clearly, they carry on at your pace instead. Nothing you say leaves for paid AI.'
+            ? canHearWords()
+              ? 'The words follow what you say. If the words can’t be heard, they follow the sound of your voice instead and wait when you pause. All free.'
+              : 'The words follow the sound of your voice, a syllable at a time, and wait when you pause. If they drift, tap the word you’re on. All free, and nothing leaves your phone.'
             : 'This browser can’t follow your voice, so the words move at your pace. Pause whenever you like.'}
         </p>
       </Sheet>

@@ -10,6 +10,7 @@ export interface ScriptWord {
   para: number
   label?: string // a speaker label ("HOST:") shown before this word, not read out
   stop: number // pause after it when reading at a steady pace: 0, 1 (comma) or 2 (end of sentence)
+  syl: number // rough number of syllables, for following the sound of the voice
 }
 
 export interface Script {
@@ -56,12 +57,25 @@ export function parseScript(text: string): Script {
     }
     for (const w of p.split(/\s+/).filter(Boolean)) {
       const stop = /[.!?…]["”’)\]]*$/.test(w) ? 2 : /[,;:—–-]["”’)\]]*$/.test(w) ? 1 : 0
-      words.push({ w, k: normWord(w), para, stop, ...(label ? { label } : {}) })
+      words.push({ w, k: normWord(w), para, stop, syl: syllables(w), ...(label ? { label } : {}) })
       label = undefined
     }
     if (words.length) words[words.length - 1]!.stop = 2
   })
   return { words, keys: words.map((w) => w.k) }
+}
+
+// About how many syllables a written word takes to say. Good enough to pace
+// the script by the beats of the voice; numbers count a beat per digit.
+export function syllables(word: string) {
+  const w = normWord(word)
+  if (!w) return 0
+  if (/^\d+$/.test(w)) return Math.min(6, w.length + 1)
+  if (!/[a-z]/.test(w)) return Math.max(1, Math.round(w.length / 2)) // other alphabets: a rough guess
+  let n = (w.match(/[aeiouy]+/g) ?? []).length
+  if (/[^aeiouy]e$/.test(w) && !/[^aeiouy]le$/.test(w) && n > 1) n-- // silent e: "made", but not "table"
+  if (/[^aeiouy]e[sd]$/.test(w) && !/[td]ed$/.test(w) && !/[sxzh]es$/.test(w) && n > 1) n-- // "moves", "lived"
+  return Math.max(1, n)
 }
 
 // ---- Following the voice ------------------------------------------------------
