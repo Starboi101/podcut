@@ -154,7 +154,7 @@ export function noteTranscribed(seconds: number) {
 
 // ---- Asking to upgrade -------------------------------------------------------------
 
-export type Why = 'projects' | 'transcribe' | 'clips' | 'storage' | 'people'
+export type Why = 'projects' | 'transcribe' | 'clips' | 'mark' | 'storage' | 'people'
 let asking: Why | null = null
 const askSubs = new Set<() => void>()
 export function askUpgrade(why: Why) {
