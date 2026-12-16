@@ -3926,3 +3926,195 @@ html.still *::after {
   letter-spacing: 0.08em;
   color: var(--muted);
 }
+
+/* ---- Reading from a script while recording ------------------------------- */
+.rec-script-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.prompter {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: min(100%, 520px);
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+  padding-top: var(--sat);
+  animation: pr-in 0.45s var(--spring);
+  overflow: hidden;
+}
+@keyframes pr-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(24px);
+  }
+}
+.pr-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px 6px;
+  flex-shrink: 0;
+}
+.pr-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+.pr-dim {
+  color: var(--muted);
+}
+.pr-aa {
+  display: inline-flex;
+  align-items: baseline;
+  padding-top: 2px;
+  line-height: 1;
+  gap: 1px;
+  font-family: var(--serif);
+  min-width: 44px;
+  justify-content: center;
+}
+.pr-text {
+  position: relative;
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 18vh 26px 46vh;
+  line-height: 1.42;
+  letter-spacing: -0.005em;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14%, #000 80%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 14%, #000 80%, transparent 100%);
+  transition: font-size 0.3s var(--spring);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.pr-text p {
+  margin: 0 0 0.9em;
+}
+.pr-label {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.pr-w {
+  cursor: pointer;
+  border-radius: 6px;
+  transition:
+    color 0.35s ease,
+    background-color 0.35s ease;
+}
+.pr-w.read {
+  color: #bcb8af;
+}
+.pr-w.now {
+  color: var(--accent);
+}
+.pr-note {
+  min-height: 34px;
+  padding: 4px 26px 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+  text-align: center;
+  flex-shrink: 0;
+}
+.pr-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 28px calc(22px + var(--sab));
+  flex-shrink: 0;
+}
+.pr-side {
+  width: 52px;
+  display: flex;
+  justify-content: center;
+}
+.pr-round {
+  width: 52px;
+  height: 52px;
+  border-radius: 26px;
+  background: var(--soft);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pr-rec {
+  width: 80px;
+  height: 80px;
+  border-radius: 40px;
+  background: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.25s var(--bounce);
+  animation: rec-cut-breathe 2.6s ease-in-out infinite;
+}
+.pr-rec:active {
+  transform: scale(0.93);
+}
+.pr-rec.on {
+  animation: none;
+}
+.pr-rec.live {
+  box-shadow: 0 0 0 6px rgba(232, 84, 42, 0.16);
+}
+.pr-rec-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  border: 2.5px solid #fff;
+}
+.pr-rec-stop {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: #fff;
+}
+.pr-set {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.pr-set-label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.pr-edit {
+  flex: 1;
+  margin: 6px 16px 0;
+  padding: 16px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 19px;
+  line-height: 1.5;
+  resize: none;
+  outline: none;
+}
+.pr-edit::placeholder {
+  color: #a9a59c;
+}
+html.still .prompter,
+html.still .pr-rec {
+  animation: none;
+}

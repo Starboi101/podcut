@@ -8,7 +8,7 @@ import { place } from '../lib/match'
 import { audioRoom, putAudio, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
 import { parseTranscript } from '../lib/transcript'
 import { canTranscribe, transcribeVersion, useTranscribeJob } from '../lib/transcribe'
-import type { Version } from '../lib/types'
+import type { Line, Version } from '../lib/types'
 import { fmt, haptic, shareUrl, uid } from '../lib/util'
 import { useBack } from '../lib/back'
 import Missing from './Missing'
@@ -35,6 +35,9 @@ export default function Upload() {
   const [recDur, setRecDur] = useState<number | null>(null)
   const [params] = useSearchParams()
   const [recordMode, setRecordMode] = useState(params.get('record') === '1')
+  // A take read from a script brings its own transcript, made from the script.
+  const [scriptLines, setScriptLines] = useState<Line[] | null>(null)
+  const [useScript, setUseScript] = useState(false)
   const [summary, setSummary] = useState('')
   const [pasteOpen, setPasteOpen] = useState(false)
   const [paste, setPaste] = useState('')
@@ -75,7 +78,9 @@ export default function Upload() {
     setProgress({ label: 'Saving the audio', pct: 55 })
     const audioKey = await putAudio(file)
     const pasted = pasteOpen && paste.trim()
-    setProgress({ label: pasted ? 'Lining up the transcript' : 'Finishing up', pct: 85 })
+    const fromScript = useScript && scriptLines?.length ? scriptLines.map((l) => ({ ...l, end: Math.min(l.end, duration), start: Math.min(l.start, duration) })) : null
+    const given = pasted || !!fromScript
+    setProgress({ label: given ? 'Lining up the transcript' : 'Finishing up', pct: 85 })
     const v: Version = {
       id: uid(),
       episodeId: ep.id,
@@ -86,14 +91,14 @@ export default function Upload() {
       mime: file.type || 'audio/mpeg',
       duration,
       peaks,
-      transcript: pasted ? parseTranscript(paste, duration) : [],
-      transcriptStatus: pasted ? 'done' : 'none',
-      ...(pasted ? { transcriptSource: 'pasted' as const } : {}),
+      transcript: fromScript ?? (pasted ? parseTranscript(paste, duration) : []),
+      transcriptStatus: given ? 'done' : 'none',
+      ...(given ? { transcriptSource: 'pasted' as const } : {}),
       createdAt: Date.now(),
     }
     await saveVersion(v)
     setMadeId(v.id)
-    if (auto && !pasted) {
+    if (auto && !given) {
       // Wait for the transcript (so notes can follow the words), unless the
       // user chooses to carry on and let it finish in the background.
       setTxId(v.id)
@@ -164,10 +169,13 @@ export default function Upload() {
               {!file && recordMode ? (
                 <RecordCut
                   onCancel={() => setRecordMode(false)}
-                  onTake={(f, secs) => {
+                  scriptId={ep.id}
+                  onTake={(f, secs, lines) => {
                     setFile(f)
                     setRecDur(secs)
                     setRecordMode(false)
+                    setScriptLines(lines ?? null)
+                    setUseScript(!!lines?.length)
                   }}
                 />
               ) : !file ? (
@@ -208,6 +216,8 @@ export default function Upload() {
                       if (recDur == null) return input.current?.click()
                       setFile(null)
                       setRecDur(null)
+                      setScriptLines(null)
+                      setUseScript(false)
                       setRecordMode(true)
                     }}
                   >
@@ -229,11 +239,25 @@ export default function Upload() {
                       </span>
                     </span>
                     <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                      {!!scriptLines?.length && (
+                        <button
+                          className="chip sm"
+                          aria-pressed={useScript}
+                          onClick={() => {
+                            setUseScript(true)
+                            setAuto(false)
+                            setPasteOpen(false)
+                          }}
+                        >
+                          From my script
+                        </button>
+                      )}
                       {canTranscribe() && (
                         <button
                           className="chip sm"
-                          aria-pressed={auto && !pasteOpen}
+                          aria-pressed={auto && !pasteOpen && !useScript}
                           onClick={() => {
+                            setUseScript(false)
                             setAuto(true)
                             setPasteOpen(false)
                           }}
@@ -245,6 +269,7 @@ export default function Upload() {
                         className="chip sm"
                         aria-pressed={pasteOpen}
                         onClick={() => {
+                          setUseScript(false)
                           setAuto(false)
                           setPasteOpen(true)
                         }}
@@ -253,8 +278,9 @@ export default function Upload() {
                       </button>
                       <button
                         className="chip sm"
-                        aria-pressed={!auto && !pasteOpen}
+                        aria-pressed={!auto && !pasteOpen && !useScript}
                         onClick={() => {
+                          setUseScript(false)
                           setAuto(false)
                           setPasteOpen(false)
                         }}

@@ -65,6 +65,7 @@ export interface Recording {
   pause: () => void
   resume: () => void
   elapsed: () => number // seconds recorded so far, not counting pauses
+  muted: () => boolean // the phone has taken the microphone away (another app, or its own speech recogniser)
 }
 
 export async function startRecording(): Promise<Recording> {
@@ -110,6 +111,7 @@ export async function startRecording(): Promise<Recording> {
   return {
     level,
     elapsed,
+    muted: () => stream.getAudioTracks().some((t) => t.muted || t.readyState === 'ended'),
     pause: () => {
       if (paused || rec.state !== 'recording') return
       rec.pause()
