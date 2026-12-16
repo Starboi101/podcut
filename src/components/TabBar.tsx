@@ -6,7 +6,7 @@ import { haptic } from '../lib/util'
 export type TabId = 'library' | 'ideas' | 'notes' | 'teams'
 
 // Orbit: each tab is a little constellation of dots. The tab you're on lights up
-// and slowly turns. New sits beside the island as an orange button.
+// and slowly turns. New sits beside the glass island as a glass button with red dots.
 type Dot = [x: number, y: number, size: number]
 const DOTS: Record<TabId | 'new', Dot[]> = {
   library: [[2, 2, 8], [14, 2, 8], [2, 14, 8], [14, 14, 8]],
