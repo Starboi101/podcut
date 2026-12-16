@@ -77,7 +77,7 @@ export default function Plans() {
             lines={[
               'Unlimited projects',
               `${hours(PLAN_LIMITS.creator.transcribeSeconds)} of transcripts a month`,
-              `${PLAN_LIMITS.creator.clipsMonth} social clips a month`,
+              `${PLAN_LIMITS.creator.clipsMonth} social clips a month, no Audilio mark`,
               `${size(PLAN_LIMITS.creator.storage)} of online audio, ${Math.floor(PLAN_LIMITS.creator.file / 1048576 / 0.48 / 60)} hr recordings`,
               `Invite up to ${PLAN_LIMITS.creator.people} people`,
               'Everything in Free',

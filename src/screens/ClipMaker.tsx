@@ -5,7 +5,7 @@ import { Sheet } from '../components/Sheet'
 import { ClipSend } from '../components/ClipSend'
 import { useToast } from '../components/Toast'
 import { askUpgrade, clipsLeft, countClip, getPlan, usePlan } from '../lib/plans'
-import { clipWords, DEFAULT_LOOK, drawFrame, FONTS, FORMATS, renderVideo, STYLES, THEMES, type CapMode, type Look } from '../lib/clipArt'
+import { clipWords, DEFAULT_LOOK, drawFrame, FONTS, FORMATS, renderVideo, STYLES, THEMES, type CapMode, type Look, type StyleId, type Word } from '../lib/clipArt'
 import { audioUrl, useData } from '../lib/store'
 import { usePlayer } from '../lib/usePlayer'
 import type { Line } from '../lib/types'
@@ -25,7 +25,8 @@ interface SavedStyle {
 type Tab = 'format' | 'art' | 'captions' | 'colour' | 'saved'
 
 export default function ClipMaker() {
-  usePlan()
+  const plan = usePlan()
+  const mark = plan.plan !== 'creator' // Free clips carry a small Audilio mark
   const { id } = useParams()
   const d = useData()
   const back = useBack()
@@ -111,6 +112,7 @@ export default function ClipMaker() {
       showName: show.name,
       epTitle: ep.title,
       palette: show.palette,
+      mark,
     })
   })
 
@@ -153,7 +155,7 @@ export default function ClipMaker() {
         start: s,
         len,
         look,
-        frame: { len, words, peaks: clipPeaks, showName: show.name, epTitle: ep.title, palette: show.palette },
+        frame: { len, words, peaks: clipPeaks, showName: show.name, epTitle: ep.title, palette: show.palette, mark },
         onProgress: (p) => setRender((r) => ({ ...r, pct: p })),
       })
       setRender({ state: 'done', pct: 1, blob })
@@ -272,6 +274,11 @@ export default function ClipMaker() {
                   {fmtDef.label.toUpperCase()} · {fmt(clipT)} / {fmt(len)}
                 </span>
               </div>
+              {mark && (
+                <button className="mono muted" onClick={() => askUpgrade('mark')} style={{ fontSize: 10.5, letterSpacing: '0.04em' }}>
+                  SMALL AUDILIO MARK ON FREE · <span style={{ color: 'var(--accent)' }}>REMOVE</span>
+                </button>
+              )}
             </div>
             <div className="row" role="tablist" style={{ gap: 6, padding: '10px 16px 6px', overflowX: 'auto', scrollbarWidth: 'none', flexShrink: 0 }}>
               {(
@@ -300,11 +307,9 @@ export default function ClipMaker() {
                   </div>
                 )}
                 {tab === 'art' && (
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
                     {STYLES.map((st) => (
-                      <Choice key={st.id} on={look.style === st.id} onClick={() => setLookPart({ style: st.id })} title={st.label} sub={st.sub}>
-                        <StyleThumb style={st.id} bg={th.bg} accent={look.accent ?? th.accent} soft={th.soft} />
-                      </Choice>
+                      <ArtChoice key={st.id} id={st.id} label={st.label} sub={st.sub} on={look.style === st.id} look={look} words={words} peaks={clipPeaks} len={len} palette={show.palette} onClick={() => setLookPart({ style: st.id })} />
                     ))}
                   </div>
                 )}
@@ -502,16 +507,33 @@ function Choice({ on, onClick, title, sub, children }: { on: boolean; onClick: (
   )
 }
 
-function StyleThumb({ style, bg, accent, soft }: { style: string; bg: string; accent: string; soft: string }) {
+const SAMPLE = 'Every good story starts with one small voice in a quiet room'.split(' ').map((text, i) => ({ t: i * 0.4, end: i * 0.4 + 0.4, text, line: 0 }))
+
+// A small live drawing of each art style in the clip's own colours.
+function ArtChoice({ id, label, sub, on, look, words, peaks, len, palette, onClick }: { id: StyleId; label: string; sub: string; on: boolean; look: Look; words: Word[]; peaks: number[]; len: number; palette: number; onClick: () => void }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const c = ref.current
+    if (!c) return
+    const ws = words.length ? words : SAMPLE
+    const l = words.length ? len : 5
+    drawFrame(c.getContext('2d')!, c.width, c.height, {
+      look: { ...look, style: id, format: 'square', showTitle: false },
+      t: l * 0.45,
+      len: l,
+      words: ws,
+      peaks,
+      level: 0.5,
+      showName: '',
+      epTitle: '',
+      palette,
+    })
+  }, [id, look, words, peaks, len, palette])
   return (
-    <span style={{ width: 44, height: 44, borderRadius: 10, background: style === 'poster' ? accent : bg, position: 'relative', overflow: 'hidden', display: 'block' }}>
-      {style === 'cover' && <span style={{ position: 'absolute', left: 9, top: 7, width: 26, height: 22, borderRadius: 4, background: accent }} />}
-      {style === 'quote' && <span style={{ position: 'absolute', left: 8, right: 8, top: 14, height: 5, borderRadius: 3, background: accent, boxShadow: `0 9px 0 ${soft}` }} />}
-      {style === 'wave' &&
-        [10, 18, 26, 14, 22].map((h, i) => <span key={i} style={{ position: 'absolute', left: 7 + i * 6.5, top: 22 - h / 2, width: 4, height: h, borderRadius: 2, background: accent }} />)}
-      {style === 'poster' && <span style={{ position: 'absolute', right: -6, top: -6, width: 22, height: 22, borderRadius: 11, border: `5px solid ${bg}` }} />}
-      <span style={{ position: 'absolute', left: 7, right: 7, bottom: 6, height: 3, borderRadius: 2, background: style === 'poster' ? bg : soft }} />
-    </span>
+    <button aria-pressed={on} onClick={onClick} title={sub} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '8px 6px 9px', borderRadius: 14, background: 'var(--card)', boxShadow: on ? 'inset 0 0 0 2px var(--ink)' : 'none', transition: 'box-shadow .3s ease' }}>
+      <canvas ref={ref} width={144} height={144} aria-hidden="true" style={{ width: 64, height: 64, borderRadius: 10 }} />
+      <span style={{ fontSize: 12, fontWeight: 600 }}>{label}</span>
+    </button>
   )
 }
 

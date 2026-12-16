@@ -26,6 +26,7 @@ export function UpgradeSheet() {
       `That’s your ${p.limits.clipsMonth} clips this month`,
       onCreator ? 'More clips on the 1st of next month.' : `Creator makes ${c.clipsMonth} social clips a month.`,
     ],
+    mark: ['Free clips carry a small Audilio mark', 'Clips made on Creator are clean, with no mark.'],
     storage: ['Your online space is full', `Creator keeps ${size(c.storage)} of audio online, with recordings up to 3 hours.`],
     people: [
       `Free lets you invite ${p.limits.people} person`,
