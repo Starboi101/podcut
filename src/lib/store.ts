@@ -10,7 +10,7 @@ import * as cloud from './cloud'
 import * as teams from './teams'
 import { exampleAudio } from './audio'
 import { compressVoice, smallSize } from './compress'
-import type { Episode, Idea, IdeaNote, Kind, Member, Note, Show, Version } from './types'
+import type { Episode, Idea, IdeaNote, Kind, Member, Note, Show, Suggestion, Version } from './types'
 import { readJSON, saveLocal, stampOnce, uid } from './util'
 
 const records = createStore('podcut', 'records')
@@ -25,10 +25,11 @@ export interface Data {
   ideas: Idea[]
   versions: Version[]
   notes: Note[]
+  suggestions: Suggestion[]
 }
 
 type Coll = cloud.Coll
-const COLLS: Coll[] = ['shows', 'members', 'episodes', 'ideas', 'versions', 'notes']
+const COLLS: Coll[] = ['shows', 'members', 'episodes', 'ideas', 'versions', 'notes', 'suggestions']
 
 let data: Data = {
   ready: false,
@@ -39,6 +40,7 @@ let data: Data = {
   ideas: [],
   versions: [],
   notes: [],
+  suggestions: [],
 }
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
@@ -151,6 +153,7 @@ export async function deleteEpisode(id: string) {
   await write('versions', data.versions.filter((v) => v.episodeId !== id))
   await write('ideas', data.ideas.filter((i) => i.episodeId !== id))
   await write('notes', data.notes.filter((n) => n.episodeId !== id))
+  await write('suggestions', data.suggestions.filter((n) => n.episodeId !== id))
   await remove('episodes', id)
 }
 
@@ -275,7 +278,7 @@ export function markNotesSeen(ids: string[]) {
   const fresh = ids.filter((id) => !notesSeen.has(id))
   if (!fresh.length) return
   // Keep the list to notes that still exist.
-  const live = new Set(data.notes.map((n) => n.id))
+  const live = new Set([...data.notes.map((n) => n.id), ...data.suggestions.map((n) => n.id)])
   notesSeen = new Set([...notesSeen, ...fresh].filter((id) => live.has(id)))
   saveLocal(NSEEN, JSON.stringify([...notesSeen]))
   nseenSubs.forEach((f) => f())
@@ -302,6 +305,31 @@ export const saveVersion = (v: Version) => upsert('versions', v)
 export const saveNote = (n: Note) => upsert('notes', n)
 
 export const deleteNote = (id: string) => remove('notes', id)
+
+export const saveSuggestion = (s: Suggestion) => upsert('suggestions', s)
+export async function saveSuggestions(list: Suggestion[]) {
+  const byId = new Map(list.map((s) => [s.id, s]))
+  const next = [...data.suggestions.filter((s) => !byId.has(s.id)), ...list]
+  await write('suggestions', next, list)
+}
+export const deleteSuggestion = (id: string) => remove('suggestions', id)
+
+/** Open suggestions from others that you can decide on and haven't looked at
+ *  (they share the "seen" list with notes). */
+export function unseenSuggestions(d: Data = data, s = notesSeen) {
+  return d.suggestions.filter((x) => {
+    if (x.status !== 'open' || x.authorId === d.me.id || x.createdAt <= notesSince || s.has(x.id)) return false
+    const ep = d.episodes.find((e) => e.id === x.episodeId)
+    if (!ep) return false
+    const r = teams.roleOn(ep.showId, ep.id, ep.ownerId, d.me.id)
+    return r === 'owner' || r === 'editor'
+  })
+}
+export function useUnseenSuggestions() {
+  const d = useData()
+  const s = useNotesSeen()
+  return unseenSuggestions(d, s)
+}
 
 /** The name to show on a note: "You" for yours. */
 export function authorLabel(n: Note, d: Data = data) {

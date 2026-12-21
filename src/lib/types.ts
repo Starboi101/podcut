@@ -127,3 +127,28 @@ export interface Note {
   done: boolean
   createdAt: number
 }
+
+// A teammate's suggested change to a cut: take some words out, or move a part
+// somewhere else. It changes nothing until the owner (or an editor) accepts it;
+// accepted ones are saved together as the next version.
+export type SuggestionStatus = 'open' | 'accepted' | 'rejected' | 'applied'
+
+export interface Suggestion {
+  id: string
+  episodeId: string
+  versionId: string // the version it was made on; times are on that version
+  kind: 'cut' | 'move'
+  start: number // seconds: the stretch cut out, or the part that moves
+  end: number
+  to?: number // move only: the part goes just before this moment
+  quote: string // the words cut, or the part's words (finds them again in a newer version)
+  toQuote?: string // move only: the first words where it lands ('' = the very end)
+  reason: string
+  author: string
+  authorId?: string
+  batch: string // sent together
+  status: SuggestionStatus
+  decidedBy?: string
+  savedIn?: string // the version it went into
+  createdAt: number
+}

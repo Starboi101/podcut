@@ -10,8 +10,8 @@ import { Sheet } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { useEdgeBack } from '../lib/gestures'
 import { lineAt, place, type Placement } from '../lib/match'
-import { useRole } from '../lib/teams'
-import { markNotesSeen, useUnseenNotes, audioUrl, authorLabel, getAudio, myName, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
+import { canEdit as roleCanEdit, canNote as roleCanNote, canSuggest as roleCanSuggest, useRole } from '../lib/teams'
+import { markNotesSeen, useUnseenNotes, useUnseenSuggestions, audioUrl, authorLabel, getAudio, myName, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
 import { bufferFor, moveLineSpeaker, renameSpeakerTracks } from '../lib/edit'
 import { parseTranscript, retimeWords, splitLine, wordsOf } from '../lib/transcript'
 import { canTranscribe, isTranscribing, transcribeVersion, useTranscribeJob } from '../lib/transcribe'
@@ -19,6 +19,7 @@ import type { Note, Version } from '../lib/types'
 import { usePlayer } from '../lib/usePlayer'
 import { fmt, haptic, plural, shareUrl, uid, when } from '../lib/util'
 import Missing from './Missing'
+import { SuggestionList, SuggestMode } from '../components/Suggest'
 
 type SheetName = null | 'versions' | 'share' | 'compose' | 'player' | 'paste' | 'line'
 
@@ -29,7 +30,10 @@ export default function RoughCut() {
   const [toast, flash] = useToast()
   const ep = d.episodes.find((e) => e.id === id)
   // Shared with you as a commenter: listen and leave notes, nothing else.
-  const canEdit = useRole(ep?.showId, ep?.id ?? null, ep?.ownerId, d.me.id) !== 'commenter'
+  const role = useRole(ep?.showId, ep?.id ?? null, ep?.ownerId, d.me.id)
+  const canEdit = roleCanEdit(role)
+  const canNote = roleCanNote(role)
+  const canSuggest = roleCanSuggest(role)
   const versions = useMemo(() => d.versions.filter((v) => v.episodeId === id).sort((a, b) => b.number - a.number), [d.versions, id])
   const latest = versions[0]
   const [verId, setVerId] = useState<string | null>(null)
@@ -39,7 +43,7 @@ export default function RoughCut() {
   useEdgeBack(frameRef, '/', Boolean(ep && ver))
   // Came from a note in the inbox: start on the notes.
   const [params] = useSearchParams()
-  const [tab, setTab] = useState<'transcript' | 'notes'>(() => (params.get('note') ? 'notes' : 'transcript'))
+  const [tab, setTab] = useState<'transcript' | 'notes'>(() => (params.get('note') || params.get('suggestions') ? 'notes' : 'transcript'))
   // New notes from others on this piece: marked "new" while you look, then counted as read.
   const unseenHere = useUnseenNotes().filter((n) => n.episodeId === id)
   const [freshNotes, setFreshNotes] = useState<Set<string>>(() => new Set(unseenHere.map((n) => n.id)))
@@ -51,7 +55,10 @@ export default function RoughCut() {
     return () => clearTimeout(t)
   }, [tab, unseenHere.length]) // eslint-disable-line react-hooks/exhaustive-deps
   const [sheet, setSheet] = useState<SheetName>(null)
-  const [noteFilter, setNoteFilter] = useState<'open' | 'resolved'>('open')
+  const [noteFilter, setNoteFilter] = useState<'open' | 'resolved' | 'suggestions'>(() => (params.get('suggestions') ? 'suggestions' : 'open'))
+  const [suggesting, setSuggesting] = useState(false)
+  const unseenSugs = useUnseenSuggestions().filter((s) => s.episodeId === id)
+  const openSugs = d.suggestions.filter((s) => s.episodeId === id && (s.status === 'open' || s.status === 'accepted')).length
   const [leaving, setLeaving] = useState<string | null>(null)
   const [compose, setCompose] = useState<{ at: number; quote: string } | null>(null)
   const [draft, setDraft] = useState('')
@@ -241,11 +248,14 @@ export default function RoughCut() {
           </button>
           <button role="tab" aria-selected={tab === 'notes'} onClick={() => setTab('notes')}>
             Notes {openCount}
-            {tab !== 'notes' && unseenHere.length > 0 && <span className="new-note-chip">{unseenHere.length} new</span>}
+            {tab !== 'notes' && unseenHere.length + unseenSugs.length > 0 && <span className="new-note-chip">{unseenHere.length + unseenSugs.length} new</span>}
           </button>
           <span className="tab-bar" style={bar} aria-hidden="true" />
         </nav>
 
+        {suggesting && tab === 'transcript' && lines.length > 0 ? (
+          <SuggestMode key={ver.id} ep={ep} ver={ver} flash={flash} onPreview={() => player.pause()} onDone={() => setSuggesting(false)} />
+        ) : (
         <main className="scroll" style={{ padding: '8px 12px 110px' }}>
           {tab === 'transcript' && (
             <div key={'t' + ver.id} className="rise" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -278,19 +288,31 @@ export default function RoughCut() {
                     <Icon name="text" />
                     Paste a transcript
                   </button>
-                  <button className="pill soft" onClick={noteHere}>
+                  {canNote && <button className="pill soft" onClick={noteHere}>
                     <Icon name="note" />
                     Note at {fmt(player.t)}
-                  </button>
+                  </button>}
                 </div>
               )}
-              {speakers.length > 0 && canEdit && (
+              {speakers.length > 0 && (canEdit || canSuggest) && (
                 <div className="row between tbar">
                   <span className="mono muted" style={{ fontSize: 11 }}>
-                    {fixing ? 'TAP A LINE TO EDIT IT' : 'TAP A NAME TO RENAME IT'}
+                    {fixing ? 'TAP A LINE TO EDIT IT' : canEdit ? 'TAP A NAME TO RENAME IT' : 'SUGGEST CUTS AND MOVES'}
                   </span>
                   <span className="row" style={{ gap: 6 }}>
-                    <button
+                    {canSuggest && !fixing && (
+                      <button
+                        className="chip sm"
+                        onClick={() => {
+                          haptic()
+                          player.pause()
+                          setSuggesting(true)
+                        }}
+                      >
+                        Suggest
+                      </button>
+                    )}
+                    {canEdit && <button
                       className="chip sm"
                       aria-pressed={fixing}
                       onClick={() => {
@@ -299,7 +321,7 @@ export default function RoughCut() {
                       }}
                     >
                       {fixing ? 'Done' : 'Edit'}
-                    </button>
+                    </button>}
                   </span>
                 </div>
               )}
@@ -350,7 +372,7 @@ export default function RoughCut() {
                       </span>
                       <span className="text">{l.text}</span>
                     </button>
-                    {!fixing && (
+                    {!fixing && canNote && (
                       <button onClick={() => startNote(l.start, l.text)} aria-label="Leave a note on this line" className="muted" style={{ width: 44, height: 44, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <Icon name="note" stroke={1.8} />
                       </button>
@@ -370,9 +392,14 @@ export default function RoughCut() {
                 <button className="chip sm" aria-pressed={noteFilter === 'resolved'} onClick={() => setNoteFilter('resolved')}>
                   Resolved {placed.length - openCount}
                 </button>
+                <button className="chip sm" aria-pressed={noteFilter === 'suggestions'} onClick={() => setNoteFilter('suggestions')}>
+                  Suggestions {openSugs}
+                  {noteFilter !== 'suggestions' && unseenSugs.length > 0 && <span className="new-note-chip">{unseenSugs.length} new</span>}
+                </button>
               </div>
-              {shownNotes.length === 0 && <p className="empty">{noteFilter === 'open' ? 'All caught up. Nothing open on this cut.' : 'Nothing resolved yet.'}</p>}
-              {shownNotes.map((x, k) => {
+              {noteFilter === 'suggestions' && <SuggestionList ep={ep} ver={ver} latest={latest!} versions={versions} canDecide={canEdit} flash={flash} />}
+              {noteFilter !== 'suggestions' && shownNotes.length === 0 && <p className="empty">{noteFilter === 'open' ? 'All caught up. Nothing open on this cut.' : 'Nothing resolved yet.'}</p>}
+              {noteFilter !== 'suggestions' && shownNotes.map((x, k) => {
                 const b = badgeFor(x)
                 const at = 'at' in x.p ? x.p.at : null
                 return (
@@ -422,11 +449,12 @@ export default function RoughCut() {
             </div>
           )}
         </main>
+        )}
 
         <MiniPlayer title={`${ep.title} · v${ver.number}`} player={player} peaks={ver.peaks} duration={ver.duration} lines={ver.transcript ?? []} onOpen={() => setSheet('player')} />
       </div>
 
-      <FullPlayer open={sheet === 'player'} onClose={() => setSheet(null)} palette={d.shows.find((s) => s.id === ep.showId)?.palette ?? 0} art={d.shows.find((s) => s.id === ep.showId)?.art} show={d.shows.find((s) => s.id === ep.showId)?.name} title={ep.title} badge={`v${ver.number}`} lines={lines} player={player} peaks={ver.peaks} duration={ver.duration} onNote={noteHere} up={{ label: 'Swipe up for the edit room', ghost: 'edit', go: () => nav(`/e/${ep.id}/edit`, { replace: true }) }} />
+      <FullPlayer open={sheet === 'player'} onClose={() => setSheet(null)} palette={d.shows.find((s) => s.id === ep.showId)?.palette ?? 0} art={d.shows.find((s) => s.id === ep.showId)?.art} show={d.shows.find((s) => s.id === ep.showId)?.name} title={ep.title} badge={`v${ver.number}`} lines={lines} player={player} peaks={ver.peaks} duration={ver.duration} onNote={canNote ? noteHere : undefined} up={canEdit ? { label: 'Swipe up for the edit room', ghost: 'edit', go: () => nav(`/e/${ep.id}/edit`, { replace: true }) } : undefined} />
 
       <Sheet open={sheet === 'versions'} onClose={() => setSheet(null)} label="Versions">
         <h2>Versions</h2>

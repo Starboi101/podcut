@@ -4,8 +4,9 @@ import { NewMenu, type SheetName } from '../components/NewMenu'
 import { MeDot } from '../components/MeDot'
 import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toast'
-import { authorLabel, isMyNote, markNotesSeen, saveNote, useData, useUnseenNotes } from '../lib/store'
-import { fmt, haptic, when } from '../lib/util'
+import { authorLabel, isMyNote, markNotesSeen, saveNote, useData, useUnseenNotes, useUnseenSuggestions } from '../lib/store'
+import { canEdit, roleOn } from '../lib/teams'
+import { fmt, haptic, plural, when } from '../lib/util'
 
 type Filter = 'others' | 'mine' | 'resolved'
 
@@ -25,6 +26,22 @@ export default function NotesInbox() {
         .sort((a, b) => b.createdAt - a.createdAt),
     [d, filter],
   )
+  // Suggested changes waiting on you, one row per piece.
+  const freshSugs = new Set(useUnseenSuggestions().map((s) => s.id))
+  const waiting = useMemo(() => {
+    const by = new Map<string, { title: string; who: Set<string>; n: number; fresh: number }>()
+    for (const s of d.suggestions) {
+      if (s.status !== 'open' || s.authorId === d.me.id) continue
+      const ep = d.episodes.find((e) => e.id === s.episodeId)
+      if (!ep || !canEdit(roleOn(ep.showId, ep.id, ep.ownerId, d.me.id))) continue
+      const row = by.get(ep.id) ?? { title: ep.title, who: new Set<string>(), n: 0, fresh: 0 }
+      row.who.add(s.author)
+      row.n++
+      if (freshSugs.has(s.id)) row.fresh++
+      by.set(ep.id, row)
+    }
+    return [...by]
+  }, [d, freshSugs.size]) // eslint-disable-line react-hooks/exhaustive-deps
   const count = (f: Filter) => d.notes.filter((n) => (f === 'resolved' ? n.done : !n.done && (f === 'mine' ? isMyNote(n, d) : !isMyNote(n, d)))).length
 
   return (
@@ -52,7 +69,22 @@ export default function NotesInbox() {
           </div>
         </header>
         <main key={filter} className="scroll" style={{ padding: '8px 16px 120px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {d.ready && notes.length === 0 && <p className="empty">{filter === 'others' ? 'All caught up. When someone leaves a note on a shared cut, it shows up here.' : 'Nothing here yet.'}</p>}
+          {d.ready && notes.length === 0 && !(filter === 'others' && waiting.length) && <p className="empty">{filter === 'others' ? 'All caught up. When someone leaves a note on a shared cut, it shows up here.' : 'Nothing here yet.'}</p>}
+          {filter === 'others' &&
+            waiting.map(([epId, w]) => (
+              <Link key={epId} to={`/e/${epId}/cut?suggestions=1`} className="sg-inbox tap">
+                <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                  <span style={{ fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center' }}>
+                    {[...w.who].join(', ')} suggested {plural(w.n, 'change')}
+                    {w.fresh > 0 && <span className="new-note-chip">new</span>}
+                  </span>
+                  <span className="muted" style={{ fontSize: 11.5 }}>
+                    {w.title}
+                  </span>
+                </span>
+                <span style={{ color: 'var(--accent)', fontSize: 13, fontWeight: 600, flexShrink: 0 }}>Hear them</span>
+              </Link>
+            ))}
           {notes.map((n, k) => {
             const ep = d.episodes.find((e) => e.id === n.episodeId)
             const v = d.versions.find((x) => x.id === n.versionId)

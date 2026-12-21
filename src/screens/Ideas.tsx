@@ -11,7 +11,7 @@ import { Wave } from '../components/Wave'
 import { startRecording, type Recording } from '../lib/audio'
 import { wordsOf } from '../lib/kinds'
 import { addNoteToIdea, markIdeaNotesSeen, useUnseenIdeaNotes, audioRoom, audioUrl, deleteIdea, getAudio, ideaAuthor, myName, putAudio, saveEpisode, saveIdea, useData } from '../lib/store'
-import { useRole } from '../lib/teams'
+import { canEdit as roleCanEdit, canNote as roleCanNote, useRole } from '../lib/teams'
 import type { Idea } from '../lib/types'
 import { usePlayer } from '../lib/usePlayer'
 import { boardUrl, fmt, haptic, initials, plural, uid, when } from '../lib/util'
@@ -26,7 +26,9 @@ export default function Ideas() {
   const nav = useNavigate()
   const [toast, flash] = useToast()
   // Shared with you as a commenter: listen and leave notes, nothing else.
-  const canEdit = useRole(ep?.showId, ep?.id ?? null, ep?.ownerId, d.me.id) !== 'commenter'
+  const role = useRole(ep?.showId, ep?.id ?? null, ep?.ownerId, d.me.id)
+  const canEdit = roleCanEdit(role)
+  const canNote = roleCanNote(role)
   const frameRef = useRef<HTMLDivElement>(null)
   useEdgeBack(frameRef, '/', Boolean(ep))
   const ideas = d.ideas.filter((i) => i.episodeId === id).sort((a, b) => b.createdAt - a.createdAt)
@@ -75,7 +77,7 @@ export default function Ideas() {
 
   const toggleRec = async () => {
     haptic()
-    if (!canEdit) return flash('You can listen and leave notes here. Ask the owner to make you an editor to add ideas.')
+    if (!canEdit) return flash('Only the owner and editors can add ideas here.')
     if (!recording) {
       const full = audioRoom(60)
       if (full) return flash(full)
@@ -118,7 +120,7 @@ export default function Ideas() {
   }
 
   const addText = () => {
-    if (!canEdit) return flash('You can listen and leave notes here. Ask the owner to make you an editor to add ideas.')
+    if (!canEdit) return flash('Only the owner and editors can add ideas here.')
     const idea: Idea = {
       id: uid(),
       showId: ep.showId,
@@ -282,7 +284,7 @@ export default function Ideas() {
                         </span>
                       </div>
                     ))}
-                    <form
+                    {canNote && <form
                       className="row"
                       onSubmit={(e) => {
                         e.preventDefault()
@@ -298,7 +300,7 @@ export default function Ideas() {
                       <button className="pill" style={{ height: 44, padding: '0 16px', fontSize: 14 }}>
                         Post
                       </button>
-                    </form>
+                    </form>}
                   </div>
                 )}
               </article>
