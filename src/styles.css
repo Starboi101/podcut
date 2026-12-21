@@ -4308,3 +4308,20 @@ html.still .pr-rec {
     transition: none;
   }
 }
+
+/* ---- Edit room: sound effects --------------------------------------------- */
+.er-fx {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.er-fx .er-bed {
+  padding: 8px 7px 7px;
+}
+.er-fx .er-bed-bars {
+  height: 18px;
+}
+.er-fx .er-bed.on .er-bed-bars i {
+  animation: none;
+}

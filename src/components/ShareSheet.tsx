@@ -23,6 +23,8 @@ export function ShareSheet({
   onClip,
   onExport,
   privateSub = 'Only you',
+  edit,
+  onCopy,
 }: {
   open: boolean
   onClose: () => void
@@ -38,6 +40,9 @@ export function ShareSheet({
   onClip?: () => void
   onExport?: () => void
   privateSub?: string
+  // There's edit work not in a version yet: everything here saves it as v`next` first.
+  edit?: { next: number; from: number; saving: boolean; onSkip: () => void }
+  onCopy?: () => Promise<void>
 }) {
   const online = !!useAccount().userId
   const [copied, setCopied] = useState(false)
@@ -50,10 +55,30 @@ export function ShareSheet({
     haptic()
     setCopied(true)
     setTimeout(() => setCopied(false), 1800)
+    // The link stays the same; make sure it plays the edit.
+    await onCopy?.()
   }
   return (
     <Sheet open={open} onClose={onClose} label={title}>
       <h2>{title}</h2>
+      {edit && (
+        <div className="rise" style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 14px', borderRadius: 14, background: 'var(--accent-soft)' }}>
+          <span aria-hidden="true" style={{ width: 10, height: 10, flexShrink: 0, borderRadius: 5, background: 'var(--accent)' }} />
+          <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <span style={{ fontSize: 14, fontWeight: 600 }}>{edit.saving ? `Saving your edit as v${edit.next}…` : 'Shares your edit'}</span>
+            <span className="muted" style={{ fontSize: 12 }}>
+              {edit.saving ? 'Mixing every track into one file' : `Not saved yet, so it becomes v${edit.next} first. The link, clips and files all get the edited audio.`}
+            </span>
+          </span>
+          {edit.saving ? (
+            <span className="spinner" />
+          ) : (
+            <button onClick={edit.onSkip} style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent)', textDecoration: 'underline', whiteSpace: 'nowrap' }}>
+              Use v{edit.from}
+            </button>
+          )}
+        </div>
+      )}
       <div style={{ display: 'flex', flexDirection: 'column', borderRadius: 14, background: 'var(--card)', overflow: 'hidden' }}>
         {(
           [

@@ -20,6 +20,7 @@ import { usePlayer } from '../lib/usePlayer'
 import { fmt, haptic, plural, shareUrl, uid, when } from '../lib/util'
 import Missing from './Missing'
 import { SuggestionList, SuggestMode } from '../components/Suggest'
+import { RoomError, saveEditAsVersion, usePendingEdit } from '../lib/editSave'
 
 type SheetName = null | 'versions' | 'share' | 'compose' | 'player' | 'paste' | 'line'
 
@@ -54,7 +55,12 @@ export default function RoughCut() {
     const t = setTimeout(() => markNotesSeen(ids), 1500)
     return () => clearTimeout(t)
   }, [tab, unseenHere.length]) // eslint-disable-line react-hooks/exhaustive-deps
-  const [sheet, setSheet] = useState<SheetName>(null)
+  const [sheet, setSheet] = useState<SheetName>(() => (params.get('share') ? 'share' : null))
+  // Edit room work not saved as a version yet: sharing uses it unless they choose the plain version.
+  const pendingEdit = usePendingEdit(canEdit ? ep?.id : undefined, d.versions)
+  const [skipEdit, setSkipEdit] = useState(false)
+  const [savingEdit, setSavingEdit] = useState(false)
+  const savingRef = useRef(false)
   const [noteFilter, setNoteFilter] = useState<'open' | 'resolved' | 'suggestions'>(() => (params.get('suggestions') ? 'suggestions' : 'open'))
   const [suggesting, setSuggesting] = useState(false)
   const unseenSugs = useUnseenSuggestions().filter((s) => s.episodeId === id)
@@ -165,6 +171,26 @@ export default function RoughCut() {
     }, 330)
   }
   const link = shareUrl(ep.shareSlug)
+  const useEdit = Boolean(pendingEdit && !skipEdit)
+  // The version to share: the edit, saved as the next version first, when there is one.
+  const shareVersion = async (): Promise<Version | null> => {
+    if (!useEdit || !pendingEdit) return ver ?? null
+    if (savingRef.current) return null
+    savingRef.current = true
+    setSavingEdit(true)
+    try {
+      const v = await saveEditAsVersion(ep, pendingEdit, d.versions)
+      setVerId(v.id)
+      flash(`Your edit is saved as v${v.number}`)
+      return v
+    } catch (e) {
+      flash(e instanceof RoomError ? e.message : 'The edit could not be mixed. Try Save in the edit room.')
+      return null
+    } finally {
+      savingRef.current = false
+      setSavingEdit(false)
+    }
+  }
 
 
   if (!ver) {
@@ -497,30 +523,41 @@ export default function RoughCut() {
         onAccess={(a) => saveEpisode({ ...ep, shareAccess: a })}
         link={link}
         previewTo={`/l/${ep.shareSlug}`}
-        onClip={() => nav(`/e/${ep.id}/clip`)}
-        onExport={() => {
+        edit={pendingEdit && !skipEdit ? { next: latest!.number + 1, from: ver.number, saving: savingEdit, onSkip: () => setSkipEdit(true) } : undefined}
+        onCopy={async () => void (await shareVersion())}
+        onClip={async () => {
+          if (await shareVersion()) nav(`/e/${ep.id}/clip`)
+        }}
+        onExport={async () => {
+          if (!(await shareVersion())) return
           setSheet(null)
           setTimeout(() => setExporting(true), 280)
         }}
         downloads={ep.allowDownloads}
         onDownloads={(on) => saveEpisode({ ...ep, allowDownloads: on })}
         onSend={async () => {
-          const blob = await getAudio(ver.audioKey)
+          const saved = useEdit
+          const v = await shareVersion()
+          if (!v) return
+          const blob = await getAudio(v.audioKey)
           try {
-            const file = blob ? new File([blob], ver.fileName, { type: blob.type }) : null
-            if (file && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: `${ep.title} · v${ver.number}` })
+            const file = blob ? new File([blob], v.fileName, { type: blob.type }) : null
+            if (file && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: `${ep.title} · v${v.number}` })
             else if (navigator.share) await navigator.share({ title: ep.title, url: link })
             else flash('Your browser has no share menu. Use Copy link.')
-          } catch {
-            /* closed */
+          } catch (e) {
+            // Mixing took a moment, and some browsers only open the share menu straight after a tap.
+            if (saved && e instanceof DOMException && e.name === 'NotAllowedError') flash(`Your edit is saved as v${v.number}. Tap Send a copy again.`)
           }
         }}
         onDownload={async () => {
-          const url = await audioUrl(ver.audioKey)
+          const v = await shareVersion()
+          if (!v) return
+          const url = await audioUrl(v.audioKey)
           if (!url) return
           const a = document.createElement('a')
           a.href = url
-          a.download = ver.fileName
+          a.download = v.fileName
           a.click()
         }}
       />
