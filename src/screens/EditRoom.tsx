@@ -16,6 +16,8 @@ import {
   mixDown,
   srcAt,
   tightenPauses,
+  trimTo,
+  muteRange,
   tileLen,
   wordSpan,
   type EditWord,
@@ -41,9 +43,11 @@ import {
   type TrackKind,
 } from '../lib/edit'
 import { BEDS, bedAudio, peaksOf, roomToneFrom } from '../lib/beds'
+import { SFX, sfxAudio } from '../lib/sfx'
 import { animate, ghostAt, parts, reset, takeOver, useDrag, useEdgeBack } from '../lib/gestures'
 import { clamp, rubber, styleAll } from '../lib/motion'
-import { audioRoom, putAudio, saveEpisode, saveVersion, useData } from '../lib/store'
+import { audioRoom, putAudio, useData } from '../lib/store'
+import { isPending, RoomError, saveEditAsVersion } from '../lib/editSave'
 import { fmt, haptic, plural, uid } from '../lib/util'
 import Missing from './Missing'
 import { canEdit as roleCanEdit, roleWord, useRole } from '../lib/teams'
@@ -83,7 +87,10 @@ export default function EditRoom() {
   const posRef = useRef(0) // playhead time while paused
   const scrollEnd = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const overHead = useRef<HTMLSpanElement>(null)
-  const [tab, setTab] = useState<'clip' | 'words' | 'sound' | 'tracks' | 'save'>('clip')
+  const [tab, setTab] = useState<'clip' | 'words' | 'sound' | 'fx' | 'tracks' | 'save'>('clip')
+  const [fxPick, setFxPick] = useState<string | null>(null)
+  const previewCtx = useRef<AudioContext | null>(null)
+  const previewSrc = useRef<AudioBufferSourceNode | null>(null)
   const [wordSel, setWordSel] = useState<[number, number] | null>(null)
   const [exporting, setExporting] = useState(false)
   const [extraPeaks, setExtraPeaks] = useState<Map<string, { peaks: number[]; duration: number }>>(new Map())
@@ -171,7 +178,13 @@ export default function EditRoom() {
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
   }, [playing, doc, pps])
-  useEffect(() => () => void engine.current.stop(), [])
+  useEffect(
+    () => () => {
+      engine.current.stop()
+      void previewCtx.current?.close()
+    },
+    [],
+  )
 
   const restartIfPlaying = useCallback(
     async (next: EditDoc) => {
@@ -419,6 +432,61 @@ export default function EditRoom() {
     setSel(r.id)
   }
 
+  const doTrim = (side: 'start' | 'end') => {
+    if (!doc || !selected) return
+    const t = nowT()
+    if (t <= selected.at + 0.05 || t >= clipEnd(selected) - 0.05) return flash('Move the playhead inside the clip to trim it there.')
+    haptic()
+    const next = trimTo(doc, selected.id, t, side)
+    commit(next)
+    // Keep the kept part picked.
+    if (side === 'start') setSel(next.clips.find((c) => c.track === selected.track && Math.abs(c.at - t) < 0.01)?.id ?? null)
+  }
+
+  // ---- Sound effects ----
+  const effectsTrack = doc?.tracks.find((x) => x.kind === 'sfx')
+  const withEffectsTrack = (base: EditDoc) => {
+    if (base.tracks.some((x) => x.kind === 'sfx')) return base
+    return addTrackTo(base, 'sfx', 'Effects')
+  }
+  const previewFx = async (id: string) => {
+    haptic()
+    setFxPick(id)
+    try {
+      const { key } = await sfxAudio(id)
+      const buf = await bufferFor(key)
+      previewSrc.current?.stop()
+      previewCtx.current ??= new AudioContext()
+      await previewCtx.current.resume()
+      const src = previewCtx.current.createBufferSource()
+      src.buffer = buf
+      src.connect(previewCtx.current.destination)
+      src.start()
+      previewSrc.current = src
+    } catch {
+      flash('That sound could not be made on this device.')
+    }
+  }
+  const addFx = async () => {
+    if (!doc || !fxPick) return
+    const fx = SFX.find((x) => x.id === fxPick)!
+    setBusy('fx')
+    try {
+      const { key, duration } = await sfxAudio(fx.id)
+      await bufferFor(key)
+      const next = withEffectsTrack(doc)
+      const tr = next.tracks.find((x) => x.kind === 'sfx')!
+      const c: Clip = { id: uid(), track: tr.id, audioKey: key, name: fx.name, srcIn: 0, srcOut: duration, at: nowT(), gain: 1, fadeIn: 0, fadeOut: 0 }
+      haptic()
+      commit({ ...next, clips: [...next.clips, c] })
+      setSel(c.id)
+      flash(`${fx.name} added at ${fmt(c.at)}. Drag it to move it, or pick it to change its volume.`)
+    } catch {
+      flash('That sound could not be added.')
+    }
+    setBusy(null)
+  }
+
   // ---- Words ----
   const tapWord = (i: number) => {
     haptic()
@@ -439,6 +507,27 @@ export default function EditRoom() {
     posRef.current = a
     setT(a)
     flash(`Cut ${n === 1 ? 'a word' : `${n} words`}, ${(b - a).toFixed(1)}s. Undo puts ${n === 1 ? 'it' : 'them'} back.`)
+  }
+  // Bleep the picked words: their audio goes silent and a tone covers them.
+  const bleepWords = async () => {
+    if (!doc || !wordSel) return
+    const a = Math.max(0, words[wordSel[0]]!.s - 0.02)
+    const b = words[wordSel[1]]!.e + 0.02
+    setBusy('bleep')
+    try {
+      const { key, duration } = await sfxAudio('bleep')
+      await bufferFor(key)
+      const next = withEffectsTrack(muteRange(doc, a, b))
+      const tr = next.tracks.find((x) => x.kind === 'sfx')!
+      const c: Clip = { id: uid(), track: tr.id, audioKey: key, name: 'Bleep', srcIn: 0, srcOut: duration, at: a, gain: 1, fadeIn: 0.006, fadeOut: 0.006, loop: true, len: b - a, off: 0 }
+      haptic()
+      commit({ ...next, clips: [...next.clips, c] })
+      setWordSel(null)
+      flash('Bleeped. Undo takes it back.')
+    } catch {
+      flash('The bleep could not be made.')
+    }
+    setBusy(null)
   }
   const tighten = () => {
     if (!doc) return
@@ -528,37 +617,15 @@ export default function EditRoom() {
     }
     setBusy('Mixing the edit')
     try {
-      const { blob, duration } = await exportWav(doc)
-      const full = asVersion ? audioRoom(duration) : null
-      if (full) {
-        setBusy(null)
-        return flash(full)
-      }
       if (asVersion) {
-        const audioKey = await putAudio(blob)
-        const { peaks } = await analyse(blob)
-        const n = latest.number + 1
-        const v = {
-          id: uid(),
-          episodeId: ep.id,
-          number: n,
-          summary: 'Edited in the edit room.',
-          fileName: `${ep.title.replace(/[^\w -]/g, '').slice(0, 40)}_v${n}.wav`,
-          audioKey,
-          mime: 'audio/wav',
-          duration,
-          peaks,
-          transcript: editTranscript(doc, d.versions),
-          transcriptStatus: 'done' as const,
-          createdAt: Date.now(),
-        }
-        await saveVersion(v)
-        await saveEpisode({ ...ep, stage: 'edit', liveVersionId: v.id })
-        await saveDoc({ ...doc, fromVersion: v.id })
+        const v = await saveEditAsVersion(ep, doc, d.versions)
+        setDoc({ ...doc, fromVersion: v.id })
         setBusy(null)
         setSheet(null)
-        flash(`Saved as v${n}. Your share link now plays it.`)
+        flash(`Saved as v${v.number}. Your share link, clips and exports now use it.`)
+        return true
       } else {
+        const { blob } = await exportWav(doc)
         const a = document.createElement('a')
         a.href = URL.createObjectURL(blob)
         a.download = `${ep.title.replace(/[^\w -]/g, '').slice(0, 40)} edit.wav`
@@ -566,9 +633,9 @@ export default function EditRoom() {
         setBusy(null)
         setSheet(null)
       }
-    } catch {
+    } catch (e) {
       setBusy(null)
-      flash('The mix did not finish. Try a shorter edit.')
+      flash(e instanceof RoomError ? e.message : 'The mix did not finish. Try a shorter edit.')
     }
   }
 
@@ -752,14 +819,22 @@ export default function EditRoom() {
                       <button className="er-chip accent-fill" disabled={!wordSel} onClick={cutWords}>
                         {wordSel ? `CUT ${wordSel[1] - wordSel[0] + 1 === 1 ? 'WORD' : `${wordSel[1] - wordSel[0] + 1} WORDS`}` : 'CUT'}
                       </button>
+                      <button className="er-chip" disabled={!wordSel || busy === 'bleep'} onClick={bleepWords}>
+                        BLEEP
+                      </button>
                       <button className="er-chip" onClick={tighten}>
-                        TIGHTEN PAUSES
+                        TIGHTEN
                       </button>
                     </>
                   )}
                   {tab === 'sound' && musicTrack && (
                     <button className={'er-chip' + (musicTrack.duck !== false ? ' accent' : '')} aria-pressed={musicTrack.duck !== false} onClick={() => commit(updateTrack(doc, musicTrack.id, { duck: musicTrack.duck === false }))}>
                       {musicTrack.duck !== false ? 'DIPS UNDER VOICES' : 'STEADY MUSIC'}
+                    </button>
+                  )}
+                  {tab === 'fx' && (
+                    <button className="er-chip accent-fill" disabled={!fxPick || busy === 'fx'} onClick={addFx}>
+                      {fxPick ? `ADD AT ${fmt(t)}` : 'TAP TO HEAR'}
                     </button>
                   )}
                   {tab === 'save' && <span className="er-chip">{fmt(length)} MIX</span>}
@@ -774,7 +849,7 @@ export default function EditRoom() {
                 </span>
               </div>
 
-              <div className={'er-panel-body' + (tab === 'words' || tab === 'sound' ? ' tall' : '')} key={tab}>
+              <div className={'er-panel-body' + (tab === 'words' || tab === 'sound' || tab === 'fx' || (tab === 'clip' && selected) ? ' tall' : '')} key={tab}>
                 {tab === 'words' && <WordsPanel words={words} sel={wordSel} onTap={tapWord} apiRef={wordsApi} timeNow={timeNow} />}
                 {tab === 'sound' && (
                   <>
@@ -807,25 +882,50 @@ export default function EditRoom() {
                     {roomTrack && roomClip && <TickSlider label="Room" value={roomTrack.gain} min={0} max={2} show={`${Math.round(roomTrack.gain * 100)}%`} onChange={(v) => setDoc(updateTrack(doc, roomTrack.id, { gain: v }))} onDone={(before) => commit(doc, before)} doc={doc} />}
                   </>
                 )}
+                {tab === 'fx' && (
+                  <>
+                    <div className="er-fx" role="list" aria-label="Sound effects">
+                      {SFX.map((fx) => (
+                        <button key={fx.id} role="listitem" className={'er-bed' + (fxPick === fx.id ? ' on' : '')} aria-pressed={fxPick === fx.id} onClick={() => previewFx(fx.id)}>
+                          <span className="er-bed-bars" aria-hidden="true">
+                            {fx.shape.map((h, i) => (
+                              <i key={i} style={{ height: h * 2.6 }} />
+                            ))}
+                          </span>
+                          <span className="er-bed-name">{fx.name}</span>
+                          <span className="er-bed-sub mono">{fx.sub}</span>
+                        </button>
+                      ))}
+                    </div>
+                    {effectsTrack ? (
+                      <TickSlider label="Effects" value={effectsTrack.gain} min={0} max={1.5} show={`${Math.round(effectsTrack.gain * 100)}%`} accent onChange={(v) => setDoc(updateTrack(doc, effectsTrack.id, { gain: v }))} onDone={(before) => commit(doc, before)} doc={doc} />
+                    ) : (
+                      <p className="er-hint">Tap a sound to hear it, then add it at the playhead. It lands on its own Effects track.</p>
+                    )}
+                  </>
+                )}
                 {tab === 'clip' &&
                   (selected ? (
                     <>
+                      <div className="er-chips" style={{ flexShrink: 0 }}>
+                        <button className="er-chip" onClick={() => doTrim('start')}>
+                          TRIM START TO HERE
+                        </button>
+                        <button className="er-chip" onClick={() => doTrim('end')}>
+                          TRIM END TO HERE
+                        </button>
+                      </div>
                       <TickSlider label="Volume" value={selected.gain} min={0} max={2} show={`${Math.round(selected.gain * 100)}%`} accent onChange={(v) => setDoc(updateClip(doc, selected.id, { gain: v }))} onDone={(before) => commit(doc, before)} doc={doc} />
                       <TickSlider label="Fade in" value={selected.fadeIn} min={0} max={Math.min(10, clipLen(selected) / 2)} show={`${selected.fadeIn.toFixed(1)}s`} onChange={(v) => setDoc(updateClip(doc, selected.id, { fadeIn: v }))} onDone={(before) => commit(doc, before)} doc={doc} />
                       <TickSlider label="Fade out" value={selected.fadeOut} min={0} max={Math.min(10, clipLen(selected) / 2)} show={`${selected.fadeOut.toFixed(1)}s`} onChange={(v) => setDoc(updateClip(doc, selected.id, { fadeOut: v }))} onDone={(before) => commit(doc, before)} doc={doc} />
                     </>
                   ) : (
                     <>
-                      <div className="er-tick off" aria-hidden="true">
-                        <span className="er-tick-label">Volume</span>
-                        <span className="er-ticks">{Array.from({ length: 13 }, (_, i) => <i key={i} />)}</span>
-                        <span className="er-tick-value mono">—</span>
-                      </div>
-                      <div className="er-tick off" aria-hidden="true">
-                        <span className="er-tick-label">Fade in</span>
-                        <span className="er-ticks">{Array.from({ length: 13 }, (_, i) => <i key={i} />)}</span>
-                        <span className="er-tick-value mono">—</span>
-                      </div>
+                      <span className="er-hint" style={{ margin: '0 2px', fontSize: 13 }}>
+                        Whole edit. Pick a clip to fade just that clip.
+                      </span>
+                      <TickSlider label="Fade in" value={doc.fadeIn ?? 0} min={0} max={Math.max(0.1, Math.min(15, length / 2))} show={`${(doc.fadeIn ?? 0).toFixed(1)}s`} onChange={(v) => setDoc({ ...doc, fadeIn: v })} onDone={(before) => commit(doc, before)} doc={doc} />
+                      <TickSlider label="Fade out" value={doc.fadeOut ?? 0} min={0} max={Math.max(0.1, Math.min(15, length / 2))} show={`${(doc.fadeOut ?? 0).toFixed(1)}s`} accent onChange={(v) => setDoc({ ...doc, fadeOut: v })} onDone={(before) => commit(doc, before)} doc={doc} />
                     </>
                   ))}
                 {tab === 'tracks' &&
@@ -834,8 +934,16 @@ export default function EditRoom() {
                       <span className="er-dot" style={{ background: tr.color }} />
                       <button className="er-trackname" onClick={() => openTrack(tr)}>
                         {tr.name}
-                        <span className="mono">{tr.kind === 'voice' ? 'VOICE' : tr.kind === 'music' ? 'MUSIC' : 'ROOM'}</span>
+                        <span className="mono">{tr.kind === 'voice' ? 'VOICE' : tr.kind === 'music' ? 'MUSIC' : tr.kind === 'sfx' ? 'EFFECTS' : 'ROOM'}</span>
                       </button>
+                      {tr.kind === 'voice' && (
+                        <button className={'er-chip' + (tr.polish ? ' accent' : '')} aria-pressed={!!tr.polish} onClick={() => {
+                          commit(updateTrack(doc, tr.id, { polish: !tr.polish }))
+                          if (!tr.polish) flash(`${tr.name} polished: rumble cut, clearer, levels evened out.`)
+                        }}>
+                          {tr.polish ? 'POLISHED' : 'POLISH'}
+                        </button>
+                      )}
                       <button className={'er-chip' + (tr.muted ? ' accent' : '')} aria-pressed={tr.muted} onClick={() => commit(updateTrack(doc, tr.id, { muted: !tr.muted }))}>
                         {tr.muted ? 'MUTED' : 'MUTE'}
                       </button>
@@ -866,6 +974,7 @@ export default function EditRoom() {
                     ['clip', 'Clip'],
                     ['words', 'Words'],
                     ['sound', 'Sound'],
+                    ['fx', 'Effects'],
                     ['tracks', 'Tracks'],
                     ['save', 'Save'],
                   ] as const
@@ -945,6 +1054,7 @@ export default function EditRoom() {
               ['voice', 'A voice'],
               ['music', 'Music'],
               ['room', 'Room tone'],
+              ['sfx', 'Effects'],
             ] as [TrackKind, string][]
           ).map(([k, label]) => (
             <button key={k} className={'chip' + (newKind === k ? ' on' : '')} aria-pressed={newKind === k} onClick={() => setNewKind(k)}>
@@ -954,13 +1064,13 @@ export default function EditRoom() {
         </div>
         <label className="field">
           Name
-          <input className="input" value={trackName} onChange={(e) => setTrackName(e.target.value)} placeholder={newKind === 'voice' ? `e.g. Guest ${Math.max(1, speakers)}` : newKind === 'music' ? 'Music' : 'Room tone'} />
+          <input className="input" value={trackName} onChange={(e) => setTrackName(e.target.value)} placeholder={newKind === 'voice' ? `e.g. Guest ${Math.max(1, speakers)}` : newKind === 'music' ? 'Music' : newKind === 'sfx' ? 'Effects' : 'Room tone'} />
         </label>
         <button
           className="pill"
           onClick={() => {
             if (!doc) return
-            const name = trackName.trim() || (newKind === 'voice' ? `Guest ${Math.max(1, speakers)}` : newKind === 'music' ? 'Music' : 'Room tone')
+            const name = trackName.trim() || (newKind === 'voice' ? `Guest ${Math.max(1, speakers)}` : newKind === 'music' ? 'Music' : newKind === 'sfx' ? 'Effects' : 'Room tone')
             commit(addTrackTo(doc, newKind, name))
             setSheet(null)
             haptic()
@@ -1028,6 +1138,12 @@ export default function EditRoom() {
           <>
             <button className="pill" onClick={() => doExport(true)}>
               Save as v{(latest?.number ?? 0) + 1}
+            </button>
+            <button className="pill soft" onClick={async () => {
+                if (!past.length && !isPending(doc, d.versions)) return nav(`/e/${ep.id}/cut?share=1`)
+                if (await doExport(true)) nav(`/e/${ep.id}/cut?share=1`)
+              }}>
+              Save and share
             </button>
             <button
               className="pill soft"

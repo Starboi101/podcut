@@ -8,7 +8,7 @@ import { getAudio } from './store'
 import type { Line, Version } from './types'
 import { uid } from './util'
 
-export type TrackKind = 'voice' | 'music' | 'room'
+export type TrackKind = 'voice' | 'music' | 'room' | 'sfx'
 export type TrackId = string
 
 export interface Clip {
@@ -38,6 +38,7 @@ export interface Track {
   muted: boolean
   gain: number
   duck?: boolean // music only: dips under the voices (on unless turned off)
+  polish?: boolean // voices: low rumble cut, a touch of clarity, levels evened out
 }
 
 export interface EditDoc {
@@ -46,6 +47,9 @@ export interface EditDoc {
   tracks: Track[]
   clips: Clip[]
   updatedAt: number
+  // The whole edit fades up at the start and away at the end (seconds).
+  fadeIn?: number
+  fadeOut?: number
 }
 
 // One colour pair per speaker, in order; music and room tone have their own.
@@ -57,12 +61,12 @@ const VOICE_COLORS: [string, string][] = [
   ['#4F9A8E', '#1E3B36'],
   ['#C46B6B', '#482727'],
 ]
-const KIND_COLORS: Record<Exclude<TrackKind, 'voice'>, [string, string]> = { music: ['#8F9C6E', '#2F3524'], room: ['#8A867D', '#2B2A27'] }
+const KIND_COLORS: Record<Exclude<TrackKind, 'voice'>, [string, string]> = { music: ['#8F9C6E', '#2F3524'], room: ['#8A867D', '#2B2A27'], sfx: ['#D39B45', '#45331A'] }
 
 export function newTrack(kind: TrackKind, name: string, existing: Track[]): Track {
   const voices = existing.filter((t) => t.kind === 'voice').length
   const [color, soft] = kind === 'voice' ? VOICE_COLORS[voices % VOICE_COLORS.length]! : KIND_COLORS[kind]
-  return { id: uid(), name, kind, color, soft, muted: false, gain: kind === 'music' ? 0.7 : kind === 'room' ? 0.5 : 1 }
+  return { id: uid(), name, kind, color, soft, muted: false, gain: kind === 'music' ? 0.7 : kind === 'room' ? 0.5 : kind === 'sfx' ? 0.8 : 1 }
 }
 
 // A sample layout (used for sketches): one host, one guest, music, room tone.
@@ -247,6 +251,29 @@ export function duplicate(d: EditDoc, clipId: string): { doc: EditDoc; id: strin
   return { doc: { ...d, clips: [...d.clips, copy] }, id: copy.id }
 }
 
+// Cut the clip at time t and keep only the part after (start) or before (end).
+export function trimTo(d: EditDoc, clipId: string, t: number, side: 'start' | 'end'): EditDoc {
+  const before = new Set(d.clips.map((c) => c.id))
+  const next = splitAt(d, clipId, t)
+  if (next === d) return d
+  const added = next.clips.find((c) => !before.has(c.id))!
+  return { ...next, clips: next.clips.filter((c) => c.id !== (side === 'start' ? clipId : added.id)) }
+}
+
+// Silence the voices between a and b (for a bleep laid over the top). Clips are
+// split at both edges and the middle pieces turned all the way down.
+export function muteRange(d: EditDoc, a: number, b: number): EditDoc {
+  const voice = new Set(d.tracks.filter((t) => t.kind === 'voice').map((t) => t.id))
+  let next = d
+  for (const at of [a, b]) {
+    for (const c of next.clips.filter((x) => voice.has(x.track) && at > x.at + 0.02 && at < clipEnd(x) - 0.02)) next = splitAt(next, c.id, at)
+  }
+  return {
+    ...next,
+    clips: next.clips.map((c) => (voice.has(c.track) && c.at >= a - 0.02 && clipEnd(c) <= b + 0.02 ? { ...c, gain: 0, name: 'Bleeped' } : c)),
+  }
+}
+
 export const updateClip = (d: EditDoc, id: string, p: Partial<Clip>): EditDoc => ({ ...d, clips: d.clips.map((c) => (c.id === id ? { ...c, ...p } : c)) })
 
 export const updateTrack = (d: EditDoc, id: TrackId, p: Partial<Track>): EditDoc => ({ ...d, tracks: d.tracks.map((t) => (t.id === id ? { ...t, ...p } : t)) })
@@ -295,6 +322,14 @@ export function bufferFor(key: string): Promise<AudioBuffer> {
 // Schedule every audible clip on a context, starting from timeline time `from`.
 function schedule(ctx: BaseAudioContext, d: EditDoc, bufs: Map<string, AudioBuffer>, from: number, startAt: number, out: AudioNode) {
   const sources: AudioBufferSourceNode[] = []
+  // The whole edit's fade in and fade out sit on one gain everything goes through.
+  const master = ctx.createGain()
+  master.connect(out)
+  masterFades(master.gain, d, from, startAt)
+  out = master
+  // Polished voices share one chain per track.
+  const buses = new Map<string, AudioNode>()
+  for (const tr of d.tracks) if (tr.polish && !tr.muted) buses.set(tr.id, polishChain(ctx, out))
   // Music that ducks goes through one gain per track that dips while anyone talks.
   const duckers = new Map<string, GainNode>()
   const talk = speechSpans(d)
@@ -333,7 +368,7 @@ function schedule(ctx: BaseAudioContext, d: EditDoc, bufs: Map<string, AudioBuff
       g.gain.setValueAtTime(valueAt(fs), when + (fs - skip))
       g.gain.linearRampToValueAtTime(0, when + (len - skip))
     }
-    src.connect(g).connect(duckers.get(track.id) ?? out)
+    src.connect(g).connect(duckers.get(track.id) ?? buses.get(track.id) ?? out)
     if (c.loop) {
       src.loop = true
       src.loopStart = c.srcIn
@@ -343,6 +378,56 @@ function schedule(ctx: BaseAudioContext, d: EditDoc, bufs: Map<string, AudioBuff
     sources.push(src)
   }
   return sources
+}
+
+// Level of the whole edit (0..1) at timeline time x, from its fade in and out.
+export function masterAt(d: EditDoc, x: number) {
+  const total = docLength(d)
+  let v = 1
+  if (d.fadeIn && x < d.fadeIn) v = Math.min(v, Math.max(0, x / d.fadeIn))
+  if (d.fadeOut && x > total - d.fadeOut) v = Math.min(v, Math.max(0, (total - x) / d.fadeOut))
+  return v
+}
+
+function masterFades(p: AudioParam, d: EditDoc, from: number, startAt: number) {
+  const total = docLength(d)
+  const ctxT = (x: number) => startAt + (x - from)
+  p.setValueAtTime(masterAt(d, from), startAt)
+  if (d.fadeIn && from < d.fadeIn) p.linearRampToValueAtTime(masterAt(d, d.fadeIn), ctxT(d.fadeIn))
+  if (d.fadeOut && total > from) {
+    const fs = Math.max(from, total - d.fadeOut, d.fadeIn ?? 0)
+    p.setValueAtTime(masterAt(d, fs), ctxT(fs))
+    p.linearRampToValueAtTime(0, ctxT(total))
+  }
+}
+
+// Voice polish: cut low rumble, take a little mud out, lift clarity, and even
+// out loud and quiet moments, the way a radio voice is treated.
+function polishChain(ctx: BaseAudioContext, out: AudioNode): AudioNode {
+  const hp = ctx.createBiquadFilter()
+  hp.type = 'highpass'
+  hp.frequency.value = 85
+  hp.Q.value = 0.7
+  const mud = ctx.createBiquadFilter()
+  mud.type = 'peaking'
+  mud.frequency.value = 320
+  mud.Q.value = 1
+  mud.gain.value = -2.5
+  const air = ctx.createBiquadFilter()
+  air.type = 'peaking'
+  air.frequency.value = 3200
+  air.Q.value = 0.9
+  air.gain.value = 2.5
+  const comp = ctx.createDynamicsCompressor()
+  comp.threshold.value = -24
+  comp.knee.value = 8
+  comp.ratio.value = 3
+  comp.attack.value = 0.005
+  comp.release.value = 0.2
+  const makeup = ctx.createGain()
+  makeup.gain.value = 1.35
+  hp.connect(mud).connect(air).connect(comp).connect(makeup).connect(out)
+  return hp
 }
 
 // Stretches of the timeline where a voice is talking (voice clips, with short
@@ -590,7 +675,7 @@ export function cutRange(d: EditDoc, a: number, b: number): EditDoc {
     const end = clipEnd(c)
     if (end <= a) clips.push(c)
     else if (c.at >= b) clips.push({ ...c, at: c.at - len })
-    else if (kind.get(c.track) !== 'voice') {
+    else if (kind.get(c.track) === 'music' || kind.get(c.track) === 'room') {
       const overlap = Math.min(end, b) - Math.max(c.at, a)
       const left = clipLen(c) - overlap
       if (left < 0.1) continue
