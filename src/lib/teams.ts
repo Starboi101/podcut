@@ -7,7 +7,9 @@ import { useSyncExternalStore } from 'react'
 import { sb, getAccount, useAccount } from './cloud'
 import type { Show } from './types'
 
-export type TeamRole = 'editor' | 'commenter'
+export type TeamRole = 'listener' | 'commenter' | 'suggester' | 'editor'
+/** All team roles, least to most. */
+export const ROLES: TeamRole[] = ['listener', 'commenter', 'suggester', 'editor']
 
 export interface Seat {
   id: string
@@ -29,8 +31,17 @@ export interface Seat {
 export const ROLE_SAYS: Record<'owner' | TeamRole, string> = {
   owner: 'Everything, including invites',
   editor: 'Cut, edit and add versions',
+  suggester: 'Notes, plus suggest cuts and moves',
   commenter: 'Listen and leave notes',
+  listener: 'Listen only',
 }
+const RANK: Record<'owner' | TeamRole, number> = { listener: 0, commenter: 1, suggester: 2, editor: 3, owner: 4 }
+/** What a role lets you do on a piece. */
+export const canNote = (r: 'owner' | TeamRole) => RANK[r] >= 1
+export const canSuggest = (r: 'owner' | TeamRole) => RANK[r] >= 2
+export const canEdit = (r: 'owner' | TeamRole) => RANK[r] >= 3
+/** The next role along, for tapping through them. */
+export const nextRole = (r: TeamRole): TeamRole => ROLES[(ROLES.indexOf(r) + 1) % ROLES.length]!
 export const roleWord = (r: 'owner' | TeamRole) => r.charAt(0).toUpperCase() + r.slice(1)
 
 interface State {
@@ -196,13 +207,12 @@ export function useTeams() {
   return { loaded: s.loaded, seats: s.seats, invites: forMe, joined, signedIn: !!userId, userId, email }
 }
 
-/** Your role on a show or piece: owner, editor, commenter, or null if it isn't
- *  shared with you (yours or local). */
+/** Your role on a show or piece: owner, or your best team role there. */
 export function roleOn(showId: string, episodeId: string | null, ownerId: string | undefined, myId: string): 'owner' | TeamRole {
   if (!ownerId || ownerId === myId) return 'owner'
   const seats = state.seats.filter((x) => x.user_id === myId && x.status === 'active' && x.show_id === showId && (!x.episode_id || x.episode_id === episodeId))
-  if (seats.some((x) => x.role === 'editor')) return 'editor'
-  return 'commenter'
+  if (!seats.length) return 'commenter'
+  return seats.reduce<TeamRole>((best, x) => (RANK[x.role] > RANK[best] ? x.role : best), 'listener')
 }
 
 export function useRole(showId: string | undefined, episodeId: string | null, ownerId: string | undefined, myId: string) {

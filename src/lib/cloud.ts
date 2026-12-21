@@ -18,7 +18,7 @@ export const sb = URL && KEY ? createClient(URL, KEY, { auth: { flowType: 'pkce'
 // Tester limits, also enforced by Supabase (bucket size limit + upload policy).
 export const LIMITS = { total: 50 * 1024 * 1024, file: 20 * 1024 * 1024 }
 
-export type Coll = 'shows' | 'members' | 'episodes' | 'ideas' | 'versions' | 'notes'
+export type Coll = 'shows' | 'members' | 'episodes' | 'ideas' | 'versions' | 'notes' | 'suggestions'
 export interface Row {
   id: string
   coll: Coll

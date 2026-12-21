@@ -46,6 +46,7 @@ import { clamp, rubber, styleAll } from '../lib/motion'
 import { audioRoom, putAudio, saveEpisode, saveVersion, useData } from '../lib/store'
 import { fmt, haptic, plural, uid } from '../lib/util'
 import Missing from './Missing'
+import { canEdit as roleCanEdit, roleWord, useRole } from '../lib/teams'
 
 const LANE = 54
 const GAP = 4
@@ -62,6 +63,9 @@ export default function EditRoom() {
   const ep = d.episodes.find((e) => e.id === id)
   const versions = useMemo(() => d.versions.filter((v) => v.episodeId === id).sort((a, b) => b.number - a.number), [d.versions, id])
   const latest = versions[0]
+  // Only the owner and editors work in the edit room; everyone else suggests on the rough cut.
+  const role = useRole(ep?.showId, ep?.id ?? null, ep?.ownerId, d.me.id)
+  const allowed = roleCanEdit(role)
 
   const [doc, setDoc] = useState<EditDoc | null>(null)
   const [past, setPast] = useState<EditDoc[]>([])
@@ -131,7 +135,7 @@ export default function EditRoom() {
 
   // Load or start the edit.
   useEffect(() => {
-    if (!ep || !latest || doc) return
+    if (!ep || !latest || doc || !allowed) return
     void loadDoc(ep.id).then(async (saved) => {
       const start = saved ?? (await startDoc(ep.id, latest))
       setDoc(start)
@@ -139,7 +143,7 @@ export default function EditRoom() {
       setPps(Math.max(4, Math.min(40, ((Math.min(window.innerWidth, 520) - HEAD) * 0.62) / len)))
       start.clips.forEach((c) => void bufferFor(c.audioKey).catch(() => {}))
     })
-  }, [ep, latest, doc])
+  }, [ep, latest, doc, allowed])
 
   // Move the playhead while playing.
   useEffect(() => {
@@ -231,6 +235,26 @@ export default function EditRoom() {
 
   if (!d.ready) return null
   if (!ep) return <Missing />
+  if (!allowed)
+    return (
+      <div className="frame">
+        <div className="page dark er-page">
+          <header className="top" style={{ paddingBottom: 2 }}>
+            <EpisodeTop ep={ep} stage="edit" action={<span style={{ width: 40 }} />} />
+          </header>
+          <main className="scroll" style={{ padding: '12px 20px 40px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <EpisodeTitle ep={ep} sub="edit room" size={20} />
+            <p className="rise" style={{ margin: 0, color: '#B9B5AC', fontSize: 14, lineHeight: 1.5 }}>
+              You’re a {roleWord(role).toLowerCase()} here, so the edit room is for the owner and editors.
+              {role === 'suggester' ? ' On the rough cut you can suggest cuts and moves, and they decide.' : ' You can listen on the rough cut.'}
+            </p>
+            <Link to={`/e/${ep.id}/cut`} className="pill light tap" replace>
+              Go to the rough cut
+            </Link>
+          </main>
+        </div>
+      </div>
+    )
 
   const selected = doc?.clips.find((c) => c.id === sel)
   const nowT = () => (engine.current.playing ? engine.current.time() : posRef.current)

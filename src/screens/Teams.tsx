@@ -286,7 +286,7 @@ export default function Teams() {
                               name={me ? `${myName()} (you)` : seatName(s)}
                               role={s.role}
                               face={<Face name={me ? myName() : seatName(s)} me={me} k={s.user_id ?? s.id} />}
-                              onRole={x.mine ? () => void act(s.id, () => T.setRole(s.id, s.role === 'editor' ? 'commenter' : 'editor')) : undefined}
+                              onRole={x.mine ? () => void act(s.id, () => T.setRole(s.id, T.nextRole(s.role))) : undefined}
                               onRemove={x.mine ? () => void act(s.id, () => T.removeSeat(s.id), `${seatName(s)} was removed.`) : undefined}
                             />
                           )
@@ -506,7 +506,7 @@ function InviteSheet({ target, onClose, flash, onDone }: { target: { show?: stri
   usePlan()
   const [pick, setPick] = useState<string | null>(null)
   const [piece, setPiece] = useState<string | null>(null)
-  const [role, setRole] = useState<T.TeamRole>('commenter')
+  const [role, setRole] = useState<T.TeamRole>('suggester')
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState<'send' | 'link' | null>(null)
   const [link, setLink] = useState<string | null>(null)
@@ -615,8 +615,8 @@ function InviteSheet({ target, onClose, flash, onDone }: { target: { show?: stri
           )}
           <span className="field">
             As
-            <span className="row" style={{ gap: 6 }}>
-              {(['editor', 'commenter'] as T.TeamRole[]).map((r) => (
+            <span className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              {T.ROLES.map((r) => (
                 <button key={r} className="chip sm" aria-pressed={role === r} onClick={() => setRole(r)}>
                   {T.roleWord(r)}
                 </button>

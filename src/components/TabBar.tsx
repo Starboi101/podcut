@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { useUnseenIdeaNotes, useUnseenNotes } from '../lib/store'
+import { useUnseenIdeaNotes, useUnseenNotes, useUnseenSuggestions } from '../lib/store'
 import { useTeams } from '../lib/teams'
 import { haptic } from '../lib/util'
 
@@ -35,7 +35,7 @@ export function Constellation({ id, on }: { id: TabId | 'new'; on: boolean }) {
 }
 
 export function TabBar({ current, onNew }: { current: TabId | null; onNew: () => void }) {
-  const openNotes = useUnseenNotes().length
+  const openNotes = useUnseenNotes().length + useUnseenSuggestions().length
   const invites = useTeams().invites.length
   const ideaNotes = useUnseenIdeaNotes().length
   const tab = (t: (typeof TABS)[number]) => (
