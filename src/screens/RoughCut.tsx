@@ -7,22 +7,26 @@ import { Icon } from '../components/Icon'
 import { FullPlayer, MiniPlayer } from '../components/Players'
 import { ShareSheet } from '../components/ShareSheet'
 import { Sheet } from '../components/Sheet'
+import { NoteMore, NoteThread, useNoteEditor } from '../components/NoteThread'
 import { useToast } from '../components/Toast'
 import { useEdgeBack } from '../lib/gestures'
 import { lineAt, place, type Placement } from '../lib/match'
 import { canEdit as roleCanEdit, canNote as roleCanNote, canSuggest as roleCanSuggest, useRole } from '../lib/teams'
-import { markNotesSeen, useUnseenNotes, useUnseenSuggestions, audioUrl, authorLabel, getAudio, myName, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
+import { threadsOf } from '../lib/notes'
+import { smallSize } from '../lib/compress'
+import { addedByMe, markNotesSeen, useUnseenNotes, useUnseenSuggestions, audioUrl, authorLabel, getAudio, myName, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
 import { bufferFor, moveLineSpeaker, renameSpeakerTracks } from '../lib/edit'
 import { parseTranscript, retimeWords, splitLine, wordsOf } from '../lib/transcript'
 import { canTranscribe, isTranscribing, transcribeVersion, useTranscribeJob } from '../lib/transcribe'
 import type { Note, Version } from '../lib/types'
+import { getAccount } from '../lib/cloud'
 import { usePlayer } from '../lib/usePlayer'
 import { fmt, haptic, plural, shareUrl, uid, when } from '../lib/util'
 import Missing from './Missing'
 import { SuggestionList, SuggestMode } from '../components/Suggest'
-import { RoomError, saveEditAsVersion, usePendingEdit } from '../lib/editSave'
+import { deleteOldVersion, editUse, RoomError, saveEditAsVersion, usePendingEdit } from '../lib/editSave'
 
-type SheetName = null | 'versions' | 'share' | 'compose' | 'player' | 'paste' | 'line'
+type SheetName = null | 'versions' | 'delete' | 'share' | 'compose' | 'player' | 'paste' | 'line'
 
 export default function RoughCut() {
   const { id } = useParams()
@@ -61,7 +65,27 @@ export default function RoughCut() {
   const [skipEdit, setSkipEdit] = useState(false)
   const [savingEdit, setSavingEdit] = useState(false)
   const savingRef = useRef(false)
-  const [noteFilter, setNoteFilter] = useState<'open' | 'resolved' | 'suggestions'>(() => (params.get('suggestions') ? 'suggestions' : 'open'))
+  const noteId = params.get('note')
+  const [noteFilter, setNoteFilter] = useState<'open' | 'resolved' | 'suggestions'>(() => (params.get('suggestions') ? 'suggestions' : d.notes.find((n) => n.id === noteId)?.done ? 'resolved' : 'open'))
+  const noteEditor = useNoteEditor(flash)
+  const threads = useMemo(() => threadsOf(d.notes.filter((n) => n.episodeId === id)), [d.notes, id])
+  // Came for one note, or one moment (from the inbox or a search): go to it, once.
+  const [aim, setAim] = useState<number | null>(() => (params.get('at') ? Number(params.get('at')) || 0 : null))
+  useEffect(() => {
+    if (!noteId || !d.ready) return
+    const t = setTimeout(() => document.getElementById(`note-${noteId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 250)
+    return () => clearTimeout(t)
+  }, [noteId, d.ready])
+  useEffect(() => {
+    if (aim === null || !d.ready) return
+    const t = setTimeout(() => document.getElementById(`line-${lineAt(ver?.transcript ?? [], aim)}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 250)
+    return () => clearTimeout(t)
+  }, [d.ready]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (aim === null || !player.ready) return
+    player.seek(aim)
+    setAim(null)
+  }, [aim, player.ready]) // eslint-disable-line react-hooks/exhaustive-deps
   const [suggesting, setSuggesting] = useState(false)
   const unseenSugs = useUnseenSuggestions().filter((s) => s.episodeId === id)
   const openSugs = d.suggestions.filter((s) => s.episodeId === id && (s.status === 'open' || s.status === 'accepted')).length
@@ -70,6 +94,7 @@ export default function RoughCut() {
   const [draft, setDraft] = useState('')
   const [paste, setPaste] = useState('')
   const [exporting, setExporting] = useState(false)
+  const [goner, setGoner] = useState<{ v: Version; block: 'other' | 'edit' | null; resets: boolean } | null>(null)
   const lines = ver?.transcript ?? []
   const job = useTranscribeJob(ver?.id)
   const speakers = useMemo(() => [...new Set((ver?.transcript ?? []).map((l) => l.speaker))], [ver?.transcript])
@@ -89,12 +114,11 @@ export default function RoughCut() {
 
   const placed = useMemo(() => {
     if (!ver) return [] as { n: Note; p: Placement }[]
-    return d.notes
-      .filter((n) => n.episodeId === id)
+    return threads.tops
       .map((n) => ({ n, p: place(n, ver, versions)! }))
       .filter((x) => x.p)
       .sort((a, b) => ('at' in a.p ? a.p.at : 1e9) - ('at' in b.p ? b.p.at : 1e9))
-  }, [d.notes, ver, versions, id])
+  }, [threads, ver, versions])
 
   // Underline under the active tab.
   const tabsRef = useRef<HTMLElement>(null)
@@ -170,6 +194,14 @@ export default function RoughCut() {
       setLeaving(null)
     }, 330)
   }
+  // Before deleting a version: is it ours to delete, and does the edit room need it?
+  const askDelete = async (v: Version) => {
+    haptic()
+    const use = await editUse(v, d.versions)
+    setGoner({ v, block: !addedByMe(v.id) ? 'other' : use === 'unsaved' ? 'edit' : null, resets: use === 'saved' })
+    setSheet('delete')
+  }
+  const addedOnline = !!getAccount().userId && !d.shows.find((s) => s.id === ep.showId)?.demo
   const link = shareUrl(ep.shareSlug)
   const useEdit = Boolean(pendingEdit && !skipEdit)
   // The version to share: the edit, saved as the next version first, when there is one.
@@ -226,11 +258,11 @@ export default function RoughCut() {
       case 'here':
         return { text: `v${ver.number}`, ink: '#121211', bg: '#E4E2DC' }
       case 'carried':
-        return { text: `From v${x.p.from.number} · carried over`, ink: '#1F5F5B', bg: '#DDEFEC' }
+        return { text: `${fromCut(x.p.from.number)} · carried over`, ink: '#1F5F5B', bg: '#DDEFEC' }
       case 'time':
-        return { text: `From v${x.p.from.number} · same time`, ink: '#1F3A5A', bg: '#DDE6F0' }
+        return { text: `${fromCut(x.p.from.number)} · same time`, ink: '#1F3A5A', bg: '#DDE6F0' }
       case 'lost':
-        return { text: `From v${x.p.from.number} · line not in this cut`, ink: '#6E4700', bg: '#F7EBCF' }
+        return { text: `${fromCut(x.p.from.number)} · line not in this cut`, ink: '#6E4700', bg: '#F7EBCF' }
     }
   }
 
@@ -238,7 +270,7 @@ export default function RoughCut() {
     <div ref={frameRef} className={'frame' + (player.playing ? ' playing' : '')}>
       <Ghost kind="library" />
       <Ghost kind="edit" title={ep.title} />
-      <div className={'page' + (sheet || naming ? ' dimmed' : '')}>
+      <div className={'page' + (sheet || naming || noteEditor.editing ? ' dimmed' : '')}>
         <header className="top" style={{ paddingBottom: 12 }}>
           <EpisodeTop
             ep={ep}
@@ -429,14 +461,17 @@ export default function RoughCut() {
                 const b = badgeFor(x)
                 const at = 'at' in x.p ? x.p.at : null
                 return (
-                  <article key={x.n.id} style={{ animation: leaving === x.n.id ? 'rc-out .35s cubic-bezier(.4,0,1,1) forwards' : `rc-rise .45s var(--spring) ${k * 60}ms both`, display: 'flex', flexDirection: 'column', gap: 6, padding: '12px 14px', borderRadius: 14, background: 'var(--card)' }}>
+                  <article key={x.n.id} id={`note-${x.n.id}`} style={{ animation: leaving === x.n.id ? 'rc-out .35s cubic-bezier(.4,0,1,1) forwards' : `rc-rise .45s var(--spring) ${k * 60}ms both`, display: 'flex', flexDirection: 'column', gap: 6, padding: '12px 14px', borderRadius: 14, background: 'var(--card)' }}>
                     <div className="row between">
                       <span style={{ fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center' }}>
                         {authorLabel(x.n, d)}
                         {freshNotes.has(x.n.id) && <span className="new-note-chip">new</span>}
                       </span>
-                      <span className="badge" style={{ color: b.ink, background: b.bg }}>
-                        {b.text}
+                      <span className="row" style={{ gap: 2 }}>
+                        <span className="badge" style={{ color: b.ink, background: b.bg }}>
+                          {b.text}
+                        </span>
+                        <NoteMore n={x.n} onOpen={noteEditor.edit} />
                       </span>
                     </div>
                     {x.n.quote && (
@@ -444,11 +479,13 @@ export default function RoughCut() {
                         “{x.n.quote}”
                       </div>
                     )}
-                    <div className="mono" style={{ fontSize: 13.5, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
-                      {x.n.text}
-                    </div>
-                    <div className="row between">
-                      {at !== null ? (
+                    <NoteThread
+                      n={x.n}
+                      replies={threads.replies.get(x.n.id) ?? []}
+                      fresh={freshNotes}
+                      onMore={noteEditor.edit}
+                      flash={flash}
+                      left={at !== null ? (
                         <button
                           onClick={() => {
                             player.seek(at)
@@ -464,11 +501,11 @@ export default function RoughCut() {
                           {when(x.n.createdAt)}
                         </span>
                       )}
-                      <button onClick={() => toggleDone(x.n)} className="row" style={{ height: 34, padding: '0 12px', borderRadius: 17, background: x.n.done ? '#E4E2DC' : 'var(--ink)', color: x.n.done ? 'var(--ink)' : 'var(--bg)', fontSize: 12, fontWeight: 600, gap: 6 }}>
+                      right={<button onClick={() => toggleDone(x.n)} className="row" style={{ height: 34, padding: '0 12px', borderRadius: 17, background: x.n.done ? '#E4E2DC' : 'var(--ink)', color: x.n.done ? 'var(--ink)' : 'var(--bg)', fontSize: 12, fontWeight: 600, gap: 6 }}>
                         <Icon name="check" size={13} stroke={2.8} />
                         {x.n.done ? 'Reopen' : 'Resolve'}
-                      </button>
-                    </div>
+                      </button>}
+                    />
                   </article>
                 )
               })}
@@ -484,7 +521,7 @@ export default function RoughCut() {
 
       <Sheet open={sheet === 'versions'} onClose={() => setSheet(null)} label="Versions">
         <h2>Versions</h2>
-        <p>The link always plays the latest. Older cuts stay here.</p>
+        <p>The link always plays the latest. Older cuts stay here until you delete them.</p>
         <div className="list">
           {versions.map((v, k) => (
             <VersionRow
@@ -493,7 +530,8 @@ export default function RoughCut() {
               k={k}
               on={v.id === ver.id}
               latest={v.id === latest!.id}
-              notes={d.notes.filter((n) => n.versionId === v.id).length}
+              notes={threads.tops.filter((n) => n.versionId === v.id).length}
+              onDelete={canEdit && v.id !== latest!.id && v.id !== ep.liveVersionId ? () => void askDelete(v) : undefined}
               onPick={() => {
                 setVerId(v.id)
                 setSheet(null)
@@ -514,6 +552,48 @@ export default function RoughCut() {
           </div>
         )}
       </Sheet>
+
+      <Sheet open={!!goner && sheet === 'delete'} onClose={() => setSheet('versions')} label="Delete a version">
+        {goner && (
+          <>
+            <h2>
+              {goner.block ? `v${goner.v.number} can’t be deleted ${goner.block === 'edit' ? 'yet' : 'here'}` : `Delete v${goner.v.number}?`}
+            </h2>
+            {goner.block === 'other' && <p>Someone else added this version, so only they can delete it.</p>}
+            {goner.block === 'edit' && <p>Your edit room work uses this recording and isn’t saved as a version yet. Save it first, then you can delete v{goner.v.number}.</p>}
+            {!goner.block && (
+              <p>
+                Its recording and transcript go for good{addedOnline ? `, which frees about ${Math.max(1, Math.round(smallSize(goner.v.duration) / 1048576))} MB online` : ''}. Its notes stay with the piece.
+                {goner.resets ? ` Your edit in the edit room was cut from this recording, so the edit room will start again from v${latest!.number}.` : ''}
+              </p>
+            )}
+            <div className="row" style={{ gap: 8 }}>
+              <button className={'pill' + (goner.block ? '' : ' soft')} style={{ flex: 1 }} onClick={() => setSheet('versions')}>
+                {goner.block ? 'OK' : 'Keep it'}
+              </button>
+              {!goner.block && (
+                <button
+                  className="pill accent"
+                  style={{ flex: 1 }}
+                  onClick={async () => {
+                    try {
+                      await deleteOldVersion(goner.v, d.versions)
+                      if (verId === goner.v.id) setVerId(null)
+                      flash(`v${goner.v.number} deleted`)
+                    } catch {
+                      flash('That didn’t delete. Try again.')
+                    }
+                    setSheet('versions')
+                  }}
+                >
+                  Delete v{goner.v.number}
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </Sheet>
+      {noteEditor.sheet}
 
       <ShareSheet
         open={sheet === 'share'}
@@ -740,19 +820,28 @@ export default function RoughCut() {
 
 const GUEST_INK = ['#3D5A80', '#2F7A6B', '#7A4E9C', '#9C4E5E']
 
-function VersionRow({ v, k, on, latest, notes, onPick }: { v: Version; k: number; on: boolean; latest: boolean; notes: number; onPick: () => void }) {
+const fromCut = (n: number | null) => (n === null ? 'From an earlier cut' : `From v${n}`)
+
+function VersionRow({ v, k, on, latest, notes, onPick, onDelete }: { v: Version; k: number; on: boolean; latest: boolean; notes: number; onPick: () => void; onDelete?: () => void }) {
   return (
-    <button onClick={onPick} className="rise row between" style={{ animationDelay: `${60 + k * 50}ms`, gap: 10, padding: '12px 14px', borderRadius: 14, background: on ? 'var(--accent-soft)' : 'var(--card)', textAlign: 'left', minHeight: 60 }}>
-      <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-        <span className="mono" style={{ fontSize: 13, fontWeight: 500 }}>
-          v{v.number}
-          {latest ? ' · latest' : ''} · {fmt(v.duration)}
+    <div className="rise row" style={{ animationDelay: `${60 + k * 50}ms`, borderRadius: 14, background: on ? 'var(--accent-soft)' : 'var(--card)' }}>
+      <button onClick={onPick} className="row between" style={{ flex: 1, minWidth: 0, gap: 10, padding: onDelete ? '12px 4px 12px 14px' : '12px 14px', textAlign: 'left', minHeight: 60 }}>
+        <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+          <span className="mono" style={{ fontSize: 13, fontWeight: 500 }}>
+            v{v.number}
+            {latest ? ' · latest' : ''} · {fmt(v.duration)}
+          </span>
+          <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {(v.summary || v.fileName).split('\n')[0]} · {when(v.createdAt)} · {plural(notes, 'note')}
+          </span>
         </span>
-        <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {(v.summary || v.fileName).split('\n')[0]} · {when(v.createdAt)} · {plural(notes, "note")}
-        </span>
-      </span>
-      <span className={'radio' + (on ? ' on' : '')} aria-hidden="true" />
-    </button>
+        <span className={'radio' + (on ? ' on' : '')} aria-hidden="true" />
+      </button>
+      {onDelete && (
+        <button className="muted" onClick={onDelete} aria-label={`Delete v${v.number}`} style={{ width: 48, height: 60, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="trash" size={17} />
+        </button>
+      )}
+    </div>
   )
 }
