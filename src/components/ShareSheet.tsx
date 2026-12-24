@@ -73,7 +73,7 @@ export function ShareSheet({
           {edit.saving ? (
             <span className="spinner" />
           ) : (
-            <button onClick={edit.onSkip} style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent)', textDecoration: 'underline', whiteSpace: 'nowrap' }}>
+            <button onClick={edit.onSkip} style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent-ink)', textDecoration: 'underline', whiteSpace: 'nowrap' }}>
               Use v{edit.from}
             </button>
           )}
@@ -106,7 +106,7 @@ export function ShareSheet({
             <span className="muted" style={{ fontSize: 12 }}>
               {online ? 'Anyone with the link can open it' : 'Sign in (you tab) so this opens for anyone'}
             </span>
-            <Link to={previewTo} style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent)', textDecoration: 'underline', whiteSpace: 'nowrap' }}>
+            <Link to={previewTo} style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent-ink)', textDecoration: 'underline', whiteSpace: 'nowrap' }}>
               Preview as listener
             </Link>
           </div>

@@ -53,9 +53,28 @@ import Missing from './Missing'
 import { canEdit as roleCanEdit, roleWord, useRole } from '../lib/teams'
 
 const LANE = 54
+const LANE_MIN = 38 // how far tracks shrink so they all stay in view
+const LANE_EMPTY = 36
 const GAP = 4
 const RULER = 22
-const HEAD = 92
+const HEAD = 100
+
+// Where each track sits. Empty tracks take less room, and the ones with audio
+// share what's left of `room` (the visible height).
+function laneLayout(doc: EditDoc, room: number) {
+  const used = new Set(doc.clips.map((c) => c.track))
+  const empty = doc.tracks.filter((x) => !used.has(x.id)).length
+  const full = doc.tracks.length - empty
+  const each = full ? Math.floor((room - RULER - empty * (LANE_EMPTY + GAP)) / full) - GAP : LANE
+  const tall = Math.max(LANE_MIN, Math.min(LANE, each))
+  let top = RULER
+  const lanes = doc.tracks.map((x) => {
+    const lane = { top, height: used.has(x.id) ? tall : LANE_EMPTY, empty: !used.has(x.id) }
+    top += lane.height + GAP
+    return lane
+  })
+  return { lanes, height: top }
+}
 
 type Drag = { id: string; mode: 'move' | 'in' | 'out'; x0: number; y0: number; orig: Clip; base: EditDoc; moved: boolean }
 
@@ -87,7 +106,7 @@ export default function EditRoom() {
   const posRef = useRef(0) // playhead time while paused
   const scrollEnd = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const overHead = useRef<HTMLSpanElement>(null)
-  const [tab, setTab] = useState<'clip' | 'words' | 'sound' | 'fx' | 'tracks' | 'save'>('clip')
+  const [tab, setTab] = useState<'clip' | 'words' | 'sound' | 'fx' | 'tracks'>('clip')
   const [fxPick, setFxPick] = useState<string | null>(null)
   const previewCtx = useRef<AudioContext | null>(null)
   const previewSrc = useRef<AudioBufferSourceNode | null>(null)
@@ -95,15 +114,19 @@ export default function EditRoom() {
   const [exporting, setExporting] = useState(false)
   const [extraPeaks, setExtraPeaks] = useState<Map<string, { peaks: number[]; duration: number }>>(new Map())
   const [viewW, setViewW] = useState(280)
+  const [viewH, setViewH] = useState(400)
   const playheadRef = useRef<HTMLSpanElement>(null)
   const wordsApi = useRef<WordsApi | null>(null)
   const timeRef = useRef<HTMLSpanElement>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const engine = useRef(new Engine())
   const scroller = useRef<HTMLDivElement>(null)
+  const timeline = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
   const [snapLine, setSnapLine] = useState<number | null>(null)
-  const [dragging, setDragging] = useState(false)
+  // The edit as it was when a drag began: tracks keep their heights until the clip is let go.
+  const [dragBase, setDragBase] = useState<EditDoc | null>(null)
+  const dragging = Boolean(dragBase)
   const fileInput = useRef<HTMLInputElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   useEdgeBack(frameRef, '/', Boolean(ep))
@@ -231,14 +254,20 @@ export default function EditRoom() {
   const downRef = useRef<(ev: React.PointerEvent, c: Clip, mode: Drag['mode']) => void>(() => {})
   const downStable = useCallback((ev: React.PointerEvent, c: Clip, mode: Drag['mode']) => downRef.current(ev, c, mode), [])
 
-  // Measure the visible width of the tracks, for the fixed playhead.
+  // Measure the visible part of the tracks, for the fixed playhead and the track heights.
   const hasDoc = Boolean(doc)
   useEffect(() => {
     const el = scroller.current
     if (!el) return
-    const ro = new ResizeObserver(() => setViewW(el.clientWidth))
+    const tl = timeline.current
+    const measure = () => {
+      setViewW(el.clientWidth)
+      if (tl) setViewH(tl.clientHeight)
+    }
+    const ro = new ResizeObserver(measure)
     ro.observe(el)
-    setViewW(el.clientWidth)
+    if (tl) ro.observe(tl)
+    measure()
     return () => ro.disconnect()
   }, [hasDoc])
   // Zooming keeps the same moment under the playhead.
@@ -351,7 +380,7 @@ export default function EditRoom() {
     ev.stopPropagation()
     ;(ev.currentTarget as Element).setPointerCapture(ev.pointerId)
     drag.current = { id: c.id, mode, x0: ev.clientX, y0: ev.clientY, orig: c, base: doc, moved: false }
-    setDragging(true)
+    setDragBase(doc)
     setSel(c.id)
   }
   downRef.current = onDown
@@ -372,8 +401,9 @@ export default function EditRoom() {
       else if (b.snapped) at = b.t - clipLen(o)
       setSnapLine(a.snapped ? a.t : b.snapped ? b.t : null)
       // Drag up or down to move between tracks.
-      const lane = Math.round((ev.clientY - ev.currentTarget.getBoundingClientRect().top - RULER - LANE / 2) / (LANE + GAP))
-      const track = doc.tracks[Math.max(0, Math.min(doc.tracks.length - 1, lane))]!.id
+      const y = ev.clientY - ev.currentTarget.getBoundingClientRect().top
+      const below = laneLayout(g.base, viewH).lanes.findIndex((l) => y < l.top + l.height + GAP / 2)
+      const track = doc.tracks[below < 0 ? doc.tracks.length - 1 : below]!.id
       p = { at: Math.max(0, at), track }
     } else if (o.loop) {
       // A looping bed: stretch or shrink it from either end, as long as you like.
@@ -401,7 +431,7 @@ export default function EditRoom() {
   const onUp = () => {
     const g = drag.current
     drag.current = null
-    setDragging(false)
+    setDragBase(null)
     setSnapLine(null)
     if (g?.moved && doc) {
       haptic()
@@ -648,6 +678,7 @@ export default function EditRoom() {
     setSheet('track')
   }
   const curTrack = doc?.tracks.find((x) => x.id === addTrack)
+  const layout = doc ? laneLayout(dragBase ?? doc, viewH) : null
   const speakers = doc?.tracks.filter((x) => x.kind === 'voice').length ?? 0
   const fromV = versions.find((v) => v.id === doc?.fromVersion)?.number ?? latest?.number
 
@@ -692,27 +723,17 @@ export default function EditRoom() {
           <>
             <div className="er-titleblock">
               <span className="er-title">{ep.title}</span>
-              <span className="er-chips">
-                <span className="er-chip">{speakers === 1 ? 'SOLO' : `${speakers} VOICES`}</span>
-                <span className="er-chip accent">
-                  v{fromV} → v{latest.number + 1}
-                </span>
+              <span className="er-ver mono">
+                v{fromV} → v{latest.number + 1}
               </span>
             </div>
 
             <div className="er-tl-wrap">
-              <div className="er-timeline">
+              <div ref={timeline} className="er-timeline">
                 <div className="er-heads" style={{ width: HEAD }}>
-                  <div className="er-zoom" style={{ height: RULER }}>
-                    <button aria-label="Zoom out" onClick={() => setPps(Math.max(1, pps / 1.6))}>
-                      −
-                    </button>
-                    <button aria-label="Zoom in" onClick={() => setPps(Math.min(120, pps * 1.6))}>
-                      +
-                    </button>
-                  </div>
-                  {doc.tracks.map((tr) => (
-                    <button key={tr.id} className={'er-head' + (tr.muted ? ' muted' : '')} style={{ height: LANE, marginBottom: GAP }} onClick={() => openTrack(tr)} aria-label={`${tr.name} track settings`}>
+                  <div style={{ height: RULER, flexShrink: 0 }} />
+                  {doc.tracks.map((tr, li) => (
+                    <button key={tr.id} className={'er-head' + (tr.muted ? ' muted' : '') + (layout!.lanes[li]!.empty ? ' bare' : '')} style={{ height: layout!.lanes[li]!.height, marginBottom: GAP }} onClick={() => openTrack(tr)} aria-label={`${tr.name} track settings`}>
                       <span className="er-dot" style={{ background: tr.color }} />
                       <span className="er-name">{tr.name}</span>
                       {tr.muted && <span className="er-sub">muted</span>}
@@ -723,7 +744,7 @@ export default function EditRoom() {
                   <div style={{ display: 'flex', width: OFF + width + (viewW - OFF) }}>
                     <div style={{ width: OFF, flexShrink: 0 }} />
                     <div
-                      style={{ position: 'relative', width, flexShrink: 0, height: RULER + doc.tracks.length * (LANE + GAP) }}
+                      style={{ position: 'relative', width, flexShrink: 0, height: layout!.height }}
                       onPointerMove={onMove}
                       onPointerUp={onUp}
                       onPointerCancel={onUp}
@@ -742,7 +763,7 @@ export default function EditRoom() {
                         ))}
                       </div>
                       {doc.tracks.map((tr, li) => (
-                        <div key={tr.id} className="er-lane" style={{ top: RULER + li * (LANE + GAP), height: LANE, opacity: tr.muted ? 0.3 : 1 }}>
+                        <div key={tr.id} className="er-lane" style={{ top: layout!.lanes[li]!.top, height: layout!.lanes[li]!.height, opacity: tr.muted ? 0.3 : 1 }}>
                           {doc.clips
                             .filter((c) => c.track === tr.id)
                             .map((c) => (
@@ -759,8 +780,34 @@ export default function EditRoom() {
               <span ref={playheadRef} aria-hidden="true" className="er-playhead" style={{ left: HEAD + OFF }} />
             </div>
 
-            <div className="er-clock mono">
-              <span ref={timeRef}>{fmt(playing ? liveT.current : t)}</span> / {fmt(length)}
+            <div className="er-clock">
+              <span className="er-tools">
+                <button className="er-tool" aria-label="Undo" disabled={!past.length} onClick={undo}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M8 5L4 9l4 4M4 9h10a5.5 5.5 0 010 11H9" />
+                  </svg>
+                </button>
+                <button className="er-tool" aria-label="Redo" disabled={!future.length} onClick={redo}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M16 5l4 4-4 4M20 9H10a5.5 5.5 0 000 11h5" />
+                  </svg>
+                </button>
+              </span>
+              <span className="mono">
+                <span ref={timeRef}>{fmt(playing ? liveT.current : t)}</span> / {fmt(length)}
+              </span>
+              <span className="er-tools">
+                <button className="er-tool" aria-label="Zoom out" onClick={() => setPps(Math.max(1, pps / 1.6))}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                    <path d="M6 12h12" />
+                  </svg>
+                </button>
+                <button className="er-tool" aria-label="Zoom in" onClick={() => setPps(Math.min(120, pps * 1.6))}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                    <path d="M6 12h12M12 6v12" />
+                  </svg>
+                </button>
+              </span>
             </div>
             <div className="er-transport">
               <button className="er-key" aria-label="Back to the start" onClick={() => seek(0)}>
@@ -787,18 +834,25 @@ export default function EditRoom() {
             </div>
 
             <section className="er-panel">
-              <div className="er-panel-top">
-                <span className="er-chips">
-                  {tab === 'clip' && (
+              {(tab !== 'sound' || musicTrack) && (
+                <div className={'er-panel-top er-chips' + (tab === 'clip' && selected ? ' clip' : '')}>
+                  {tab === 'clip' && !selected && <span className="er-hint">Whole edit. Pick a clip to change just that one.</span>}
+                  {tab === 'clip' && selected && (
                     <>
-                      <button className="er-chip" disabled={!selected} onClick={() => doDelete(true)}>
+                      <button className="er-chip" onClick={() => doDelete(true)}>
                         RIPPLE
                       </button>
-                      <button className="er-chip" disabled={!selected} onClick={() => doDelete(false)}>
+                      <button className="er-chip" onClick={() => doDelete(false)}>
                         DELETE
                       </button>
-                      <button className="er-chip" disabled={!selected} onClick={doDuplicate}>
+                      <button className="er-chip" onClick={doDuplicate}>
                         COPY
+                      </button>
+                      <button className="er-chip" aria-label="Trim start to here" onClick={() => doTrim('start')}>
+                        TRIM START
+                      </button>
+                      <button className="er-chip" aria-label="Trim end to here" onClick={() => doTrim('end')}>
+                        TRIM END
                       </button>
                     </>
                   )}
@@ -837,19 +891,10 @@ export default function EditRoom() {
                       {fxPick ? `ADD AT ${fmt(t)}` : 'TAP TO HEAR'}
                     </button>
                   )}
-                  {tab === 'save' && <span className="er-chip">{fmt(length)} MIX</span>}
-                </span>
-                <span className="er-chips">
-                  <button className="er-chip" disabled={!past.length} onClick={undo}>
-                    UNDO
-                  </button>
-                  <button className="er-chip" disabled={!future.length} onClick={redo}>
-                    REDO
-                  </button>
-                </span>
-              </div>
+                </div>
+              )}
 
-              <div className={'er-panel-body' + (tab === 'words' || tab === 'sound' || tab === 'fx' || (tab === 'clip' && selected) ? ' tall' : '')} key={tab}>
+              <div className={'er-panel-body' + (tab === 'words' || tab === 'sound' || tab === 'fx' || tab === 'tracks' || (tab === 'clip' && selected) ? ' tall' : '')} key={tab}>
                 {tab === 'words' && <WordsPanel words={words} sel={wordSel} onTap={tapWord} apiRef={wordsApi} timeNow={timeNow} />}
                 {tab === 'sound' && (
                   <>
@@ -907,23 +952,12 @@ export default function EditRoom() {
                 {tab === 'clip' &&
                   (selected ? (
                     <>
-                      <div className="er-chips" style={{ flexShrink: 0 }}>
-                        <button className="er-chip" onClick={() => doTrim('start')}>
-                          TRIM START TO HERE
-                        </button>
-                        <button className="er-chip" onClick={() => doTrim('end')}>
-                          TRIM END TO HERE
-                        </button>
-                      </div>
                       <TickSlider label="Volume" value={selected.gain} min={0} max={2} show={`${Math.round(selected.gain * 100)}%`} accent onChange={(v) => setDoc(updateClip(doc, selected.id, { gain: v }))} onDone={(before) => commit(doc, before)} doc={doc} />
                       <TickSlider label="Fade in" value={selected.fadeIn} min={0} max={Math.min(10, clipLen(selected) / 2)} show={`${selected.fadeIn.toFixed(1)}s`} onChange={(v) => setDoc(updateClip(doc, selected.id, { fadeIn: v }))} onDone={(before) => commit(doc, before)} doc={doc} />
                       <TickSlider label="Fade out" value={selected.fadeOut} min={0} max={Math.min(10, clipLen(selected) / 2)} show={`${selected.fadeOut.toFixed(1)}s`} onChange={(v) => setDoc(updateClip(doc, selected.id, { fadeOut: v }))} onDone={(before) => commit(doc, before)} doc={doc} />
                     </>
                   ) : (
                     <>
-                      <span className="er-hint" style={{ margin: '0 2px', fontSize: 13 }}>
-                        Whole edit. Pick a clip to fade just that clip.
-                      </span>
                       <TickSlider label="Fade in" value={doc.fadeIn ?? 0} min={0} max={Math.max(0.1, Math.min(15, length / 2))} show={`${(doc.fadeIn ?? 0).toFixed(1)}s`} onChange={(v) => setDoc({ ...doc, fadeIn: v })} onDone={(before) => commit(doc, before)} doc={doc} />
                       <TickSlider label="Fade out" value={doc.fadeOut ?? 0} min={0} max={Math.max(0.1, Math.min(15, length / 2))} show={`${(doc.fadeOut ?? 0).toFixed(1)}s`} accent onChange={(v) => setDoc({ ...doc, fadeOut: v })} onDone={(before) => commit(doc, before)} doc={doc} />
                     </>
@@ -934,7 +968,6 @@ export default function EditRoom() {
                       <span className="er-dot" style={{ background: tr.color }} />
                       <button className="er-trackname" onClick={() => openTrack(tr)}>
                         {tr.name}
-                        <span className="mono">{tr.kind === 'voice' ? 'VOICE' : tr.kind === 'music' ? 'MUSIC' : tr.kind === 'sfx' ? 'EFFECTS' : 'ROOM'}</span>
                       </button>
                       {tr.kind === 'voice' && (
                         <button className={'er-chip' + (tr.polish ? ' accent' : '')} aria-pressed={!!tr.polish} onClick={() => {
@@ -949,21 +982,6 @@ export default function EditRoom() {
                       </button>
                     </div>
                   ))}
-                {tab === 'save' && (
-                  <>
-                    <button className="er-key wide accent" style={{ width: '100%' }} onClick={() => doExport(true)} disabled={Boolean(busy)}>
-                      {busy === 'Mixing the edit' ? 'Mixing…' : `Save as v${latest.number + 1}`}
-                    </button>
-                    <div className="row" style={{ gap: 8 }}>
-                      <button className="er-key wide" style={{ flex: 1 }} onClick={() => setExporting(true)} disabled={Boolean(busy)}>
-                        Export
-                      </button>
-                      <button className="er-key wide" style={{ flex: 1 }} onClick={() => setSheet('reset')}>
-                        Start over
-                      </button>
-                    </div>
-                  </>
-                )}
               </div>
 
               <Overview doc={doc} length={length} t={t} headRef={overHead} onSeek={(f, smooth) => seek(f * length, smooth)} peaksFor={peaksFor} />
@@ -976,7 +994,6 @@ export default function EditRoom() {
                     ['sound', 'Sound'],
                     ['fx', 'Effects'],
                     ['tracks', 'Tracks'],
-                    ['save', 'Save'],
                   ] as const
                 ).map(([k, label]) => (
                   <button
@@ -1030,7 +1047,7 @@ export default function EditRoom() {
             <button
               className="pill soft"
               disabled={doc.tracks.length <= 1}
-              style={{ color: sureRemove ? '#fff' : '#E8542A', background: sureRemove ? '#E8542A' : undefined }}
+              style={{ color: sureRemove ? '#fff' : 'var(--accent-ink)', background: sureRemove ? '#E8542A' : undefined }}
               onClick={() => {
                 const n = doc.clips.filter((c) => c.track === curTrack.id).length
                 if (n && !sureRemove) return setSureRemove(true)
@@ -1156,6 +1173,9 @@ export default function EditRoom() {
             </button>
             <button className="pill soft" onClick={() => nav(`/e/${ep.id}/cut`)}>
               Go to Rough cut
+            </button>
+            <button className="er-startover" onClick={() => setSheet('reset')}>
+              Start over from v{latest?.number}
             </button>
           </>
         )}

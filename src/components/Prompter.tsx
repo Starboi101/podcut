@@ -192,7 +192,7 @@ export function Prompter({
           {recording ? (
             <>
               <span className={'rec-cut-led' + (live ? ' on' : '')} aria-hidden="true" />
-              <span style={{ color: live ? 'var(--accent)' : 'var(--muted)' }}>{fmt(secs)}</span>
+              <span style={{ color: live ? 'var(--accent-ink)' : 'var(--muted)' }}>{fmt(secs)}</span>
               <span className="pr-dim">· {live ? (voice ? 'VOICE' : 'PACE') : phase === 'paused' ? 'PAUSED' : 'SAVING'}</span>
             </>
           ) : (
@@ -206,7 +206,7 @@ export function Prompter({
             </button>
           )}
           <button className="chip sm pr-aa" onClick={() => setAa(true)} aria-label="Text size and pace">
-            <span style={{ fontSize: 11 }}>A</span>
+            <span style={{ fontSize: 12 }}>A</span>
             <span style={{ fontSize: 15 }}>a</span>
           </button>
         </span>
@@ -216,7 +216,7 @@ export function Prompter({
 
       <div className="pr-note" aria-live="polite">
         {err ? (
-          <span style={{ color: 'var(--accent)' }}>{err}</span>
+          <span style={{ color: 'var(--accent-ink)' }}>{err}</span>
         ) : lost ? (
           'Lost your place? Tap the word you’re on.'
         ) : done && live ? (
@@ -262,7 +262,7 @@ export function Prompter({
           <div className="row" style={{ gap: 6 }}>
             {SIZES.map((s, i) => (
               <button key={s} className="chip sm" aria-pressed={prefs.scriptSize === s} onClick={() => setPref('scriptSize', s)} aria-label={['Small', 'Medium', 'Large', 'Extra large'][i]} style={{ minWidth: 40 }}>
-                <span style={{ fontSize: 11 + i * 2.5, fontFamily: 'var(--serif)' }}>A</span>
+                <span style={{ fontSize: 12 + i * 2.5, fontFamily: 'var(--serif)' }}>A</span>
               </button>
             ))}
           </div>
@@ -283,7 +283,7 @@ export function Prompter({
           <div className="row" style={{ gap: 6 }}>
             {PACES.map(([w, label]) => (
               <button key={w} className="chip sm" aria-pressed={prefs.scriptWpm === w} onClick={() => setPref('scriptWpm', w)}>
-                {label} <span className="mono" style={{ opacity: 0.6, fontSize: 10.5, marginLeft: 4 }}>{w}</span>
+                {label} <span className="mono" style={{ opacity: 0.6, fontSize: 12, marginLeft: 4 }}>{w}</span>
               </button>
             ))}
           </div>
@@ -415,7 +415,7 @@ export function ScriptEditor({ text, onChange, onDone, onClose }: { text: string
         placeholder={'Type or paste what you’ll read.\n\nStart a paragraph with a name and a colon, like HOST:, to mark who reads it.'}
         aria-label="Script text"
       />
-      <div className="pr-note">{msg ? <span style={{ color: 'var(--accent)' }}>{msg}</span> : words ? `${words} words · about ${fmt((words / pace) * 60)} to read` : 'Plain text or Markdown files work.'}</div>
+      <div className="pr-note">{msg ? <span style={{ color: 'var(--accent-ink)' }}>{msg}</span> : words ? `${words} words · about ${fmt((words / pace) * 60)} to read` : 'Plain text or Markdown files work.'}</div>
       <footer className="pr-bottom" style={{ paddingTop: 4 }}>
         <button className="pill" style={{ flex: 1 }} disabled={!words} onClick={onDone}>
           Read it
