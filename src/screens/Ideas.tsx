@@ -187,7 +187,7 @@ export default function Ideas() {
             }
           />
           <EpisodeTitle ep={ep} sub="planning, not recorded yet" size={26}>
-            <span className="mono muted" style={{ fontSize: 11 }}>
+            <span className="mono muted" style={{ fontSize: 12 }}>
               {plural(memoCount, 'memo').toUpperCase()} · {plural(textCount, 'written idea').toUpperCase()} · {ideas.filter((i) => i.useInEpisode).length} {kindShow?.kind === 'ideas' ? 'KEEPING' : `IN THE ${wordsOf(kindShow).item.toUpperCase()}`}
             </span>
           </EpisodeTitle>
@@ -227,10 +227,10 @@ export default function Ideas() {
                   <button onClick={() => (canEdit ? setEditing(it) : undefined)} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4, textAlign: 'left' }}>
                     <span style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.3 }}>{it.title || 'Untitled idea'}</span>
                     <span className="row" style={{ gap: 6 }}>
-                      <span aria-hidden="true" style={{ width: 18, height: 18, borderRadius: 9, background: 'var(--ink)', color: '#fff', fontSize: 8, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <span aria-hidden="true" style={{ width: 18, height: 18, borderRadius: 9, background: 'var(--ink)', color: '#fff', fontSize: 10, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         {initials(ideaAuthor(it))}
                       </span>
-                      <span className="mono muted" style={{ fontSize: 10.5 }}>
+                      <span className="mono muted" style={{ fontSize: 12 }}>
                         {it.kind === 'memo' ? fmt(it.duration) + ' · ' : ''}
                         {when(it.createdAt)}
                       </span>
@@ -275,9 +275,9 @@ export default function Ideas() {
                   <div className="rise" style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 2 }}>
                     {it.notes.map((n) => (
                       <div key={n.id} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '8px 10px', borderRadius: 12, background: justNew.has(n.id) ? 'var(--accent-soft)' : '#E9E7E1' }}>
-                        <span style={{ fontSize: 11.5, fontWeight: 600 }}>
+                        <span style={{ fontSize: 12, fontWeight: 600 }}>
                           {ideaAuthor(it, n)}
-                          {justNew.has(n.id) && <span style={{ color: 'var(--accent)', marginLeft: 6 }}>new</span>}
+                          {justNew.has(n.id) && <span style={{ color: 'var(--accent-ink)', marginLeft: 6 }}>new</span>}
                         </span>
                         <span className="mono" style={{ fontSize: 13 }}>
                           {n.text}
@@ -424,7 +424,7 @@ function IdeaEditor({ idea, onClose, onDelete }: { idea: Idea | null; onClose: (
         Save
       </button>
       {it && it.createdAt && idea && (it.kind === 'memo' || it.title) && (
-        <button className="pill soft" style={{ color: sure ? '#fff' : '#E8542A', background: sure ? '#E8542A' : undefined }} onClick={() => (sure ? onDelete(it) : setSure(true))}>
+        <button className="pill soft" style={{ color: sure ? '#fff' : 'var(--accent-ink)', background: sure ? '#E8542A' : undefined }} onClick={() => (sure ? onDelete(it) : setSure(true))}>
           {sure ? 'Tap again to delete' : 'Delete idea'}
         </button>
       )}

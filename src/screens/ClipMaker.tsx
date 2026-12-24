@@ -186,7 +186,7 @@ export default function ClipMaker() {
               <h1 className="serif" style={{ margin: 0, fontSize: 20 }}>
                 Make a clip
               </h1>
-              <span className="mono muted" style={{ fontSize: 10.5 }}>
+              <span className="mono muted" style={{ fontSize: 12 }}>
                 {show.name} · {ver.label}
               </span>
             </div>
@@ -206,11 +206,11 @@ export default function ClipMaker() {
         {step === 'pick' && (
           <>
             <div className="rise" style={{ padding: '6px 16px 0', display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div className="row between mono" style={{ fontSize: 11.5 }}>
+              <div className="row between mono" style={{ fontSize: 12 }}>
                 <span>
                   {fmt(s)} → {fmt(e)}
                 </span>
-                <span style={{ color: len > MAX - 0.5 || len < MIN + 0.5 ? 'var(--accent)' : 'var(--muted)' }}>{Math.round(len)}s · 5 to 60s</span>
+                <span style={{ color: len > MAX - 0.5 || len < MIN + 0.5 ? 'var(--accent-ink)' : 'var(--muted)' }}>{Math.round(len)}s · 5 to 60s</span>
               </div>
               <RangeWave peaks={ver.peaks} total={total} range={range} t={player.t} onChange={(a, b) => setRange(clamp(a, b))} />
             </div>
@@ -228,11 +228,11 @@ export default function ClipMaker() {
                     className="row"
                     style={{ width: '100%', alignItems: 'flex-start', gap: 10, padding: '9px 10px', borderRadius: 12, textAlign: 'left', background: anchor?.start === l.start ? '#E4E2DC' : inside ? 'var(--accent-soft)' : 'transparent', transition: 'background-color .35s var(--spring)' }}
                   >
-                    <span className="mono muted" style={{ fontSize: 11, width: 34, paddingTop: 2 }}>
+                    <span className="mono muted" style={{ fontSize: 12, width: 34, paddingTop: 2 }}>
                       {fmt(l.start)}
                     </span>
                     <span style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1 }}>
-                      <span style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: '0.04em', color: 'var(--accent)' }}>{l.speaker}</span>
+                      <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.04em', color: 'var(--accent-ink)' }}>{l.speaker}</span>
                       <span style={{ fontSize: 14.5, lineHeight: 1.4, color: inside ? 'var(--ink)' : '#4A4844' }}>{l.text}</span>
                     </span>
                   </button>
@@ -272,13 +272,13 @@ export default function ClipMaker() {
                 <button className="play-btn" style={{ width: 40, height: 40, background: 'var(--ink)', color: '#fff' }} onClick={playClip} aria-label={player.playing ? 'Pause' : 'Play the clip'}>
                   {player.playing ? <PauseIcon size={15} /> : <PlayIcon size={15} />}
                 </button>
-                <span className="mono muted" style={{ fontSize: 11 }}>
+                <span className="mono muted" style={{ fontSize: 12 }}>
                   {fmtDef.label.toUpperCase()} · {fmt(clipT)} / {fmt(len)}
                 </span>
               </div>
               {mark && (
-                <button className="mono muted" onClick={() => askUpgrade('mark')} style={{ fontSize: 10.5, letterSpacing: '0.04em' }}>
-                  SMALL AUDILIO MARK ON FREE · <span style={{ color: 'var(--accent)' }}>REMOVE</span>
+                <button className="mono muted" onClick={() => askUpgrade('mark')} style={{ fontSize: 12, letterSpacing: '0.04em' }}>
+                  SMALL AUDILIO MARK ON FREE · <span style={{ color: 'var(--accent-ink)' }}>REMOVE</span>
                 </button>
               )}
             </div>
@@ -352,7 +352,7 @@ export default function ClipMaker() {
                           <span style={{ width: 46, height: 46, borderRadius: 23, background: t.bg, position: 'relative', overflow: 'hidden', boxShadow: look.theme === t.id ? '0 0 0 2px #FAFAF8, 0 0 0 4px #121211' : '0 0 0 1px #E0DDD6', transition: 'box-shadow .3s ease' }}>
                             <span style={{ position: 'absolute', width: 26, height: 26, borderRadius: 13, right: -4, bottom: -4, background: t.accent }} />
                           </span>
-                          <span style={{ fontSize: 11.5, fontWeight: 600, color: look.theme === t.id ? 'var(--ink)' : 'var(--muted)' }}>{t.label}</span>
+                          <span style={{ fontSize: 12, fontWeight: 600, color: look.theme === t.id ? 'var(--ink)' : 'var(--muted)' }}>{t.label}</span>
                         </button>
                       ))}
                     </div>
@@ -442,7 +442,7 @@ export default function ClipMaker() {
         {render.state !== 'done' && (
           <div className="row between">
             <h2>Share clip</h2>
-            <span className="mono muted" style={{ fontSize: 11 }}>
+            <span className="mono muted" style={{ fontSize: 12 }}>
               {fmtDef.label.toUpperCase()} · {Math.round(len)}S
             </span>
           </div>
@@ -486,7 +486,7 @@ export default function ClipMaker() {
               Make the video
             </button>
             <p>It plays through once while it records. Then you choose where it goes.</p>
-            <p className="mono" style={{ fontSize: 11 }}>
+            <p className="mono" style={{ fontSize: 12 }}>
               {clipsLeft() === 1 ? '1 CLIP' : `${clipsLeft()} CLIPS`} LEFT THIS MONTH · {getPlan().plan === 'creator' ? 'CREATOR' : 'FREE'}
             </p>
           </>
@@ -502,7 +502,7 @@ function Choice({ on, onClick, title, sub, children }: { on: boolean; onClick: (
     <button aria-pressed={on} onClick={onClick} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '14px 8px', borderRadius: 16, background: 'var(--card)', boxShadow: on ? 'inset 0 0 0 2px var(--ink)' : 'none', transition: 'box-shadow .3s ease' }}>
       <span style={{ height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{children}</span>
       <span style={{ fontSize: 13, fontWeight: 600 }}>{title}</span>
-      <span className="muted" style={{ fontSize: 11, textAlign: 'center' }}>
+      <span className="muted" style={{ fontSize: 12, textAlign: 'center' }}>
         {sub}
       </span>
     </button>

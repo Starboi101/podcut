@@ -91,7 +91,7 @@ export default function Listener() {
       <div className={'page' + (sheet ? ' dimmed' : '')}>
         <header className="top" style={{ gap: 12 }}>
           <div className="row between">
-            <span className="mono muted" style={{ fontSize: 11 }}>
+            <span className="mono muted" style={{ fontSize: 12 }}>
               SHARED WITH YOU · PRIVATE LINK
             </span>
             {window.history.length > 1 && (
@@ -142,7 +142,7 @@ export default function Listener() {
               <div key={i} id={`l-${i}`} className={'tline' + (i === active ? ' active' : '')}>
                 <button onClick={() => player.seek(l.start)}>
                   <span className="meta">
-                    <span style={{ color: l.speaker === 'GUEST' ? '#3D5A80' : 'var(--accent)' }}>{l.speaker}</span>
+                    <span style={{ color: l.speaker === 'GUEST' ? '#3D5A80' : 'var(--accent-ink)' }}>{l.speaker}</span>
                     <span className="mono muted" style={{ fontWeight: 400 }}>
                       {fmt(l.start)}
                     </span>
@@ -199,7 +199,7 @@ export default function Listener() {
       >
         <h2>What changed in v{ver.number}</h2>
         {prevVer && (
-          <p className="mono" style={{ fontSize: 11.5 }}>
+          <p className="mono" style={{ fontSize: 12 }}>
             v{prevVer.number} {fmt(prevVer.duration)} → v{ver.number} {fmt(ver.duration)}
           </p>
         )}
@@ -246,7 +246,7 @@ export default function Listener() {
       </Sheet>
 
       <Sheet open={sheet === 'compose'} onClose={() => setSheet(null)} label="Leave a note">
-        <span className="mono muted" style={{ fontSize: 11 }}>
+        <span className="mono muted" style={{ fontSize: 12 }}>
           NOTE AT {fmt(compose?.at ?? 0)} · AS {listenerName.get().toUpperCase()}
         </span>
         {compose?.quote && <span className="serif" style={{ fontSize: 18, lineHeight: 1.35 }}>“{compose.quote}”</span>}

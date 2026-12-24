@@ -11,7 +11,9 @@
   --line: #e7e5e0;
   --accent: #e8542a;
   --accent-soft: #fbe6dd;
-  --accent-ink: #e8542a;
+  /* Small red text: a darker shade on light pages, a lighter one on dark (below).
+     Dots, buttons and lines keep --accent. */
+  --accent-ink: #b23a12;
   --peach: #e8542a;
   --dark: #161615;
   --dark-2: #2a2926;
@@ -99,6 +101,14 @@ a {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+.page.dark,
+.player,
+.mini,
+.toast,
+.sg-bar.dark {
+  --accent-ink: #ff8a5f;
 }
 
 /* ---- Frame: the dark stage behind the page; the page scales back when a
@@ -295,6 +305,7 @@ a {
   justify-content: space-between;
 }
 .icon-btn {
+  position: relative;
   width: 40px;
   height: 40px;
   flex-shrink: 0;
@@ -304,6 +315,11 @@ a {
   align-items: center;
   justify-content: center;
   color: var(--ink);
+}
+.icon-btn::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
 }
 .dark .icon-btn {
   background: var(--dark-2);
@@ -330,6 +346,13 @@ a {
   font-weight: 600;
   color: var(--muted);
   transition: color 0.3s ease;
+}
+/* Small on screen, 44px to the finger. */
+.seg a::after,
+.seg button::after {
+  content: '';
+  position: absolute;
+  inset: -5px 0;
 }
 .seg [aria-current='page'] {
   color: var(--ink);
@@ -369,7 +392,7 @@ a {
 .eyebrow {
   margin: 0;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.06em;
   color: var(--muted);
@@ -377,7 +400,7 @@ a {
 }
 
 .badge {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 9px;
@@ -639,7 +662,7 @@ a {
 .tline .meta {
   display: flex;
   gap: 8px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.04em;
 }
@@ -838,7 +861,7 @@ a {
   gap: 5px;
 }
 .orb-label {
-  font-size: 10px;
+  font-size: 11.5px;
   font-weight: 600;
   color: rgba(18, 18, 17, 0.62);
   transition: color 0.3s ease;
@@ -862,8 +885,8 @@ a {
 }
 .orb-label sup {
   margin-left: 2px;
-  font-size: 9px;
-  color: var(--peach);
+  font-size: 11px;
+  color: var(--accent-ink);
 }
 .orb-icon {
   position: relative;
@@ -1124,7 +1147,7 @@ a {
   padding: 0 10px;
   border-radius: 14px;
   font-family: var(--mono, 'JetBrains Mono', monospace);
-  font-size: 11px;
+  font-size: 12px;
   color: #8a8896;
 }
 .speed.on {
@@ -1138,9 +1161,9 @@ a {
   background: #181817;
 }
 .er-save {
-  height: 40px;
+  height: 44px;
   padding: 0 18px;
-  border-radius: 20px;
+  border-radius: 22px;
   background: var(--peach);
   color: #161615;
   font-weight: 600;
@@ -1150,9 +1173,13 @@ a {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 0 20px 6px;
+  gap: 2px;
+  padding: 0 20px 4px;
   text-align: center;
+}
+.er-ver {
+  font-size: 12px;
+  color: #a39f96;
 }
 .er-title {
   max-width: 100%;
@@ -1169,35 +1196,43 @@ a {
   flex-wrap: wrap;
 }
 .er-chip {
-  height: 28px;
-  padding: 0 11px;
-  border-radius: 8px;
-  background: #2a2a28;
-  color: #d9d5cc;
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 11.5px;
+  position: relative;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: #2f2f2c;
+  color: #ecebe6;
+  font-family: var(--mono);
+  font-size: 12px;
   letter-spacing: 0.3px;
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   transition:
     opacity 0.2s,
     background 0.2s,
     transform 0.2s var(--bounce);
 }
+/* Small on screen, 44px to the finger. */
+button.er-chip::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
 button.er-chip:active {
   transform: scale(0.94);
 }
 .er-chip:disabled {
-  opacity: 0.35;
+  opacity: 0.45;
 }
 .er-chip.accent {
-  color: var(--peach);
+  color: var(--accent-ink);
 }
 
 .er-tl-wrap {
   position: relative;
   flex: 1;
-  min-height: 120px;
+  min-height: 96px;
   display: flex;
   flex-direction: column;
 }
@@ -1220,21 +1255,6 @@ button.er-chip:active {
   position: relative;
   z-index: 5;
 }
-.er-zoom {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.er-zoom button {
-  width: 26px;
-  height: 20px;
-  border-radius: 6px;
-  background: #2a2a28;
-  color: #d9d5cc;
-  font-size: 14px;
-  line-height: 1;
-}
 .er-head {
   flex-shrink: 0;
   display: flex;
@@ -1244,6 +1264,10 @@ button.er-chip:active {
   gap: 2px;
   text-align: left;
   position: relative;
+  transition: height 0.3s var(--spring);
+}
+.er-head.bare .er-name {
+  color: #a39f96;
 }
 .er-head .er-dot {
   position: absolute;
@@ -1255,7 +1279,7 @@ button.er-chip:active {
 }
 .er-name {
   padding-left: 12px;
-  max-width: 78px;
+  max-width: 86px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1267,11 +1291,11 @@ button.er-chip:active {
 .er-sub {
   padding-left: 12px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 9.5px;
-  color: var(--peach);
+  font-size: 11px;
+  color: var(--accent-ink);
 }
 .er-head.muted .er-name {
-  color: #6b6860;
+  color: #8a867d;
   text-decoration: line-through;
 }
 .er-dot {
@@ -1297,8 +1321,8 @@ button.er-chip:active {
   left: 0;
   right: 0;
   top: 0;
-  font-size: 9.5px;
-  color: #5e5c57;
+  font-size: 11px;
+  color: #8a867d;
 }
 .er-ruler span {
   position: absolute;
@@ -1311,7 +1335,10 @@ button.er-chip:active {
   position: absolute;
   left: 0;
   right: 0;
-  transition: opacity 0.3s ease;
+  transition:
+    opacity 0.3s ease,
+    top 0.3s var(--spring),
+    height 0.3s var(--spring);
 }
 .er-clip {
   position: absolute;
@@ -1360,8 +1387,9 @@ button.er-chip:active {
   top: 1px;
   font-family: var(--serif);
   font-style: italic;
-  font-size: 10.5px;
-  color: #8a867d;
+  font-size: 11.5px;
+  line-height: 14px;
+  color: #a39f96;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1421,11 +1449,36 @@ button.er-chip:active {
 }
 
 .er-clock {
-  text-align: center;
-  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  font-size: 15px;
+  color: #ecebe6;
+}
+.er-tools {
+  display: flex;
+}
+.er-tool {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: #d9d5cc;
-  padding: 6px 0 6px;
-  font-variant-numeric: tabular-nums;
+}
+.er-tool:active {
+  background: #262624;
+}
+.er-tool:disabled {
+  opacity: 0.35;
+}
+.er-startover {
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
 }
 .er-transport {
   display: flex;
@@ -1474,9 +1527,21 @@ button.er-chip:active {
   background: #212120;
 }
 .er-panel-top {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
+  min-height: 36px;
+  align-items: center;
+}
+/* A picked clip has five tools: narrower, so they stay on one line. */
+.er-panel-top.clip {
+  gap: 5px;
+}
+.er-panel-top.clip .er-chip {
+  flex: 1 0 auto;
+  justify-content: center;
+  padding: 0 7px;
+  letter-spacing: 0;
+}
+.er-panel-top .er-hint {
+  margin: 0 2px;
 }
 .er-panel-body {
   height: 108px;
@@ -1493,7 +1558,7 @@ button.er-chip:active {
   font-style: italic;
   font-size: 14px;
   line-height: 1.45;
-  color: #8a867d;
+  color: #a39f96;
 }
 .er-tick {
   flex-shrink: 0;
@@ -1571,11 +1636,6 @@ button.er-chip:active {
   font-style: italic;
   font-size: 16px;
 }
-.er-trackname .mono {
-  font-style: normal;
-  font-size: 9.5px;
-  color: #6b6860;
-}
 .er-overview {
   position: relative;
   height: 40px;
@@ -1619,9 +1679,9 @@ button.er-chip:active {
 }
 .er-tabs button {
   flex: 1;
-  height: 40px;
+  height: 44px;
   border-radius: 12px;
-  color: #6b6860;
+  color: #a39f96;
   font-size: 14px;
   font-weight: 600;
   transition:
@@ -1689,7 +1749,7 @@ button.er-chip:active {
   -webkit-box-orient: vertical;
 }
 .calm-title .mono {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.04em;
   color: #8a8896;
 }
@@ -1793,7 +1853,7 @@ button.er-chip:active {
     background 0.2s;
 }
 .calm-small.on {
-  color: #e8542a;
+  color: var(--accent-ink);
   background: rgba(232, 84, 42, 0.14);
 }
 .calm-skip {
@@ -1870,7 +1930,7 @@ button.er-chip:active {
 }
 .calm-actions > button em {
   font-style: normal;
-  font-size: 10px;
+  font-size: 11.5px;
   color: #6e6c7a;
 }
 .calm-actions > i {
@@ -1994,10 +2054,10 @@ button.er-chip:active {
 .send-side em {
   font-style: italic;
   font-weight: 400;
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .send-kicker {
-  font-size: 10px;
+  font-size: 11.5px;
   letter-spacing: 0.08em;
   color: var(--muted);
 }
@@ -2068,7 +2128,7 @@ button.er-chip:active {
 }
 .send-spec {
   margin-top: -4px;
-  font-size: 10px;
+  font-size: 11.5px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
@@ -2082,7 +2142,7 @@ button.er-chip:active {
   color: var(--muted);
 }
 .send-caption .over {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .send-actions {
   display: flex;
@@ -2331,7 +2391,7 @@ button.er-chip:active {
 .make-em {
   font-style: italic;
   font-weight: 400;
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .make-seg {
   display: grid;
@@ -2373,10 +2433,10 @@ button.er-chip:active {
 }
 .kind-tag {
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* ---- You, up top -------------------------------------------------------- */
@@ -2497,7 +2557,7 @@ button.er-chip:active {
   height: 26px;
   padding: 0 10px;
   border-radius: 13px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   background: var(--bg);
   color: var(--ink);
@@ -2761,7 +2821,7 @@ button.er-chip:active {
   word-break: break-all;
 }
 .xp-report {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -2769,9 +2829,39 @@ button.er-chip:active {
 .er-panel-body.tall {
   height: min(250px, 32vh);
 }
+/* Short screens (a small phone, or Safari with its bars showing): the strip that
+   repeats the tracks goes, so the tracks and tools both keep their room. */
+@media (max-height: 720px) {
+  .er-titleblock {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: center;
+    gap: 10px;
+  }
+  .er-ver {
+    flex-shrink: 0;
+  }
+  .er-overview {
+    display: none;
+  }
+  .er-key {
+    height: 44px;
+  }
+  .er-panel-body.tall {
+    height: clamp(130px, calc(100dvh - 500px), 212px);
+  }
+  .er-tick,
+  .er-trackrow {
+    height: 48px;
+  }
+  .er-panel .er-fx .er-bed-bars {
+    display: none;
+  }
+}
 .er-chip.accent-fill:not(:disabled) {
   background: var(--accent);
-  color: #fff;
+  color: #161615;
+  font-weight: 600;
 }
 .er-words {
   display: flex;
@@ -2788,9 +2878,9 @@ button.er-chip:active {
 }
 .er-words-who {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.08em;
-  color: #6f6c65;
+  color: #a39f96;
   margin-bottom: 2px;
 }
 .er-w {
@@ -2810,9 +2900,9 @@ button.er-chip:active {
 }
 .er-w.on {
   background: var(--accent);
-  color: #fff;
+  color: #161615;
   text-decoration: line-through;
-  text-decoration-color: rgba(255, 255, 255, 0.6);
+  text-decoration-color: rgba(22, 22, 21, 0.6);
   box-shadow: 0 0 0 2px var(--accent);
 }
 .er-beds {
@@ -2877,9 +2967,9 @@ button.er-chip:active {
   max-width: 100%;
 }
 .er-bed-sub {
-  font-size: 9.5px;
-  color: #8a867d;
-  letter-spacing: 0.02em;
+  font-family: inherit;
+  font-size: 11.5px;
+  color: #a39f96;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3006,7 +3096,7 @@ button.er-chip:active {
   border-radius: 8px;
   background: rgba(18, 18, 17, 0.72);
   color: #fafaf8;
-  font-size: 9.5px;
+  font-size: 11px;
   white-space: nowrap;
 }
 .ss-cover-side {
@@ -3056,7 +3146,7 @@ button.er-chip:active {
   flex-shrink: 0;
   border-radius: 50%;
   background: var(--edit-mark-bg);
-  color: var(--accent);
+  color: var(--accent-ink);
   vertical-align: middle;
   transition: transform 0.35s var(--bounce);
 }
@@ -3126,7 +3216,7 @@ button:active .edit-mark {
 }
 .where-move {
   font-style: normal;
-  color: var(--accent);
+  color: var(--accent-ink);
   font-weight: 600;
   padding-left: 2px;
 }
@@ -3272,12 +3362,12 @@ button:active .edit-mark {
   }
 }
 .shared-tag {
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
   padding: 2px 7px;
   border-radius: 9px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-ink);
   white-space: nowrap;
 }
 .where-btn.shared {
@@ -3308,7 +3398,7 @@ button:active .edit-mark {
   margin-top: 8px;
 }
 .join-err {
-  color: var(--accent);
+  color: var(--accent-ink);
   font-size: 13.5px !important;
 }
 .new-note-chip {
@@ -3321,7 +3411,7 @@ button:active .edit-mark {
   border-radius: 10px;
   background: var(--accent);
   color: #fff;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   animation: orb-dot-in 0.5s var(--bounce) both;
@@ -3349,12 +3439,12 @@ button:active .edit-mark {
 }
 .plan-test {
   align-self: center;
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 0.08em;
   padding: 5px 10px;
   border-radius: 12px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .plan-seg {
   align-self: center;
@@ -3382,9 +3472,9 @@ button:active .edit-mark {
   font-weight: 600;
 }
 .plan-now {
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 0.08em;
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .plan-price {
   font-family: var(--serif);
@@ -3660,7 +3750,7 @@ html.still *::after {
   border-radius: 0;
 }
 .you-edit {
-  font-size: 10px;
+  font-size: 11.5px;
   font-weight: 500;
   letter-spacing: 0.06em;
   color: var(--muted);
@@ -3670,7 +3760,7 @@ html.still *::after {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   min-width: 0;
 }
@@ -3781,14 +3871,14 @@ html.still *::after {
   font-weight: 600;
 }
 .you-row-sub {
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.4;
   color: var(--muted);
 }
 .you-foot {
   margin: 0;
   padding: 0 6px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 .switch.sm {
@@ -3817,7 +3907,7 @@ html.still *::after {
   padding: 0 7px;
   border-radius: 12px;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--muted);
   background: none;
@@ -3830,7 +3920,7 @@ html.still *::after {
   color: var(--bg);
 }
 .chip.danger {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .chip.danger-on {
   background: var(--accent);
@@ -3902,16 +3992,16 @@ html.still *::after {
   font-weight: 600;
 }
 .use-label .mono {
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 400;
 }
 .use-left {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink);
   flex-shrink: 0;
 }
 .use-left.full {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .you-steps {
   list-style: none;
@@ -3936,7 +4026,7 @@ html.still *::after {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: 12px;
 }
 .use-ring-wrap {
   position: relative;
@@ -4002,7 +4092,7 @@ html.still *::after {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.08em;
   font-variant-numeric: tabular-nums;
 }
@@ -4040,7 +4130,7 @@ html.still *::after {
 }
 .pr-label {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.08em;
   color: var(--muted);
   margin-bottom: 4px;
@@ -4056,7 +4146,7 @@ html.still *::after {
   color: #bcb8af;
 }
 .pr-w.now {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .pr-note {
   min-height: 34px;
@@ -4207,9 +4297,9 @@ html.still .pr-rec {
   height: 40px;
   border: 2px dashed var(--accent);
   border-radius: 12px;
-  color: var(--accent);
+  color: var(--accent-ink);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   animation: rc-rise 0.35s var(--spring) both;

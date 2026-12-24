@@ -142,7 +142,7 @@ export default function Upload() {
                 <div style={{ height: 4, borderRadius: 2, background: '#E4E2DC', overflow: 'hidden' }}>
                   <div style={{ height: 4, borderRadius: 2, background: i <= k ? 'var(--ink)' : 'transparent', width: i <= k ? '100%' : '0%', transition: 'width .6s var(--spring)' }} />
                 </div>
-                <span className="mono" style={{ fontSize: 10, color: i <= k ? 'var(--ink)' : 'var(--muted)' }}>
+                <span className="mono" style={{ fontSize: 11.5, color: i <= k ? 'var(--ink)' : 'var(--muted)' }}>
                   {label}
                 </span>
               </div>
@@ -205,7 +205,7 @@ export default function Upload() {
                     <span className="mono" style={{ fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {file.name}
                     </span>
-                    <span className="mono muted" style={{ fontSize: 11 }}>
+                    <span className="mono muted" style={{ fontSize: 12 }}>
                       {recDur != null ? `Recorded here · ${fmt(recDur)} · ` : ''}
                       {(file.size / 1048576).toFixed(1)} MB
                     </span>
@@ -291,7 +291,7 @@ export default function Upload() {
                     {pasteOpen && <textarea className="input mono rise" rows={6} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'0:00 HOST: The first time I heard the tape…\n0:42 GUEST: My mother kept that radio on…'} style={{ background: '#fff' }} />}
                   </div>
                   {roomErr && (
-                    <p className="rise" role="alert" style={{ margin: 0, fontSize: 13, lineHeight: 1.45, color: 'var(--accent)' }}>
+                    <p className="rise" role="alert" style={{ margin: 0, fontSize: 13, lineHeight: 1.45, color: 'var(--accent-ink)' }}>
                       {roomErr}
                     </p>
                   )}

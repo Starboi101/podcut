@@ -84,7 +84,7 @@ export default function Plans() {
             ]}
             action={
               p.plan === 'creator' ? (
-                <span className="mono muted" style={{ fontSize: 11 }}>
+                <span className="mono muted" style={{ fontSize: 12 }}>
                   {renews ? `${p.period === 'year' ? 'YEARLY' : 'MONTHLY'} · RENEWS ${renews.toUpperCase()}` : 'ON'}
                 </span>
               ) : (

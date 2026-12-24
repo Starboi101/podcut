@@ -325,7 +325,7 @@ export default function RoughCut() {
               )}
               {speakers.length > 0 && (canEdit || canSuggest) && (
                 <div className="row between tbar">
-                  <span className="mono muted" style={{ fontSize: 11 }}>
+                  <span className="mono muted" style={{ fontSize: 12 }}>
                     {fixing ? 'TAP A LINE TO EDIT IT' : canEdit ? 'TAP A NAME TO RENAME IT' : 'SUGGEST CUTS AND MOVES'}
                   </span>
                   <span className="row" style={{ gap: 6 }}>
@@ -356,7 +356,7 @@ export default function RoughCut() {
               )}
               {lines.map((l, i) => {
                 const n = placed.filter((x) => 'line' in x.p && x.p.line === i && !x.n.done).length
-                const who = l.speaker.includes('PICKUP') ? '#8A5A00' : speakers.indexOf(l.speaker) > 0 ? GUEST_INK[(speakers.indexOf(l.speaker) - 1) % GUEST_INK.length] : 'var(--accent)'
+                const who = l.speaker.includes('PICKUP') ? '#8A5A00' : speakers.indexOf(l.speaker) > 0 ? GUEST_INK[(speakers.indexOf(l.speaker) - 1) % GUEST_INK.length] : 'var(--accent-ink)'
                 return (
                   <div key={i} id={`line-${i}`} className={'tline' + (i === active ? ' active' : '') + (fixing ? ' fixing' : '') + (l.overlap ? ' over' : '')}>
                     <button
@@ -397,7 +397,7 @@ export default function RoughCut() {
                         <span className="mono muted" style={{ fontWeight: 400 }}>
                           {fmt(l.start)}
                         </span>
-                        {n > 0 && <span style={{ color: 'var(--accent)' }}>· {n === 1 ? '1 note' : `${n} notes`}</span>}
+                        {n > 0 && <span style={{ color: 'var(--accent-ink)' }}>· {n === 1 ? '1 note' : `${n} notes`}</span>}
                       </span>
                       <span className="text">{l.text}</span>
                     </button>
@@ -458,12 +458,12 @@ export default function RoughCut() {
                             setTab('transcript')
                             setTimeout(() => document.getElementById(`line-${lineAt(lines, at)}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80)
                           }}
-                          style={{ minHeight: 36, color: 'var(--accent)', fontSize: 13, fontWeight: 600 }}
+                          style={{ minHeight: 36, color: 'var(--accent-ink)', fontSize: 13, fontWeight: 600 }}
                         >
                           Jump to {fmt(at)}
                         </button>
                       ) : (
-                        <span className="muted" style={{ fontSize: 11.5 }}>
+                        <span className="muted" style={{ fontSize: 12 }}>
                           {when(x.n.createdAt)}
                         </span>
                       )}
@@ -569,7 +569,7 @@ export default function RoughCut() {
 
       <Sheet open={sheet === 'compose'} onClose={() => setSheet(null)} label="Leave a note">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span className="mono muted" style={{ fontSize: 11 }}>
+          <span className="mono muted" style={{ fontSize: 12 }}>
             NOTE AT {fmt(compose?.at ?? 0)} · v{ver.number}
           </span>
           {compose?.quote && <span className="serif" style={{ fontSize: 18, lineHeight: 1.35 }}>“{compose.quote}”</span>}

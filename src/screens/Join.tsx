@@ -82,7 +82,7 @@ export default function Join() {
           )}
           {inv && (
             <>
-              <p className="rise" style={{ margin: 0, fontSize: 13, color: 'var(--accent)', fontWeight: 600 }}>
+              <p className="rise" style={{ margin: 0, fontSize: 13, color: 'var(--accent-ink)', fontWeight: 600 }}>
                 {inv.from_name || 'Someone'} invited you to {what}
               </p>
               <h1 className="serif rise" style={{ animationDelay: '60ms' }}>
@@ -111,7 +111,7 @@ export default function Join() {
                     void signUpAndJoin()
                   }}
                 >
-                  <span className="mono muted" style={{ fontSize: 11 }}>
+                  <span className="mono muted" style={{ fontSize: 12 }}>
                     MAKE AN ACCOUNT, OR SIGN IN
                   </span>
                   <input className="input" type="email" inputMode="email" autoCapitalize="none" autoComplete="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
