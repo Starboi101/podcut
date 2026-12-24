@@ -44,7 +44,7 @@ export function MiniPlayer({ title, player, peaks = [], onOpen, duration }: { ti
       <button onClick={onOpen} aria-label="Open the full player" style={{ flex: 1, minWidth: 0, height: 52, display: 'flex', alignItems: 'center', gap: 12, paddingLeft: 12, textAlign: 'left' }}>
         <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, flex: 1 }}>
           <span className="serif" style={{ fontSize: 15, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</span>
-          <span className="mono" style={{ fontSize: 11, color: '#B9B5C8' }}>
+          <span className="mono" style={{ fontSize: 12, color: '#B9B5C8' }}>
             {fmt(player.t)} / {fmt(total)}
           </span>
         </span>

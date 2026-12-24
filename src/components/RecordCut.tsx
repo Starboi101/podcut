@@ -192,7 +192,7 @@ export function RecordCut({ scriptId, onTake, onCancel }: { scriptId: string; on
         <>
           <span className="row" style={{ gap: 8 }}>
             <span className={'rec-cut-led' + (phase === 'live' ? ' on' : '')} aria-hidden="true" />
-            <span className="mono" style={{ fontSize: 11, letterSpacing: '.08em', color: phase === 'live' ? 'var(--accent)' : 'var(--muted)' }}>
+            <span className="mono" style={{ fontSize: 12, letterSpacing: '.08em', color: phase === 'live' ? 'var(--accent-ink)' : 'var(--muted)' }}>
               {phase === 'live' ? 'RECORDING' : phase === 'paused' ? 'PAUSED' : 'SAVING'}
             </span>
           </span>
@@ -269,7 +269,7 @@ export function RecordCut({ scriptId, onTake, onCancel }: { scriptId: string; on
               />
             </div>
           </div>
-          <span className="mono muted" style={{ fontSize: 11, alignSelf: 'flex-end' }}>
+          <span className="mono muted" style={{ fontSize: 12, alignSelf: 'flex-end' }}>
             {fmt(t)} / {fmt(dur)}
           </span>
           <div className="row" style={{ gap: 8, width: '100%' }}>
@@ -285,7 +285,7 @@ export function RecordCut({ scriptId, onTake, onCancel }: { scriptId: string; on
       )}
 
       {err && (
-        <p role="alert" style={{ margin: 0, fontSize: 13, lineHeight: 1.45, color: 'var(--accent)', textAlign: 'center' }}>
+        <p role="alert" style={{ margin: 0, fontSize: 13, lineHeight: 1.45, color: 'var(--accent-ink)', textAlign: 'center' }}>
           {err}
         </p>
       )}

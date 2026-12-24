@@ -47,7 +47,7 @@ export default function Settings() {
             <button className="back-word tap" onClick={back}>
               back
             </button>
-            <span className="mono muted" style={{ fontSize: 10.5, letterSpacing: '0.08em' }}>
+            <span className="mono muted" style={{ fontSize: 12, letterSpacing: '0.08em' }}>
               YOU
             </span>
           </div>
@@ -57,7 +57,7 @@ export default function Settings() {
           <UsageCard onOpen={() => (haptic(), setPane('usage'))} />
           <Options used={used} flash={flash} onInstall={() => setPane('install')} />
           <AccountGroup flash={flash} onDelete={() => setPane('delete')} />
-          <p className="mono muted" style={{ textAlign: 'center', fontSize: 10.5, margin: '4px 0 0', letterSpacing: '0.08em' }}>
+          <p className="mono muted" style={{ textAlign: 'center', fontSize: 12, margin: '4px 0 0', letterSpacing: '0.08em' }}>
             AUDILIO · IN TESTING
           </p>
         </main>
@@ -145,7 +145,7 @@ function UsageCard({ onOpen }: { onOpen: () => void }) {
             <span className="serif" style={{ fontSize: 19, fontWeight: 600 }}>
               {p.plan === 'creator' ? 'Creator' : 'Free'}
             </span>
-            <span className="mono muted" style={{ fontSize: 9.5, letterSpacing: '0.08em' }}>
+            <span className="mono muted" style={{ fontSize: 11, letterSpacing: '0.08em' }}>
               TEST
             </span>
           </span>
@@ -182,7 +182,7 @@ function Row({ label, sub, children, onClick, danger }: { label: ReactNode; sub?
   const body = (
     <>
       <span className="you-row-text">
-        <span className="you-row-label" style={danger ? { color: 'var(--accent)' } : undefined}>
+        <span className="you-row-label" style={danger ? { color: 'var(--accent-ink)' } : undefined}>
           {label}
         </span>
         {sub && <span className="you-row-sub">{sub}</span>}
@@ -334,7 +334,7 @@ function Options({ used, flash, onInstall }: { used: string; flash: (t: string) 
         </Row>
         {installed ? (
           <Row label="On your home screen">
-            <span className="mono muted" style={{ fontSize: 11 }}>
+            <span className="mono muted" style={{ fontSize: 12 }}>
               ✓
             </span>
           </Row>

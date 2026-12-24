@@ -83,11 +83,11 @@ export default function NotesInbox() {
                     {[...w.who].join(', ')} suggested {plural(w.n, 'change')}
                     {w.fresh > 0 && <span className="new-note-chip">new</span>}
                   </span>
-                  <span className="muted" style={{ fontSize: 11.5 }}>
+                  <span className="muted" style={{ fontSize: 12 }}>
                     {w.title}
                   </span>
                 </span>
-                <span style={{ color: 'var(--accent)', fontSize: 13, fontWeight: 600, flexShrink: 0 }}>Hear them</span>
+                <span style={{ color: 'var(--accent-ink)', fontSize: 13, fontWeight: 600, flexShrink: 0 }}>Hear them</span>
               </Link>
             ))}
           {notes.map((n, k) => {
@@ -102,14 +102,14 @@ export default function NotesInbox() {
                     {fresh.has(n.id) && <span className="new-note-chip">new</span>}
                   </span>
                   <span className="row" style={{ gap: 2 }}>
-                    <span className="mono muted" style={{ fontSize: 10.5 }}>
+                    <span className="mono muted" style={{ fontSize: 12 }}>
                       {vNum ? `v${vNum} · ` : ''}
                       {when(n.createdAt)}
                     </span>
                     <NoteMore n={n} onOpen={editor.edit} />
                   </span>
                 </div>
-                <span className="muted" style={{ fontSize: 11.5 }}>
+                <span className="muted" style={{ fontSize: 12 }}>
                   {ep?.title}
                 </span>
                 {n.quote && (

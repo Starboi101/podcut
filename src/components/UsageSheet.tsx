@@ -64,7 +64,7 @@ export function UsageSheet({ open, onClose }: { open: boolean; onClose: () => vo
     <Sheet open={open} onClose={onClose} label="Your usage">
       <div className="row between" style={{ marginTop: 4 }}>
         <span className="eyebrow">Your usage</span>
-        <span className="plan-test mono" style={{ alignSelf: 'auto', padding: '3px 8px', fontSize: 9.5 }}>
+        <span className="plan-test mono" style={{ alignSelf: 'auto', padding: '3px 8px', fontSize: 11 }}>
           TEST
         </span>
       </div>
@@ -83,7 +83,7 @@ export function UsageSheet({ open, onClose }: { open: boolean; onClose: () => vo
           <span className="muted" style={{ fontSize: 12.5, lineHeight: 1.4 }}>
             {free ? 'Ideas and notes are always unlimited.' : p.period === 'year' ? 'Paid yearly.' : 'Paid monthly.'}
           </span>
-          <span className="mono muted" style={{ fontSize: 10.5, marginTop: 4 }}>
+          <span className="mono muted" style={{ fontSize: 12, marginTop: 4 }}>
             MONTHLY COUNTS RESET {nextMonth().toUpperCase()}
           </span>
         </div>

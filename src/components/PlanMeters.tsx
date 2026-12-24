@@ -54,7 +54,7 @@ export function PlanMeters({ compact }: { compact?: boolean }) {
           <div key={r.label} className="plan-meter">
             <div className="row between" style={{ fontSize: 12.5 }}>
               <span style={{ fontWeight: 600 }}>{r.label}</span>
-              <span className="mono muted" style={{ fontSize: 11, color: full ? 'var(--accent)' : undefined }}>
+              <span className="mono muted" style={{ fontSize: 12, color: full ? 'var(--accent-ink)' : undefined }}>
                 {r.say}
               </span>
             </div>

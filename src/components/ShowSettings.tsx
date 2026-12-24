@@ -99,7 +99,7 @@ export function ShowSettings({ show, open, onClose }: { show: Show | undefined; 
         Description
         <textarea className="input ss-about" rows={3} value={about} onChange={(e) => setAbout(e.target.value)} placeholder={`What this ${lower(w.group)} is about, in a line or two`} />
       </label>
-      <p className="mono" style={{ fontSize: 11 }}>
+      <p className="mono" style={{ fontSize: 12 }}>
         {w.label.toUpperCase()} · {n} {lower(n === 1 ? w.item : w.items)} · THE COVER AND DESCRIPTION GO INTO EXPORTED FILES
       </p>
       <button className="pill" onClick={save}>

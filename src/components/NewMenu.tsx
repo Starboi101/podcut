@@ -262,7 +262,7 @@ function MakeForm({ open, onClose, onGroup, onSingle }: { open: boolean; onClose
             ).map(([id, t, sub]) => (
               <button key={id} role="radio" aria-checked={shape === id} className={'make-opt' + (shape === id ? ' on' : '')} onClick={() => setShape(id)}>
                 <span style={{ fontSize: 14, fontWeight: 600 }}>{t}</span>
-                <span style={{ fontSize: 11.5, opacity: 0.65 }}>{sub}</span>
+                <span style={{ fontSize: 12, opacity: 0.65 }}>{sub}</span>
               </button>
             ))}
           </div>

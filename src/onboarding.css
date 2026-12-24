@@ -57,7 +57,7 @@
 @keyframes ob-breathe { 0%,100% { scale: 1 } 50% { scale: 1.18 } }
 @keyframes ob-pop { from { transform: scale(0) } }
 
-.ob-brand { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 44px); left: 28px; font: 500 13px 'JetBrains Mono', monospace; letter-spacing: .16em; color: #e8542a; }
+.ob-brand { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 44px); left: 28px; font: 500 13px 'JetBrains Mono', monospace; letter-spacing: .16em; color: #b23a12; }
 .ob-words { position: relative; padding-left: 32px; margin-top: 4vh; font-family: Fraunces, serif; font-weight: 300; font-size: clamp(44px, 13vw, 58px); line-height: 1.12; letter-spacing: -.02em; }
 .ob-word { color: #d9d1c4; animation: ob-lite 6s ease-in-out infinite; }
 @keyframes ob-lite { 0% { color: #d9d1c4 } 5%,21% { color: #e8542a } 28%,100% { color: #d9d1c4 } }
@@ -79,7 +79,7 @@
 .ob-off { background: #e8e1d6; color: #8a8296; }
 .ob-link { height: 44px; color: #6e6878; font: 500 15px Inter, sans-serif; }
 .ob-strong { color: #141217; }
-.ob-g { font-weight: 700; color: #e8542a; }
+.ob-g { font-weight: 700; color: #b23a12; }
 
 .ob-list { display: flex; flex-direction: column; gap: 10px; margin-top: 28px; }
 .ob-choice { height: 68px; padding: 0 20px; border-radius: 22px; border: 1px solid #e3dbcf; background: #fff; color: #141217; display: flex; align-items: center; gap: 14px; text-align: left; }
@@ -95,11 +95,11 @@
 .ob-input { height: 52px; border: 0; border-bottom: 1.5px solid #141217; border-radius: 0; background: transparent; padding: 0 2px; font: 400 18px Inter, sans-serif; color: #141217; outline: none; }
 .ob-input::placeholder { color: #a39b8e; }
 .ob-note { margin: 0; font-size: 14px; line-height: 1.45; color: #5e5869; }
-.ob-note.err { color: #e8542a; }
+.ob-note.err { color: #b23a12; }
 .ob-fine { margin: 4px 0 0; text-align: center; font-size: 11px; color: #6e6878; }
 .ob-inbox { display: flex; align-items: center; gap: 14px; font: italic 300 30px Fraunces, serif; }
 
-.ob-chip { align-self: flex-start; padding: 4px 10px; border-radius: 10px; background: #e8e1d6; font-size: 10px; letter-spacing: .1em; color: #e8542a; }
+.ob-chip { align-self: flex-start; padding: 4px 10px; border-radius: 10px; background: #e8e1d6; font-size: 11.5px; letter-spacing: .1em; color: #b23a12; }
 .ob-pre { margin-top: 18px; font: 300 24px Fraunces, serif; color: #6e6878; }
 .ob-studio { margin: 0; font: italic 300 80px/.95 Fraunces, serif; letter-spacing: -.03em; color: #e8542a; }
 .ob-perks { margin-top: 20px; display: flex; flex-direction: column; }
@@ -145,7 +145,7 @@
 .ob-mark-at { position: absolute; top: -5px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #e8542a; border: 2px solid #fff; box-sizing: border-box; animation: ob-pop 500ms cubic-bezier(.3,1.6,.5,1) both; }
 .ob-notes { justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
 .ob-bubble { padding: 7px 10px; border-radius: 12px 12px 12px 4px; background: #f4efe8; font-size: 13px; animation: ob-rise 600ms cubic-bezier(.22,.9,.2,1) both; }
-.ob-bubble b { font-weight: 500; color: #e8542a; margin-right: 4px; font-size: 11px; }
+.ob-bubble b { font-weight: 500; color: #b23a12; margin-right: 4px; font-size: 11px; }
 .ob-linkpill { display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 6px 0 18px; border-radius: 24px; background: #141217; color: #f4efe8; font-size: 13px; }
 .ob-copy { height: 36px; padding: 0 14px; border-radius: 18px; background: #f4efe8; color: #141217; font: 600 13px Inter, sans-serif; display: flex; align-items: center; }
 
@@ -172,5 +172,5 @@
 .ob-avatar.me { background: #e8542a; }
 .ob-thread { display: flex; flex-direction: column; gap: 6px; }
 .ob-tnote { margin: 0; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 12px; background: #f4efe8; font-size: 13px; animation: ob-rise 600ms cubic-bezier(.22,.9,.2,1) both; }
-.ob-tnote b { font-weight: 500; font-size: 11px; color: #e8542a; margin-right: 4px; }
+.ob-tnote b { font-weight: 500; font-size: 11px; color: #b23a12; margin-right: 4px; }
 .ob-tnote.reply { margin-left: 24px; }
