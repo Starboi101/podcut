@@ -4,6 +4,7 @@ import { Cover } from '../components/Cover'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
 import { NewMenu, type SheetName } from '../components/NewMenu'
 import { EditMark } from '../components/Marks'
+import { LostTakes } from '../components/LostTakes'
 import { MeDot } from '../components/MeDot'
 import { ShowSettings } from '../components/ShowSettings'
 import { TabBar } from '../components/TabBar'
@@ -157,6 +158,9 @@ export default function Library() {
         </header>
 
         <main className="scroll" style={{ padding: '8px 0 120px', display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <div className="lost-takes">
+            <LostTakes flash={flash} />
+          </div>
           {firstRun && (
             <section style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '8px 20px' }}>
               <h2 className="serif rise" style={{ margin: 0, fontSize: 24, lineHeight: 1.2 }}>
