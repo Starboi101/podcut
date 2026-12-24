@@ -22,6 +22,7 @@ import type { Note, Version } from '../lib/types'
 import { getAccount } from '../lib/cloud'
 import { usePlayer } from '../lib/usePlayer'
 import { fmt, haptic, plural, shareUrl, uid, when } from '../lib/util'
+import { useWide } from '../lib/wide'
 import Missing from './Missing'
 import { SuggestionList, SuggestMode } from '../components/Suggest'
 import { deleteOldVersion, editUse, RoomError, saveEditAsVersion, usePendingEdit } from '../lib/editSave'
@@ -48,17 +49,19 @@ export default function RoughCut() {
   useEdgeBack(frameRef, '/', Boolean(ep && ver))
   // Came from a note in the inbox: start on the notes.
   const [params] = useSearchParams()
+  // On a laptop the transcript and notes show side by side, so there are no tabs.
+  const wide = useWide()
   const [tab, setTab] = useState<'transcript' | 'notes'>(() => (params.get('note') || params.get('suggestions') ? 'notes' : 'transcript'))
   // New notes from others on this piece: marked "new" while you look, then counted as read.
   const unseenHere = useUnseenNotes().filter((n) => n.episodeId === id)
   const [freshNotes, setFreshNotes] = useState<Set<string>>(() => new Set(unseenHere.map((n) => n.id)))
   useEffect(() => {
-    if (tab !== 'notes' || !unseenHere.length) return
+    if ((tab !== 'notes' && !wide) || !unseenHere.length) return
     const ids = unseenHere.map((n) => n.id)
     setFreshNotes((f) => new Set([...f, ...ids]))
     const t = setTimeout(() => markNotesSeen(ids), 1500)
     return () => clearTimeout(t)
-  }, [tab, unseenHere.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tab, wide, unseenHere.length]) // eslint-disable-line react-hooks/exhaustive-deps
   const [sheet, setSheet] = useState<SheetName>(() => (params.get('share') ? 'share' : null))
   // Edit room work not saved as a version yet: sharing uses it unless they choose the plain version.
   const pendingEdit = usePendingEdit(canEdit ? ep?.id : undefined, d.versions)
@@ -311,11 +314,11 @@ export default function RoughCut() {
           <span className="tab-bar" style={bar} aria-hidden="true" />
         </nav>
 
-        {suggesting && tab === 'transcript' && lines.length > 0 ? (
+        {suggesting && (wide || tab === 'transcript') && lines.length > 0 ? (
           <SuggestMode key={ver.id} ep={ep} ver={ver} flash={flash} onPreview={() => player.pause()} onDone={() => setSuggesting(false)} />
         ) : (
-        <main className="scroll" style={{ padding: '8px 12px 110px' }}>
-          {tab === 'transcript' && (
+        <main className={'scroll' + (wide ? ' cut-both' : '')} style={{ padding: '8px 12px 110px' }}>
+          {(wide || tab === 'transcript') && (
             <div key={'t' + ver.id} className="rise" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               {lines.length === 0 && (job || (ver.transcriptStatus === 'working' && isTranscribing(ver.id))) && (
                 <div className="rise" style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '18px 8px' }}>
@@ -441,8 +444,8 @@ export default function RoughCut() {
             </div>
           )}
 
-          {tab === 'notes' && (
-            <div key={'n' + ver.id + noteFilter} className="rise" style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 6 }}>
+          {(wide || tab === 'notes') && (
+            <div key={'n' + ver.id + noteFilter} className="rise cut-notes" style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 6 }}>
               <div className="row" style={{ gap: 6 }}>
                 <button className="chip sm" aria-pressed={noteFilter === 'open'} onClick={() => setNoteFilter('open')}>
                   Open {openCount}

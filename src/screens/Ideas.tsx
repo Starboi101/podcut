@@ -330,7 +330,7 @@ export default function Ideas() {
           })}
         </main>
 
-        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '14px 16px calc(18px + var(--sab))', background: 'linear-gradient(to top, var(--bg) 70%, rgba(250,250,248,0))', display: 'flex', flexDirection: 'column', gap: 10, zIndex: 2 }}>
+        <div className="ideas-dock" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '14px 16px calc(18px + var(--sab))', background: 'linear-gradient(to top, var(--bg) 70%, rgba(250,250,248,0))', display: 'flex', flexDirection: 'column', gap: 10, zIndex: 2 }}>
           {recording && (
             <div className="row rise" style={{ gap: 12, padding: '10px 14px', borderRadius: 18, background: 'var(--dark)', color: '#fff' }}>
               <span className="mono" style={{ fontSize: 13, width: 44 }}>

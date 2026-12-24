@@ -28,7 +28,7 @@ function Group({ title, count, children }: { title: string; count: number; child
   const [all, setAll] = useState(false)
   if (!count) return null
   return (
-    <section className="section">
+    <section className="section found">
       <h2 className="eyebrow" style={{ padding: '0 4px' }}>
         {title} · {count}
       </h2>
