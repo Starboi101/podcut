@@ -6,6 +6,7 @@ import { Crash } from './components/Crash'
 import { loadDemoOnFirstOpen } from './lib/sample'
 import { load } from './lib/store'
 import './styles.css'
+import './wide.css'
 
 // Ask the browser to keep our data even when the phone is low on space.
 void navigator.storage?.persist?.()

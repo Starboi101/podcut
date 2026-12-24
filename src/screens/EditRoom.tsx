@@ -49,24 +49,27 @@ import { clamp, rubber, styleAll } from '../lib/motion'
 import { audioRoom, putAudio, useData } from '../lib/store'
 import { isPending, RoomError, saveEditAsVersion } from '../lib/editSave'
 import { fmt, haptic, plural, uid } from '../lib/util'
+import { isWide, useWide } from '../lib/wide'
 import Missing from './Missing'
 import { canEdit as roleCanEdit, roleWord, useRole } from '../lib/teams'
 
-const LANE = 54
 const LANE_MIN = 38 // how far tracks shrink so they all stay in view
 const LANE_EMPTY = 36
 const GAP = 4
 const RULER = 22
-const HEAD = 100
+// The track names' column and the tallest a track gets. A laptop has room for
+// whole names and bigger waves.
+const headWidth = (wide: boolean) => (wide ? 168 : 100)
+const laneMax = (wide: boolean) => (wide ? 96 : 54)
 
 // Where each track sits. Empty tracks take less room, and the ones with audio
 // share what's left of `room` (the visible height).
-function laneLayout(doc: EditDoc, room: number) {
+function laneLayout(doc: EditDoc, room: number, max: number) {
   const used = new Set(doc.clips.map((c) => c.track))
   const empty = doc.tracks.filter((x) => !used.has(x.id)).length
   const full = doc.tracks.length - empty
-  const each = full ? Math.floor((room - RULER - empty * (LANE_EMPTY + GAP)) / full) - GAP : LANE
-  const tall = Math.max(LANE_MIN, Math.min(LANE, each))
+  const each = full ? Math.floor((room - RULER - empty * (LANE_EMPTY + GAP)) / full) - GAP : max
+  const tall = Math.max(LANE_MIN, Math.min(max, each))
   let top = RULER
   const lanes = doc.tracks.map((x) => {
     const lane = { top, height: used.has(x.id) ? tall : LANE_EMPTY, empty: !used.has(x.id) }
@@ -80,6 +83,9 @@ type Drag = { id: string; mode: 'move' | 'in' | 'out'; x0: number; y0: number; o
 
 export default function EditRoom() {
   const { id } = useParams()
+  const wide = useWide()
+  const HEAD = headWidth(wide)
+  const LANE = laneMax(wide)
   const d = useData()
   const nav = useNavigate()
   const [toast, flash] = useToast()
@@ -170,7 +176,10 @@ export default function EditRoom() {
       const start = saved ?? (await startDoc(ep.id, latest))
       setDoc(start)
       const len = docLength(start) || 1
-      setPps(Math.max(4, Math.min(40, ((Math.min(window.innerWidth, 520) - HEAD) * 0.62) / len)))
+      // Open with the whole edit in view. The tools take the right side on a laptop.
+      const wide = isWide()
+      const room = wide ? window.innerWidth - Math.min(440, Math.max(360, window.innerWidth * 0.3)) : Math.min(window.innerWidth, 520)
+      setPps(Math.max(4, Math.min(40, ((room - headWidth(wide)) * (wide ? 0.72 : 0.62)) / len)))
       start.clips.forEach((c) => void bufferFor(c.audioKey).catch(() => {}))
     })
   }, [ep, latest, doc, allowed])
@@ -402,7 +411,7 @@ export default function EditRoom() {
       setSnapLine(a.snapped ? a.t : b.snapped ? b.t : null)
       // Drag up or down to move between tracks.
       const y = ev.clientY - ev.currentTarget.getBoundingClientRect().top
-      const below = laneLayout(g.base, viewH).lanes.findIndex((l) => y < l.top + l.height + GAP / 2)
+      const below = laneLayout(g.base, viewH, LANE).lanes.findIndex((l) => y < l.top + l.height + GAP / 2)
       const track = doc.tracks[below < 0 ? doc.tracks.length - 1 : below]!.id
       p = { at: Math.max(0, at), track }
     } else if (o.loop) {
@@ -670,7 +679,7 @@ export default function EditRoom() {
   }
 
   const ticks = pps > 20 ? 5 : pps > 8 ? 15 : pps > 3 ? 30 : 60
-  const OFF = Math.round(viewW * 0.32)
+  const OFF = Math.round(viewW * (wide ? 0.22 : 0.32))
   const openTrack = (tr: Track) => {
     setAddTrack(tr.id)
     setTrackName(tr.name)
@@ -678,7 +687,7 @@ export default function EditRoom() {
     setSheet('track')
   }
   const curTrack = doc?.tracks.find((x) => x.id === addTrack)
-  const layout = doc ? laneLayout(dragBase ?? doc, viewH) : null
+  const layout = doc ? laneLayout(dragBase ?? doc, viewH, LANE) : null
   const speakers = doc?.tracks.filter((x) => x.kind === 'voice').length ?? 0
   const fromV = versions.find((v) => v.id === doc?.fromVersion)?.number ?? latest?.number
 

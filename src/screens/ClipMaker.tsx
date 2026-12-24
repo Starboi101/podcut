@@ -11,6 +11,7 @@ import { usePlayer } from '../lib/usePlayer'
 import type { Line } from '../lib/types'
 import { fmt, haptic, readJSON } from '../lib/util'
 import { useBack } from '../lib/back'
+import { useWide } from '../lib/wide'
 import Missing from './Missing'
 
 const MIN = 5
@@ -28,6 +29,7 @@ export default function ClipMaker() {
   const plan = usePlan()
   const mark = plan.plan !== 'creator' // Free clips carry a small Audilio mark
   const { id } = useParams()
+  const wide = useWide()
   const d = useData()
   const back = useBack()
   const [toast, flash] = useToast()
@@ -169,7 +171,7 @@ export default function ClipMaker() {
   const fileName = () => `${show.name} - ${ep.title}`.replace(/[^\w ·-]/g, '').slice(0, 60) + (render.blob?.type.includes('mp4') ? '.mp4' : '.webm')
   const th = THEMES.find((x) => x.id === look.theme)!
   const lookName = [fmtDef.label, STYLES.find((x) => x.id === look.style)!.label, th.label, FONTS.find((x) => x.id === look.font)!.label].join(' · ')
-  const previewMax = { w: 340, h: Math.min(360, Math.round(window.innerHeight * 0.42)) }
+  const previewMax = wide ? { w: 380, h: Math.min(560, Math.round(window.innerHeight * 0.62)) } : { w: 340, h: Math.min(360, Math.round(window.innerHeight * 0.42)) }
   const scale = Math.min(previewMax.w / fmtDef.w, previewMax.h / fmtDef.h)
 
   return (
@@ -253,7 +255,7 @@ export default function ClipMaker() {
 
         {step === 'look' && (
           <>
-            <main className="scroll" style={{ paddingBottom: 110 }}>
+            <main className="scroll clip-look" style={{ paddingBottom: 110 }}>
             <div className="rise" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '6px 16px 0' }}>
               <div style={{ height: previewMax.h, display: 'flex', alignItems: 'center' }}>
                 <canvas
