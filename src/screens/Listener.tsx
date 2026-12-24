@@ -62,7 +62,7 @@ export default function Listener() {
     setLastHeard(ver.number)
   }
   const prevVer = versions.find((v) => v.number === ver.number - 1)
-  const mine = d.notes.filter((n) => n.versionId === ver.id && !n.authorIsOwner && n.author === listenerName.get())
+  const mine = d.notes.filter((n) => n.versionId === ver.id && !n.replyTo && !n.authorIsOwner && n.author === listenerName.get())
 
   const startNote = (at: number, quote: string) => {
     haptic()

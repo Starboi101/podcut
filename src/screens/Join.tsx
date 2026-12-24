@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Constellation } from '../components/TabBar'
 import { getAccount, signInWithPassword, useAccount } from '../lib/cloud'
+import { ForgotPassword } from '../components/ForgotPassword'
 import { wordsOf } from '../lib/kinds'
 import { myName } from '../lib/store'
 import * as T from '../lib/teams'
@@ -119,6 +120,7 @@ export default function Join() {
                   <button className="pill sm" disabled={busy || !email.includes('@') || pw.length < 6}>
                     {busy ? <span className="spinner" /> : 'Join'}
                   </button>
+                  <ForgotPassword email={email} className="forgot-link" noteClass="muted" errClass="join-err" />
                 </form>
               )}
               {err && <p className="join-err">{err}</p>}

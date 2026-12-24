@@ -8,13 +8,14 @@ import { LostTakes } from '../components/LostTakes'
 import { ShareSheet } from '../components/ShareSheet'
 import { Sheet } from '../components/Sheet'
 import { useToast } from '../components/Toast'
+import { MoreButton, WordsSheet } from '../components/NoteThread'
 import { Wave } from '../components/Wave'
 import { startRecording, type Recording } from '../lib/audio'
 import { deleteTake } from '../lib/takes'
 import { wordsOf } from '../lib/kinds'
-import { addNoteToIdea, markIdeaNotesSeen, useUnseenIdeaNotes, audioRoom, audioUrl, deleteIdea, getAudio, ideaAuthor, myName, putAudio, saveEpisode, saveIdea, useData } from '../lib/store'
+import { changeIdeaNote, ideaNoteRights, addNoteToIdea, markIdeaNotesSeen, useUnseenIdeaNotes, audioRoom, audioUrl, deleteIdea, getAudio, ideaAuthor, myName, putAudio, saveEpisode, saveIdea, useData } from '../lib/store'
 import { canEdit as roleCanEdit, canNote as roleCanNote, useRole } from '../lib/teams'
-import type { Idea } from '../lib/types'
+import type { Idea, IdeaNote } from '../lib/types'
 import { usePlayer } from '../lib/usePlayer'
 import { boardUrl, fmt, haptic, initials, plural, uid, when } from '../lib/util'
 import Missing from './Missing'
@@ -50,10 +51,20 @@ export default function Ideas() {
     return () => clearTimeout(t)
   }, [openNotes, unseen.size]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const k = params.get('notes')
+    const k = params.get('notes') ?? params.get('idea')
     if (k) setTimeout(() => document.getElementById(`idea-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 200)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [draft, setDraft] = useState('')
+  // The note being changed. It stays set while the sheet slides away.
+  const [noteEdit, setNoteEdit] = useState<{ idea: Idea; note: IdeaNote; open: boolean } | null>(null)
+  const changeNote = (text: string | null) => {
+    if (!noteEdit) return
+    setNoteEdit({ ...noteEdit, open: false })
+    changeIdeaNote(noteEdit.idea.id, noteEdit.note.id, text).then(
+      () => flash(text === null ? 'Note deleted' : 'Note changed'),
+      () => flash('That didn’t save. Check your connection and try again.'),
+    )
+  }
   const [editing, setEditing] = useState<Idea | null>(null)
   const [share, setShare] = useState<null | 'board' | string>(null)
 
@@ -181,7 +192,7 @@ export default function Ideas() {
   return (
     <div ref={frameRef} className="frame">
       <Ghost kind="library" />
-      <div className={'page' + (editing || share ? ' dimmed' : '')}>
+      <div className={'page' + (editing || share || noteEdit?.open ? ' dimmed' : '')}>
         <header className="top">
           <EpisodeTop
             ep={ep}
@@ -282,12 +293,16 @@ export default function Ideas() {
                   <div className="rise" style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 2 }}>
                     {it.notes.map((n) => (
                       <div key={n.id} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '8px 10px', borderRadius: 12, background: justNew.has(n.id) ? 'var(--accent-soft)' : '#E9E7E1' }}>
-                        <span style={{ fontSize: 11.5, fontWeight: 600 }}>
-                          {ideaAuthor(it, n)}
-                          {justNew.has(n.id) && <span style={{ color: 'var(--accent)', marginLeft: 6 }}>new</span>}
+                        <span className="row between">
+                          <span style={{ fontSize: 11.5, fontWeight: 600 }}>
+                            {ideaAuthor(it, n)}
+                            {justNew.has(n.id) && <span style={{ color: 'var(--accent)', marginLeft: 6 }}>new</span>}
+                          </span>
+                          {canNote && ideaNoteRights(it, n).remove && <MoreButton label={ideaNoteRights(it, n).edit ? 'Edit or delete this note' : 'Delete this note'} onClick={() => setNoteEdit({ idea: it, note: n, open: true })} />}
                         </span>
                         <span className="mono" style={{ fontSize: 13 }}>
                           {n.text}
+                          {n.editedAt && <span className="note-edited"> edited</span>}
                         </span>
                       </div>
                     ))}
@@ -352,6 +367,16 @@ export default function Ideas() {
           await deleteIdea(it)
           setEditing(null)
         }}
+      />
+
+      <WordsSheet
+        open={!!noteEdit?.open}
+        title={noteEdit && !ideaNoteRights(noteEdit.idea, noteEdit.note).edit ? `Note from ${ideaAuthor(noteEdit.idea, noteEdit.note)}` : 'Your note'}
+        text={noteEdit?.note.text ?? ''}
+        canEdit={!!noteEdit && ideaNoteRights(noteEdit.idea, noteEdit.note).edit}
+        onClose={() => noteEdit && setNoteEdit({ ...noteEdit, open: false })}
+        onSave={(text) => changeNote(text)}
+        onDelete={() => changeNote(null)}
       />
 
       <ShareSheet

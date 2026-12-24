@@ -4329,3 +4329,77 @@ html.still .pr-rec {
 /* Unsaved recordings offered back in the Library. */
 .lost-takes { display: flex; flex-direction: column; gap: 10px; margin: 0 16px; }
 .lost-takes:empty { display: none; }
+
+/* ---- Notes: replies and the "…" button ------------------------------------- */
+
+.note-text {
+  font-size: 13.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.note-edited {
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 12px;
+  color: var(--muted);
+}
+/* 44px to tap, without making the row it sits in any taller. */
+.note-more {
+  width: 44px;
+  height: 44px;
+  margin: -13px -12px -13px 0;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+.note-replies {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 4px 0 2px;
+  padding-left: 12px;
+  border-left: 2px solid #dcd9d1;
+}
+.note-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.note-reply-btn {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 17px;
+  background: #e4e2dc;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ---- Search results from inside the work ----------------------------------- */
+
+.found-hit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+}
+.found-text {
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.found-text mark {
+  background: var(--accent-soft);
+  color: inherit;
+  font-weight: 600;
+  border-radius: 4px;
+  padding: 1px 2px;
+  margin: 0 -2px;
+}
+
+.forgot-link {
+  height: 44px;
+  font-size: 14px;
+  color: var(--muted);
+}

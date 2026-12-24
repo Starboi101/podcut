@@ -13,6 +13,7 @@ import Plans from './screens/Plans'
 import { UpgradeSheet } from './components/UpgradeSheet'
 import { FirstRun } from './screens/Onboarding'
 import NotesInbox from './screens/NotesInbox'
+import ResetPassword from './screens/ResetPassword'
 import RoughCut from './screens/RoughCut'
 import Settings from './screens/Settings'
 import Teams from './screens/Teams'
@@ -38,6 +39,7 @@ export default function App() {
         <Route path="/l/:slug" element={<Listener />} />
         <Route path="/i/:slug" element={<BoardListener />} />
         <Route path="/join/:token" element={<Join />} />
+        <Route path="/reset" element={<ResetPassword />} />
         <Route path="*" element={<Missing text="Nothing here." />} />
       </Routes>
       <UpgradeSheet />

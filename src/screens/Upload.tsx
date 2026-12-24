@@ -6,7 +6,7 @@ import { LostTakes } from '../components/LostTakes'
 import { RecordCut } from '../components/RecordCut'
 import { analyse } from '../lib/audio'
 import { place } from '../lib/match'
-import { audioRoom, putAudio, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
+import { audioRoom, openNotesOn, putAudio, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
 import { parseTranscript } from '../lib/transcript'
 import { canTranscribe, transcribeVersion, useTranscribeJob } from '../lib/transcribe'
 import type { Line, Version } from '../lib/types'
@@ -59,7 +59,7 @@ export default function Upload() {
   const [kept, setKept] = useState<Record<string, 'resolve' | 'keep'>>({})
   const input = useRef<HTMLInputElement>(null)
 
-  const openNotes = useMemo(() => (made ? d.notes.filter((n) => n.episodeId === id && !n.done && n.versionId !== made.id) : []), [d.notes, made, id])
+  const openNotes = useMemo(() => (made && id ? openNotesOn(id, d).filter((n) => !n.deleted && n.versionId !== made.id) : []), [d, made, id])
 
   // Picking up a recording that was never saved.
   const lost = params.get('take')
@@ -137,7 +137,7 @@ export default function Upload() {
       setTxId(undefined)
     }
     setProgress({ label: 'Done', pct: 100 })
-    const hasOpen = d.notes.some((n) => n.episodeId === ep.id && !n.done)
+    const hasOpen = openNotesOn(ep.id, d).some((n) => !n.deleted)
     setTimeout(() => setStep(hasOpen ? 'match' : 'done'), 450)
     if (!hasOpen) await goLive(v)
   }
