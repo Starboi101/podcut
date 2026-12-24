@@ -13,6 +13,24 @@ const KEY = import.meta.env.VITE_SUPABASE_KEY || 'sb_publishable_oorothVfs_A1UEX
 export const fnUrl = (name: string) => (URL ? `${URL}/functions/v1/${name}` : '')
 export const publicKey = KEY
 
+// What the emailed link brought back. It arrives after the #, where the app keeps
+// its own addresses, so it's taken out before the app (or the sign-in below) reads the address.
+export type ResetLink = { access: string; refresh: string } | 'expired'
+let resetLink: ResetLink | null = null
+export const getResetLink = () => resetLink
+export const clearResetLink = () => (resetLink = null)
+
+;(function takeResetLink() {
+  const h = window.location.hash
+  if (!/^#(access_token|error|error_code|error_description)=/.test(h)) return
+  const p = new URLSearchParams(h.slice(1))
+  const access = p.get('access_token')
+  const refresh = p.get('refresh_token')
+  if (access && (p.get('type') !== 'recovery' || !refresh)) return
+  resetLink = access ? { access, refresh: refresh! } : 'expired'
+  window.history.replaceState(null, '', window.location.pathname + window.location.search + '#/reset')
+})()
+
 export const sb = URL && KEY ? createClient(URL, KEY, { auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true } }) : null
 
 // Tester limits, also enforced by Supabase (bucket size limit + upload policy).
@@ -23,6 +41,7 @@ export interface Row {
   id: string
   coll: Coll
   data: Record<string, unknown>
+  owner?: string // whose record it is online (only on rows that were fetched)
 }
 
 // ---- Account state, for screens ----------------------------------------------
@@ -81,10 +100,45 @@ function friendly(e: { message: string }) {
   if (/password should be at least/i.test(m)) return new Error('Use at least 6 characters for the password.')
   if (/already registered/i.test(m)) return new Error('That email has an account already. Check the password.')
   if (/email not confirmed/i.test(m)) return new Error('This email still needs confirming. Look for the email from Supabase.')
+  if (/should be different/i.test(m)) return new Error('That’s the password you already have. Choose a new one, or just sign in with it.')
+  if (/not authorized/i.test(m)) return new Error('We can’t send emails to that address yet. Ask the person who gave you Audilio for help.')
+  if (/email rate limit/i.test(m)) return new Error('Too many emails have gone out. Try again in an hour.')
+  if (/for security purposes/i.test(m)) return new Error('We just sent one. Wait a minute before asking again.')
   if (/rate limit|too many/i.test(m)) return new Error('Too many tries. Wait a minute and try again.')
   if (/fetch|network/i.test(m)) return new Error('No connection. Try again when you’re online.')
   return new Error(m)
 }
+
+// ---- Forgotten password ----------------------------------------------------------
+
+// Uses a client of its own, for two reasons. The link in the email has to work in
+// whichever browser it opens in, which the app's own sign-in (tied to the browser
+// that asked) doesn't allow. And opening a link must never sign this device in to
+// another account, because that swaps out the work kept on it.
+const resetClient = () =>
+  createClient(URL, KEY, { auth: { flowType: 'implicit', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'podcut-reset' } })
+
+/** Emails a link for choosing a new password. Says nothing about whether the account exists. */
+export async function sendPasswordReset(email: string) {
+  if (!sb) throw new Error('Online storage is not set up')
+  const { error } = await resetClient().auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo: window.location.origin + window.location.pathname })
+  if (error) throw friendly(error)
+}
+
+/** Checks the link and returns whose password it changes, and the way to change it. */
+export async function openResetLink(link: { access: string; refresh: string }) {
+  const c = resetClient()
+  const { data, error } = await c.auth.setSession({ access_token: link.access, refresh_token: link.refresh })
+  if (error) throw /fetch|network/i.test(error.message) ? friendly(error) : new LinkExpired()
+  return {
+    email: data.user?.email ?? '',
+    change: async (password: string) => {
+      const r = await c.auth.updateUser({ password })
+      if (r.error) throw friendly(r.error)
+    },
+  }
+}
+export class LinkExpired extends Error {}
 
 export async function signOut() {
   await sb?.auth.signOut()
@@ -94,8 +148,11 @@ export async function signOut() {
 
 const episodeOf = (coll: Coll, d: Record<string, unknown>) => (coll === 'episodes' ? (d.id as string) : ((d.episodeId as string | undefined) ?? null))
 
-export async function pushRows(rows: Row[]) {
-  if (!sb || !rows.length) return
+/** Sends these up. Returns the ids the database refused, so one bad record never
+ *  holds back the rest; anything else that goes wrong (offline) throws. */
+export async function pushRows(rows: Row[]): Promise<string[]> {
+  const refused: string[] = []
+  if (!sb || !rows.length) return refused
   const body = rows.map((r) => ({
     id: r.id,
     coll: r.coll,
@@ -114,17 +171,23 @@ export async function pushRows(rows: Row[]) {
       const chunk = part.slice(i, i + 200)
       const { error } = await sb.from('records').upsert(chunk)
       if (!error) continue
-      if (!denied(error)) throw error
+      if (!denied(error) && !invalid(error)) throw error
       // Something in here isn't ours to change (a shared piece you can only
-      // comment on): send the rest one by one and let those go.
+      // comment on), or the database won't take it: send the rest one by one.
       for (const one of chunk) {
         const r = await sb.from('records').upsert(one)
-        if (r.error && !denied(r.error)) throw r.error
+        if (!r.error || denied(r.error)) continue
+        if (!invalid(r.error)) throw r.error
+        refused.push(one.id)
       }
     }
+  return refused
 }
 
 const denied = (e: { code?: string; message: string }) => e.code === '42501' || /row-level security/i.test(e.message)
+
+// Postgres refusing the record itself (a rule it breaks, a bad value), rather than a hiccup.
+const invalid = (e: { code?: string }) => /^(22|23)\w{3}$/.test(e.code ?? '')
 
 export async function deleteRows(ids: string[]) {
   if (!sb || !ids.length) return
@@ -136,7 +199,7 @@ export async function pullRows(): Promise<Row[]> {
   if (!sb) return []
   const out: Row[] = []
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await sb.from('records').select('id, coll, data').range(from, from + 999)
+    const { data, error } = await sb.from('records').select('id, coll, data, owner').range(from, from + 999)
     if (error) throw error
     out.push(...(data as Row[]))
     if (!data || data.length < 1000) break
@@ -154,9 +217,9 @@ export interface Shared {
   ideas: Record<string, unknown>[]
 }
 
-export async function fetchShared(slug: string): Promise<Shared | null> {
+export async function fetchShared(slug: string, ideaId?: string | null): Promise<Shared | null> {
   if (!sb) return null
-  const { data, error } = await sb.rpc('shared', { p_slug: slug })
+  const { data, error } = await sb.rpc('shared', { p_slug: slug, ...(ideaId ? { p_idea: ideaId } : {}) })
   if (error) throw error
   return (data as Shared | null) ?? null
 }
@@ -171,6 +234,13 @@ export async function addListenerNote(slug: string, note: Record<string, unknown
 export async function addTeamIdeaNote(ideaId: string, note: Record<string, unknown>) {
   if (!sb) throw new Error('offline')
   const { error } = await sb.rpc('add_team_idea_note', { p_idea: ideaId, p_note: note })
+  if (error) throw error
+}
+
+/** Change (or, with no text, delete) your own note on someone else's idea. */
+export async function changeTeamIdeaNote(ideaId: string, noteId: string, text: string | null) {
+  if (!sb) throw new Error('offline')
+  const { error } = await sb.rpc('change_team_idea_note', { p_idea: ideaId, p_note: noteId, p_text: text })
   if (error) throw error
 }
 

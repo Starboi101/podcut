@@ -4,13 +4,16 @@ import { Cover } from '../components/Cover'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
 import { NewMenu, type SheetName } from '../components/NewMenu'
 import { EditMark } from '../components/Marks'
+import { LostTakes } from '../components/LostTakes'
 import { MeDot } from '../components/MeDot'
 import { ShowSettings } from '../components/ShowSettings'
+import { FoundWords, Marked } from '../components/FoundWords'
 import { TabBar } from '../components/TabBar'
 import { useToast } from '../components/Toast'
 import { lower, wordsOf } from '../lib/kinds'
 import { clearDemo, demoShowIds, loadExample } from '../lib/sample'
-import { useData } from '../lib/store'
+import { ideaMatch, matches, queryWords, searchWords } from '../lib/search'
+import { openNotesOn, useData } from '../lib/store'
 import { ownerName, useTeams } from '../lib/teams'
 import type { Episode, Stage } from '../lib/types'
 import { usePlayer } from '../lib/usePlayer'
@@ -39,16 +42,15 @@ export default function Library() {
 
   const showById = (id: string) => d.shows.find((s) => s.id === id)
   const query = q.trim().toLowerCase()
-  const match = (title: string, sid: string) =>
-    (!showId || showId === sid) && (!query || title.toLowerCase().includes(query) || (showById(sid)?.name ?? '').toLowerCase().includes(query))
+  const words = useMemo(() => queryWords(query), [query])
+  const match = (title: string, sid: string) => (!showId || showId === sid) && (!query || matches(title, words) || matches(showById(sid)?.name ?? '', words))
+  const inFilter = (e: Episode) => filter === 'all' || (filter === 'shared' ? e.ownerId !== d.me.id : filter === 'ideas' ? e.stage === 'ideas' : e.stage !== 'ideas')
 
   const episodes = useMemo(
     () =>
       d.episodes
         .filter(
-          (e) =>
-            match(e.title, e.showId) &&
-            (filter === 'all' || (filter === 'shared' ? e.ownerId !== d.me.id : filter === 'ideas' ? e.stage === 'ideas' : e.stage !== 'ideas')),
+          (e) => match(e.title, e.showId) && inFilter(e),
         )
         .sort((a, b) => b.updatedAt - a.updatedAt),
     [d.episodes, d.shows, query, showId, filter], // eslint-disable-line react-hooks/exhaustive-deps
@@ -58,10 +60,15 @@ export default function Library() {
       filter === 'cuts' || filter === 'shared'
         ? []
         : d.ideas
-            .filter((i) => match(i.title, i.showId))
+            .filter((i) => match(i.title, i.showId) || (query && (!showId || showId === i.showId) && ideaMatch(i, words) !== null))
             .sort((a, b) => b.createdAt - a.createdAt)
-            .slice(0, 6),
+            .slice(0, query ? 30 : 6),
     [d.ideas, d.shows, query, showId, filter], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+  // Words said in a cut or written in a note.
+  const found = useMemo(
+    () => searchWords(d, query, (e) => (!showId || e.showId === showId) && inFilter(e)),
+    [d, query, showId, filter], // eslint-disable-line react-hooks/exhaustive-deps
   )
   const playingIdea = d.ideas.find((i) => i.id === playingId)
   const player = usePlayer(playingIdea?.audioKey, playingIdea?.duration)
@@ -80,7 +87,7 @@ export default function Library() {
       const n = d.ideas.filter((i) => i.episodeId === e.id).length
       return `${plural(n, 'idea')} · ${when(e.updatedAt)}`
     }
-    const open = d.notes.filter((n) => n.episodeId === e.id && !n.done).length
+    const open = openNotesOn(e.id, d).length
     return `v${Math.max(...vs.map((v) => v.number))} · ${plural(open, 'note')} · ${when(e.updatedAt)}`
   }
   const epHref = (e: Episode) => `/e/${e.id}/${e.stage}`
@@ -157,6 +164,9 @@ export default function Library() {
         </header>
 
         <main className="scroll" style={{ padding: '8px 0 120px', display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <div className="lost-takes">
+            <LostTakes flash={flash} />
+          </div>
           {firstRun && (
             <section style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '8px 20px' }}>
               <h2 className="serif rise" style={{ margin: 0, fontSize: 24, lineHeight: 1.2 }}>
@@ -361,7 +371,7 @@ export default function Library() {
           {ideas.length > 0 && (
             <section className="section" key={'i' + nonce}>
               <h2 className="eyebrow" style={{ padding: '0 4px' }}>
-                Recent ideas · {ideas.length}
+                {query ? 'Ideas' : 'Recent ideas'} · {ideas.length}
               </h2>
               {ideas.map((it, i) => {
                 const isPlaying = playingId === it.id && player.playing
@@ -388,11 +398,12 @@ export default function Library() {
                           <Icon name="text" size={16} />
                         </span>
                       )}
-                      <Link to={`/e/${it.episodeId}/ideas`} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <Link to={`/e/${it.episodeId}/ideas${query ? `?idea=${it.id}` : ''}`} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
                         <span style={{ fontSize: 14, fontWeight: 600 }}>{it.title}</span>
                         <span className="mono muted" style={{ fontSize: 12 }}>
                           {it.kind === 'memo' ? `VOICE MEMO · ${fmt(it.duration)}` : 'NOTE'} · {ep?.title ?? ''} · {when(it.createdAt)}
                         </span>
+                        {query && ideaMatch(it, words) !== null && <Marked text={ideaMatch(it, words)!} words={words} />}
                       </Link>
                     </div>
                     {playingId === it.id && (
@@ -406,7 +417,9 @@ export default function Library() {
             </section>
           )}
 
-          {!firstRun && d.ready && episodes.length === 0 && ideas.length === 0 && <p className="empty">Nothing matches that yet.</p>}
+          <FoundWords key={'f' + query + showId + filter} found={found} words={words} />
+
+          {!firstRun && d.ready && episodes.length === 0 && ideas.length === 0 && !found.lines.length && !found.notes.length && <p className="empty">Nothing matches that yet.</p>}
           {!firstRun && !hasDemo && (
             <button className="pill soft" style={{ margin: '8px 16px 0' }} onClick={tryExample} disabled={busy}>
               {busy ? <span className="spinner" /> : null}

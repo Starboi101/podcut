@@ -17,7 +17,7 @@ export default function BoardListener() {
   const { slug } = useParams()
   const [params] = useSearchParams()
   const focus = params.get('idea')
-  const d = useShared(slug ?? undefined)
+  const d = useShared(slug ?? undefined, focus)
   const nav = useNavigate()
   const [toast, flash] = useToast()
   const ep = d.episodes.find((e) => e.shareSlug === slug)

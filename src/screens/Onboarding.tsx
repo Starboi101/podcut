@@ -7,6 +7,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { PRICES, setTestPlan } from '../lib/plans'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { signInWithPassword, useAccount } from '../lib/cloud'
+import { ForgotPassword } from '../components/ForgotPassword'
 import { readJSON } from '../lib/util'
 import '../onboarding.css'
 
@@ -60,11 +61,14 @@ function finish() {
   setOpen(false)
 }
 
+/** For people who arrived by a link that already signed them in. */
+export const skipOnboarding = finish
+
 /** Mounted once in App. Stays out of the way on share links. */
 export function FirstRun() {
   const isOpen = useOpen()
   const { pathname } = useLocation()
-  if (!isOpen || /^\/(l|i|join)\//.test(pathname)) return null
+  if (!isOpen || /^\/((l|i|join)\/|reset$)/.test(pathname)) return null
   return <Onboarding />
 }
 
@@ -311,6 +315,7 @@ function Onboarding() {
                   <button className={'ob-btn ob-tap ob-rise d4 ' + (ok ? 'ob-orange' : 'ob-off')} disabled={!ok || busy} onClick={() => void send()}>
                     {busy ? 'One moment…' : signin ? 'Sign in' : 'Continue'}
                   </button>
+                  <ForgotPassword email={email} className="ob-link ob-tap" noteClass="ob-note" errClass="ob-note err" />
                   <p className="ob-fine ob-mono">New here? This makes your account. 50 MB of online space while Audilio is in testing.</p>
                 </>
               ) : (

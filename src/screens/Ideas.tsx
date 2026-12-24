@@ -4,15 +4,18 @@ import { useEdgeBack } from '../lib/gestures'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { EpisodeTitle, EpisodeTop } from '../components/EpisodeHeader'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
+import { LostTakes } from '../components/LostTakes'
 import { ShareSheet } from '../components/ShareSheet'
 import { Sheet } from '../components/Sheet'
 import { useToast } from '../components/Toast'
+import { MoreButton, WordsSheet } from '../components/NoteThread'
 import { Wave } from '../components/Wave'
 import { startRecording, type Recording } from '../lib/audio'
+import { deleteTake } from '../lib/takes'
 import { wordsOf } from '../lib/kinds'
-import { addNoteToIdea, markIdeaNotesSeen, useUnseenIdeaNotes, audioRoom, audioUrl, deleteIdea, getAudio, ideaAuthor, myName, putAudio, saveEpisode, saveIdea, useData } from '../lib/store'
+import { changeIdeaNote, ideaNoteRights, addNoteToIdea, markIdeaNotesSeen, useUnseenIdeaNotes, audioRoom, audioUrl, deleteIdea, getAudio, ideaAuthor, myName, putAudio, saveEpisode, saveIdea, useData } from '../lib/store'
 import { canEdit as roleCanEdit, canNote as roleCanNote, useRole } from '../lib/teams'
-import type { Idea } from '../lib/types'
+import type { Idea, IdeaNote } from '../lib/types'
 import { usePlayer } from '../lib/usePlayer'
 import { boardUrl, fmt, haptic, initials, plural, uid, when } from '../lib/util'
 import Missing from './Missing'
@@ -48,10 +51,20 @@ export default function Ideas() {
     return () => clearTimeout(t)
   }, [openNotes, unseen.size]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const k = params.get('notes')
+    const k = params.get('notes') ?? params.get('idea')
     if (k) setTimeout(() => document.getElementById(`idea-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 200)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [draft, setDraft] = useState('')
+  // The note being changed. It stays set while the sheet slides away.
+  const [noteEdit, setNoteEdit] = useState<{ idea: Idea; note: IdeaNote; open: boolean } | null>(null)
+  const changeNote = (text: string | null) => {
+    if (!noteEdit) return
+    setNoteEdit({ ...noteEdit, open: false })
+    changeIdeaNote(noteEdit.idea.id, noteEdit.note.id, text).then(
+      () => flash(text === null ? 'Note deleted' : 'Note changed'),
+      () => flash('That didn’t save. Check your connection and try again.'),
+    )
+  }
   const [editing, setEditing] = useState<Idea | null>(null)
   const [share, setShare] = useState<null | 'board' | string>(null)
 
@@ -83,7 +96,7 @@ export default function Ideas() {
       if (full) return flash(full)
       try {
         player.pause()
-        rec.current = await startRecording()
+        rec.current = await startRecording({ kind: 'idea', episodeId: ep.id })
         setRecStart(Date.now())
         setNow(Date.now())
         setRecording(true)
@@ -96,7 +109,10 @@ export default function Ideas() {
     rec.current = null
     setRecording(false)
     const out = await r.stop()
-    if (out.duration < 0.8) return flash('Too short to keep. Hold on a little longer.')
+    if (out.duration < 0.8) {
+      void deleteTake(r.takeId)
+      return flash('Too short to keep. Hold on a little longer.')
+    }
     const n = ideas.filter((i) => i.kind === 'memo').length + 1
     const idea: Idea = {
       id: uid(),
@@ -116,6 +132,7 @@ export default function Ideas() {
       createdAt: Date.now(),
     }
     await saveIdea(idea)
+    void deleteTake(r.takeId)
     setEditing(idea)
   }
 
@@ -175,7 +192,7 @@ export default function Ideas() {
   return (
     <div ref={frameRef} className="frame">
       <Ghost kind="library" />
-      <div className={'page' + (editing || share ? ' dimmed' : '')}>
+      <div className={'page' + (editing || share || noteEdit?.open ? ' dimmed' : '')}>
         <header className="top">
           <EpisodeTop
             ep={ep}
@@ -194,6 +211,7 @@ export default function Ideas() {
         </header>
 
         <main className="scroll" style={{ padding: '8px 16px 150px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <LostTakes episodeId={ep.id} flash={flash} />
           {ideas.length === 0 && (
             <p className="empty">
               Nothing here yet. Tap <b>Record</b> to talk an idea through, or <b>Write</b> to jot one down.
@@ -275,12 +293,16 @@ export default function Ideas() {
                   <div className="rise" style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 2 }}>
                     {it.notes.map((n) => (
                       <div key={n.id} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '8px 10px', borderRadius: 12, background: justNew.has(n.id) ? 'var(--accent-soft)' : '#E9E7E1' }}>
-                        <span style={{ fontSize: 12, fontWeight: 600 }}>
-                          {ideaAuthor(it, n)}
-                          {justNew.has(n.id) && <span style={{ color: 'var(--accent-ink)', marginLeft: 6 }}>new</span>}
+                        <span className="row between">
+                          <span style={{ fontSize: 12, fontWeight: 600 }}>
+                            {ideaAuthor(it, n)}
+                            {justNew.has(n.id) && <span style={{ color: 'var(--accent-ink)', marginLeft: 6 }}>new</span>}
+                          </span>
+                          {canNote && ideaNoteRights(it, n).remove && <MoreButton label={ideaNoteRights(it, n).edit ? 'Edit or delete this note' : 'Delete this note'} onClick={() => setNoteEdit({ idea: it, note: n, open: true })} />}
                         </span>
                         <span className="mono" style={{ fontSize: 13 }}>
                           {n.text}
+                          {n.editedAt && <span className="note-edited"> edited</span>}
                         </span>
                       </div>
                     ))}
@@ -319,7 +341,7 @@ export default function Ideas() {
                   <i key={i} style={{ flex: 1, height: `${Math.round(l * 100)}%`, minHeight: 3, borderRadius: 2, background: 'var(--peach)', transition: 'height .09s linear' }} />
                 ))}
               </div>
-              <button aria-label="Discard recording" onClick={() => { rec.current?.cancel(); rec.current = null; setRecording(false) }} style={{ color: '#B9B5AC', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <button aria-label="Discard recording" onClick={() => { rec.current?.discard(); rec.current = null; setRecording(false) }} style={{ color: '#B9B5AC', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="trash" size={16} />
               </button>
             </div>
@@ -345,6 +367,16 @@ export default function Ideas() {
           await deleteIdea(it)
           setEditing(null)
         }}
+      />
+
+      <WordsSheet
+        open={!!noteEdit?.open}
+        title={noteEdit && !ideaNoteRights(noteEdit.idea, noteEdit.note).edit ? `Note from ${ideaAuthor(noteEdit.idea, noteEdit.note)}` : 'Your note'}
+        text={noteEdit?.note.text ?? ''}
+        canEdit={!!noteEdit && ideaNoteRights(noteEdit.idea, noteEdit.note).edit}
+        onClose={() => noteEdit && setNoteEdit({ ...noteEdit, open: false })}
+        onSave={(text) => changeNote(text)}
+        onDelete={() => changeNote(null)}
       />
 
       <ShareSheet

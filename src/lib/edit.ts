@@ -2,8 +2,7 @@
 // audio: a clip is a window (srcIn..srcOut) onto a source file, placed on the
 // timeline at `at`. Playback and export mix those windows with Web Audio.
 
-import { get, set } from 'idb-keyval'
-import { createStore } from 'idb-keyval'
+import { createStore, del, get, set } from 'idb-keyval'
 import { getAudio } from './store'
 import type { Line, Version } from './types'
 import { uid } from './util'
@@ -47,6 +46,7 @@ export interface EditDoc {
   tracks: Track[]
   clips: Clip[]
   updatedAt: number
+  savedAt?: number // when it was last saved as a version
   // The whole edit fades up at the start and away at the end (seconds).
   fadeIn?: number
   fadeOut?: number
@@ -213,6 +213,7 @@ export const loadDoc = async (episodeId: string) => {
   return d ? normalize(d) : d
 }
 export const saveDoc = (d: EditDoc) => set(d.episodeId, d, edits)
+export const deleteDoc = (episodeId: string) => del(episodeId, edits)
 
 // ---- Edits (each returns a new doc, so undo is just keeping the old one) --------
 

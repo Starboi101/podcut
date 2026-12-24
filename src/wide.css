@@ -218,7 +218,9 @@
 
   /* ---- Lists in columns --------------------------------------------------- */
 
-  /* Library: the work on the left, recent ideas down the right. */
+  /* Library: the work on the left, recent ideas down the right.
+     A search that also finds words inside cuts and notes stacks them all,
+     the full width. */
   [data-screen='library'] .page > .scroll {
     display: grid !important;
     grid-template-columns: minmax(0, 1fr) 340px;
@@ -229,11 +231,22 @@
     grid-column: 1 / -1;
     min-width: 0;
   }
-  [data-screen='library'] .scroll > .section:has(~ .section) {
+  [data-screen='library'] .scroll > .section:not(.found):has(~ .section:not(.found)) {
     grid-column: 1;
   }
-  [data-screen='library'] .page > .scroll > .section ~ .section {
+  [data-screen='library'] .page > .scroll > .section ~ .section:not(.found) {
     grid-column: 2;
+  }
+  [data-screen='library'] .page > .scroll:has(> .found) > .section {
+    grid-column: 1 / -1 !important;
+  }
+  [data-screen='library'] .scroll:has(> .found) > .section:has(> .card) {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    align-items: start;
+  }
+  [data-screen='library'] .scroll:has(> .found) > .section > h2 {
+    grid-column: 1 / -1;
   }
   [data-screen='library'] .section > .list {
     display: grid;
