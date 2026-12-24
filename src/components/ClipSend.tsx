@@ -238,14 +238,14 @@ export function ClipSend({
         <span className="row between">
           <span>Caption</span>
           {d.limit > 0 && (
-            <span className={'mono' + (caption.length >= d.limit ? ' over' : '')} style={{ fontSize: 10.5 }}>
+            <span className={'mono' + (caption.length >= d.limit ? ' over' : '')} style={{ fontSize: 12 }}>
               {caption.length}/{d.limit}
             </span>
           )}
         </span>
         <textarea className="input" rows={3} value={post} onChange={(ev) => setPost(ev.target.value)} />
         {d.tag && (
-          <span className="mono muted" style={{ fontSize: 10.5 }}>
+          <span className="mono muted" style={{ fontSize: 12 }}>
             + {d.tag}
           </span>
         )}

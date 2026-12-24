@@ -42,7 +42,7 @@ export function Ghost({ kind, title }: { kind: GhostKind; title?: string }) {
         {kind === 'edit' &&
           TRACKS.map((t, i) => (
             <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span className="mono" style={{ width: 52, fontSize: 10, color: '#8A867D' }}>{t.name}</span>
+              <span className="mono" style={{ width: 52, fontSize: 11.5, color: '#8A867D' }}>{t.name}</span>
               <span style={{ position: 'relative', flex: 1, height: 52, borderRadius: 12, background: '#1E1E1C' }}>
                 {LANES[i]!.map(([at, w], k) => (
                   <span key={k} style={{ position: 'absolute', top: 4, bottom: 4, left: `${at}%`, width: `${w}%`, borderRadius: 9, background: t.soft, borderLeft: `3px solid ${t.color}` }} />

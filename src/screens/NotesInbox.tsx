@@ -78,11 +78,11 @@ export default function NotesInbox() {
                     {[...w.who].join(', ')} suggested {plural(w.n, 'change')}
                     {w.fresh > 0 && <span className="new-note-chip">new</span>}
                   </span>
-                  <span className="muted" style={{ fontSize: 11.5 }}>
+                  <span className="muted" style={{ fontSize: 12 }}>
                     {w.title}
                   </span>
                 </span>
-                <span style={{ color: 'var(--accent)', fontSize: 13, fontWeight: 600, flexShrink: 0 }}>Hear them</span>
+                <span style={{ color: 'var(--accent-ink)', fontSize: 13, fontWeight: 600, flexShrink: 0 }}>Hear them</span>
               </Link>
             ))}
           {notes.map((n, k) => {
@@ -95,11 +95,11 @@ export default function NotesInbox() {
                     {authorLabel(n, d)}
                     {fresh.has(n.id) && <span className="new-note-chip">new</span>}
                   </span>
-                  <span className="mono muted" style={{ fontSize: 10.5 }}>
+                  <span className="mono muted" style={{ fontSize: 12 }}>
                     v{v?.number} · {when(n.createdAt)}
                   </span>
                 </div>
-                <span className="muted" style={{ fontSize: 11.5 }}>
+                <span className="muted" style={{ fontSize: 12 }}>
                   {ep?.title}
                 </span>
                 {n.quote && (
@@ -111,7 +111,7 @@ export default function NotesInbox() {
                   {n.text}
                 </div>
                 <div className="row between">
-                  <Link to={`/e/${n.episodeId}/cut?note=${n.id}`} onClick={() => markNotesSeen([n.id])} style={{ minHeight: 36, display: 'flex', alignItems: 'center', color: 'var(--accent)', fontSize: 13, fontWeight: 600 }}>
+                  <Link to={`/e/${n.episodeId}/cut?note=${n.id}`} onClick={() => markNotesSeen([n.id])} style={{ minHeight: 36, display: 'flex', alignItems: 'center', color: 'var(--accent-ink)', fontSize: 13, fontWeight: 600 }}>
                     Open the cut at {fmt(n.at)}
                   </Link>
                   <button

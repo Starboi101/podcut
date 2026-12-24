@@ -193,7 +193,7 @@ export function SuggestMode({ ep, ver, onDone, onPreview, flash }: { ep: Episode
     <>
       <main className="scroll" style={{ padding: '8px 12px 190px' }}>
         <div className="row between tbar sg-tbar">
-          <span className="mono" style={{ fontSize: 11, color: 'var(--accent)' }}>
+          <span className="mono" style={{ fontSize: 12, color: 'var(--accent-ink)' }}>
             SUGGESTING · CUT UNCHANGED
           </span>
           <span className="row" style={{ gap: 6 }}>
@@ -223,7 +223,7 @@ export function SuggestMode({ ep, ver, onDone, onPreview, flash }: { ep: Episode
               const mine = words.map((w, k) => ({ w, k })).filter((x) => x.w.line === li)
               return (
                 <div key={li}>
-                  <div className="mono muted" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.04em' }}>
+                  <div className="mono muted" style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.04em' }}>
                     {l.speaker} <span style={{ fontWeight: 400 }}>{fmt(l.start)}</span>
                   </div>
                   <div className="sg-words">
@@ -259,13 +259,13 @@ export function SuggestMode({ ep, ver, onDone, onPreview, flash }: { ep: Episode
                     </button>
                   )}
                   <button className={'sg-part' + (moving === o.i ? ' on' : '')} onClick={() => (haptic(), setMoving(moving === o.i ? null : o.i))}>
-                    <span className="mono muted" style={{ fontSize: 11, width: 36, flexShrink: 0 }}>
+                    <span className="mono muted" style={{ fontSize: 12, width: 36, flexShrink: 0 }}>
                       {fmt(o.p.start)}
                     </span>
                     <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, textAlign: 'left' }}>
                       <span style={{ fontSize: 12, fontWeight: 600 }}>
                         {o.p.speaker || 'Voice'}
-                        {moved && <span style={{ color: 'var(--accent)' }}> · moved</span>}
+                        {moved && <span style={{ color: 'var(--accent-ink)' }}> · moved</span>}
                       </span>
                       <span className="muted" style={{ fontSize: 13, lineHeight: 1.35 }}>
                         {short(o.p.text, 12)}
@@ -304,7 +304,7 @@ export function SuggestMode({ ep, ver, onDone, onPreview, flash }: { ep: Episode
             </button>
             <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
               <span style={{ fontSize: 13, fontWeight: 600 }}>{[cuts.length ? plural(cuts.length, 'cut') : '', moves.length ? plural(moves.length, 'move') : ''].filter(Boolean).join(' · ')}</span>
-              <span className="mono muted" style={{ fontSize: 11 }}>
+              <span className="mono muted" style={{ fontSize: 12 }}>
                 {pv.on === 'all' ? `${fmt(pv.t)} / ${fmt(segLength(segs))}` : shorter > 0.5 ? `${fmt(shorter)} shorter` : 'same length'}
               </span>
             </span>
@@ -328,8 +328,8 @@ export function SuggestMode({ ep, ver, onDone, onPreview, flash }: { ep: Episode
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {drafts.map((x) => (
             <div key={x.id} className="sg-card">
-              <div className="row between mono" style={{ fontSize: 11 }}>
-                <span style={{ color: 'var(--accent)' }}>{x.kind === 'cut' ? `CUT · ${fmt(x.start)}` : `MOVE · ${fmt(x.start)} TO ${x.to !== undefined && x.to >= ver.duration - 0.05 ? 'THE END' : fmt(x.to ?? 0)}`}</span>
+              <div className="row between mono" style={{ fontSize: 12 }}>
+                <span style={{ color: 'var(--accent-ink)' }}>{x.kind === 'cut' ? `CUT · ${fmt(x.start)}` : `MOVE · ${fmt(x.start)} TO ${x.to !== undefined && x.to >= ver.duration - 0.05 ? 'THE END' : fmt(x.to ?? 0)}`}</span>
                 <button className="muted" aria-label="Remove this change" onClick={() => setDrafts(drafts.filter((y) => y.id !== x.id))} style={{ minHeight: 28, minWidth: 28 }}>
                   <Icon name="close" size={13} />
                 </button>
@@ -467,8 +467,8 @@ export function SuggestionList({ ep, ver, latest, versions, canDecide, flash }: 
     const savedV = x.s.savedIn ? versions.find((v) => v.id === x.s.savedIn) : undefined
     return (
       <article key={x.s.id} className={'sg-card' + (fresh.has(x.s.id) && status === 'open' ? ' fresh' : '')} style={{ animation: `rc-rise .45s var(--spring) ${k * 50}ms both` }}>
-        <div className="row between mono" style={{ fontSize: 11 }}>
-          <span style={{ color: 'var(--accent)' }}>
+        <div className="row between mono" style={{ fontSize: 12 }}>
+          <span style={{ color: 'var(--accent-ink)' }}>
             {label}
             {fresh.has(x.s.id) && status === 'open' ? ' · NEW' : ''}
           </span>
@@ -548,7 +548,7 @@ export function SuggestionList({ ep, ver, latest, versions, canDecide, flash }: 
               <span>
                 <b>{who}</b> · {plural(list.length, 'change')}
               </span>
-              <button style={{ color: 'var(--accent)', fontWeight: 600, minHeight: 32 }} onClick={() => void decide(list.map((x) => x.s), 'accepted')}>
+              <button style={{ color: 'var(--accent-ink)', fontWeight: 600, minHeight: 32 }} onClick={() => void decide(list.map((x) => x.s), 'accepted')}>
                 Accept all
               </button>
             </div>
@@ -565,7 +565,7 @@ export function SuggestionList({ ep, ver, latest, versions, canDecide, flash }: 
         <div className="sg-bar dark rise">
           <span style={{ flex: 1, display: 'flex', flexDirection: 'column', paddingLeft: 10 }}>
             <span style={{ fontSize: 14, fontWeight: 600 }}>{accepted.length} accepted</span>
-            <span className="mono" style={{ fontSize: 11, opacity: 0.7 }}>
+            <span className="mono" style={{ fontSize: 12, opacity: 0.7 }}>
               {isLatest ? `${savedBy(accepted.map((x) => x.here!)) > 0.5 ? `${fmt(savedBy(accepted.map((x) => x.here!)))} shorter` : 'same length'}` : `Open v${latest.number} to save`}
             </span>
           </span>

@@ -17,7 +17,7 @@ import { usePlayer } from '../lib/usePlayer'
 import { fmt, plural, when } from '../lib/util'
 
 export const STAGE: Record<Stage, { label: string; bg: string; ink: string }> = {
-  ideas: { label: 'Ideas', bg: '#FBE6DD', ink: '#E8542A' },
+  ideas: { label: 'Ideas', bg: '#FBE6DD', ink: 'var(--accent-ink)' },
   cut: { label: 'Rough cut', bg: '#121211', ink: '#FAFAF8' },
   edit: { label: 'Editing', bg: '#DDE6F0', ink: '#1F3A5A' },
 }
@@ -234,7 +234,7 @@ export default function Library() {
                       <Cover palette={sh.palette} art={sh.art} size={120} radius={18} lift={on} />
                       <span style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                         <span style={{ fontSize: 13, fontWeight: 600 }}>{sh.name}</span>
-                        <span className="mono muted" style={{ fontSize: 10.5 }}>
+                        <span className="muted" style={{ fontSize: 12 }}>
                           {sh.ownerId !== d.me.id ? 'SHARED' : w.group.toUpperCase()} · {plural(n, lower(w.item))}
                           {sh.kind !== 'ideas' && m ? ` · ${plural(m, 'idea')}` : ''}
                         </span>
@@ -271,7 +271,7 @@ export default function Library() {
                     {mine && <EditMark size={18} onDark />}
                   </span>
                   <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    <span className="mono muted" style={{ fontSize: 10 }}>
+                    <span className="mono muted" style={{ fontSize: 11.5 }}>
                       {mine ? w.group.toUpperCase() : `SHARED ${w.group.toUpperCase()}`}
                     </span>
                     <span style={{ fontSize: 15, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -311,7 +311,7 @@ export default function Library() {
                             {e.ownerId !== d.me.id && <span className="shared-tag">{fromLabel(e.ownerId)}</span>}
                           </span>
                           <span style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.3 }}>{e.title}</span>
-                          <span className="mono muted" style={{ fontSize: 10.5 }}>
+                          <span className="mono muted" style={{ fontSize: 12 }}>
                             {epMeta(e)}
                           </span>
                         </span>
@@ -332,7 +332,7 @@ export default function Library() {
                             <span className="kind-tag">{tagOf(e)}</span>
                             {e.ownerId !== d.me.id && <span className="shared-tag">{fromLabel(e.ownerId)}</span>}
                             {!sh?.single && (
-                              <span className="muted" style={{ fontSize: 11.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                 {sh?.name}
                               </span>
                             )}
@@ -342,7 +342,7 @@ export default function Library() {
                             <span className="badge" style={{ background: st.bg, color: st.ink }}>
                               {st.label}
                             </span>
-                            <span className="mono muted" style={{ fontSize: 10.5 }}>
+                            <span className="mono muted" style={{ fontSize: 12 }}>
                               {epMeta(e)}
                             </span>
                           </span>
@@ -390,7 +390,7 @@ export default function Library() {
                       )}
                       <Link to={`/e/${it.episodeId}/ideas`} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
                         <span style={{ fontSize: 14, fontWeight: 600 }}>{it.title}</span>
-                        <span className="mono muted" style={{ fontSize: 10.5 }}>
+                        <span className="mono muted" style={{ fontSize: 12 }}>
                           {it.kind === 'memo' ? `VOICE MEMO · ${fmt(it.duration)}` : 'NOTE'} · {ep?.title ?? ''} · {when(it.createdAt)}
                         </span>
                       </Link>

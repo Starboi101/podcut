@@ -97,7 +97,7 @@ export default function AllIdeas() {
                       )}
                       <Link to={`/e/${it.episodeId}/ideas${newFor(it.id) ? `?notes=${it.id}` : ''}`} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
                         <span style={{ fontSize: 14, fontWeight: 600 }}>{it.title || 'Untitled idea'}</span>
-                        <span className="mono muted" style={{ fontSize: 10.5 }}>
+                        <span className="mono muted" style={{ fontSize: 12 }}>
                           {it.kind === 'memo' ? `${fmt(it.duration)} · ` : ''}
                           {ideaAuthor(it)} · {when(it.createdAt)}
                           {it.notes.length ? ` · ${plural(it.notes.length, 'note')}` : ''}

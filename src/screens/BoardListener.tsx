@@ -69,7 +69,7 @@ export default function BoardListener() {
       <div className={'page' + (sheet ? ' dimmed' : '')}>
         <header className="top" style={{ gap: 12 }}>
           <div className="row between">
-            <span className="mono muted" style={{ fontSize: 11 }}>
+            <span className="mono muted" style={{ fontSize: 12 }}>
               SHARED IDEAS · PRIVATE LINK
             </span>
             {window.history.length > 1 && (
@@ -118,7 +118,7 @@ export default function BoardListener() {
                   )}
                   <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
                     <span style={{ fontSize: 15, fontWeight: 600 }}>{it.title || 'Untitled idea'}</span>
-                    <span className="mono muted" style={{ fontSize: 10.5 }}>
+                    <span className="mono muted" style={{ fontSize: 12 }}>
                       {it.author}
                       {it.kind === 'memo' ? ` · ${fmt(it.duration)}` : ''}
                     </span>
@@ -132,7 +132,7 @@ export default function BoardListener() {
                 )}
                 {it.notes.map((n) => (
                   <div key={n.id} style={{ padding: '8px 10px', borderRadius: 12, background: '#E9E7E1', fontSize: 13 }}>
-                    <b style={{ fontSize: 11.5 }}>{n.author}</b>
+                    <b style={{ fontSize: 12 }}>{n.author}</b>
                     <div className="mono">{n.text}</div>
                   </div>
                 ))}
@@ -172,7 +172,7 @@ export default function BoardListener() {
         </button>
       </Sheet>
       <Sheet open={sheet === 'note'} onClose={() => setSheet(null)} label="Leave a note">
-        <span className="mono muted" style={{ fontSize: 11 }}>
+        <span className="mono muted" style={{ fontSize: 12 }}>
           NOTE ON “{(noteFor?.title ?? '').toUpperCase()}” · AS {listenerName.get().toUpperCase()}
         </span>
         <textarea className="input mono" rows={3} autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="love this / try it as the cold open…" />

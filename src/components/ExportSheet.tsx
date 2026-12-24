@@ -120,7 +120,7 @@ export function ExportSheet({ open, onClose, title, show, what, lines, getAudio 
           Export {TARGETS[target].ext.toUpperCase()}
         </button>
       )}
-      {error && <p style={{ color: 'var(--accent)', margin: 0, fontSize: 13 }}>{error}</p>}
+      {error && <p style={{ color: 'var(--accent-ink)', margin: 0, fontSize: 13 }}>{error}</p>}
     </Sheet>
   )
 }

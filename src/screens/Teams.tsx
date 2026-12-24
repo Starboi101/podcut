@@ -195,7 +195,7 @@ export default function Teams() {
               <Constellation id="teams" on />
             </span>
             <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
-              <span style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 600 }}>{s.from_name || 'Someone'} invited you</span>
+              <span style={{ fontSize: 12, color: 'var(--accent-ink)', fontWeight: 600 }}>{s.from_name || 'Someone'} invited you</span>
               <span className="serif" style={{ fontSize: 19, lineHeight: 1.15 }}>
                 {s.item_name || 'Untitled'}
               </span>
@@ -296,7 +296,7 @@ export default function Teams() {
                             <span className="tm-face wait" style={{ width: 28, height: 28 }} aria-hidden="true" />
                             <span style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
                               <span style={{ fontSize: 13.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.email ?? 'Invite link'}</span>
-                              <span className="muted" style={{ fontSize: 11.5 }}>
+                              <span className="muted" style={{ fontSize: 12 }}>
                                 Waiting · as {s.role} · {when(Date.parse(s.created_at))}
                               </span>
                             </span>
@@ -360,7 +360,7 @@ export default function Teams() {
         <section style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <div className="row between" style={{ padding: '0 4px 4px' }}>
             <p className="eyebrow">Lately</p>
-            <Link to="/notes" className="mono" style={{ fontSize: 11, color: 'var(--accent)' }}>
+            <Link to="/notes" className="mono" style={{ fontSize: 12, color: 'var(--accent-ink)' }}>
               ALL NOTES
             </Link>
           </div>
@@ -380,7 +380,7 @@ export default function Teams() {
                       “{n.text}”
                     </span>
                   </span>
-                  <span className="mono muted" style={{ fontSize: 10.5, paddingTop: 2 }}>
+                  <span className="mono muted" style={{ fontSize: 12, paddingTop: 2 }}>
                     {when(n.createdAt)}
                   </span>
                 </Link>
@@ -423,7 +423,7 @@ function Frame(p: {
               <MeDot />
             </div>
           </div>
-          <span className="mono muted" style={{ fontSize: 11 }}>
+          <span className="mono muted" style={{ fontSize: 12 }}>
             {p.sub}
           </span>
         </header>
@@ -466,7 +466,7 @@ function MemberRow({ name, role, face, onRole, onRemove }: { name: string; role:
       {face}
       <span style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
         <span style={{ fontSize: 13.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
-        <span className="muted" style={{ fontSize: 11.5 }}>
+        <span className="muted" style={{ fontSize: 12 }}>
           {T.ROLE_SAYS[role]}
         </span>
       </span>
@@ -644,7 +644,7 @@ function InviteSheet({ target, onClose, flash, onDone }: { target: { show?: stri
           {link && (
             <input className="input mono" readOnly value={link} onFocus={(e) => e.target.select()} style={{ fontSize: 12 }} aria-label="Invite link" />
           )}
-          <span className="muted" style={{ fontSize: 11.5 }}>
+          <span className="muted" style={{ fontSize: 12 }}>
             No account yet? Send them the link. It opens sign-up, then they’re in.
           </span>
         </>

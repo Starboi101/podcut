@@ -150,7 +150,7 @@ function EpisodeMenu({ ep, open, startMoving, onClose }: { ep: Episode; open: bo
               <Cover palette={show?.palette ?? 0} art={show?.art} size={34} radius={9} />
             )}
             <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-              <span className="mono muted" style={{ fontSize: 10 }}>
+              <span className="mono muted" style={{ fontSize: 11.5 }}>
                 {show?.single ? 'ON ITS OWN' : `IN ${w.group.toUpperCase()}`}
               </span>
               <span style={{ fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{show?.single ? `A single ${lower(w.item)}` : show?.name}</span>
@@ -171,7 +171,7 @@ function EpisodeMenu({ ep, open, startMoving, onClose }: { ep: Episode; open: bo
         </div>
         {moving && (
           <div className="em-move rise">
-            <span className="mono muted" style={{ fontSize: 10, padding: '4px 8px 2px' }}>
+            <span className="mono muted" style={{ fontSize: 11.5, padding: '4px 8px 2px' }}>
               MOVE THIS {w.item.toUpperCase()} INTO
             </span>
             {groups.map((g) => (
@@ -179,7 +179,7 @@ function EpisodeMenu({ ep, open, startMoving, onClose }: { ep: Episode; open: bo
                 <Cover palette={g.palette} art={g.art} size={30} radius={8} />
                 <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
                   <span style={{ display: 'block', fontSize: 13.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{g.name}</span>
-                  <span className="mono muted" style={{ fontSize: 10 }}>
+                  <span className="mono muted" style={{ fontSize: 11.5 }}>
                     {wordsOf(g).group.toUpperCase()}
                   </span>
                 </span>
@@ -232,7 +232,7 @@ function EpisodeMenu({ ep, open, startMoving, onClose }: { ep: Episode; open: bo
 
         <button
           className="pill soft"
-          style={{ color: sure ? '#fff' : '#E8542A', background: sure ? '#E8542A' : undefined }}
+          style={{ color: sure ? '#fff' : 'var(--accent-ink)', background: sure ? '#E8542A' : undefined }}
           onClick={async () => {
             if (!sure) return setSure(true)
             await deleteEpisode(ep.id)
