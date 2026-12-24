@@ -118,7 +118,7 @@ export default function Teams() {
   // Notes from other people on shared work, newest first.
   const sharedShows = new Set(teams.map((x) => x.showId))
   const lately = d.notes
-    .filter((n) => !isMyNote(n, d))
+    .filter((n) => !n.deleted && !isMyNote(n, d))
     .filter((n) => {
       const e = d.episodes.find((e) => e.id === n.episodeId)
       return !!e && sharedShows.has(e.showId)

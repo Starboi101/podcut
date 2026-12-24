@@ -7,21 +7,25 @@ import { Icon, PauseIcon, PlayIcon } from './Icon'
 import { Wave } from './Wave'
 import { Prompter, ScriptEditor, type Phase, type ReadThrough } from './Prompter'
 import { loadDraft, saveDraft, scriptTranscript } from '../lib/script'
+import { deleteTake, releaseTake, takeExt } from '../lib/takes'
 import type { Line } from '../lib/types'
 
-type Take = { blob: Blob; mime: string; duration: number; peaks: number[]; read?: ReadThrough }
+type Take = { blob: Blob; mime: string; duration: number; peaks: number[]; read?: ReadThrough; takeId: string }
 
 const BARS = 48
 
 // Record a whole rough cut (an essay, a read-through) right in the app. The
 // take is heard back first, then handed to the upload flow as if it were a file.
-export function RecordCut({ scriptId, onTake, onCancel }: { scriptId: string; onTake: (file: File, duration: number, script?: Line[]) => void; onCancel: () => void }) {
+export function RecordCut({ scriptId, onTake, onCancel }: { scriptId: string; onTake: (file: File, duration: number, takeId: string, script?: Line[]) => void; onCancel: () => void }) {
   const [phase, setPhase] = useState<Phase>('ready')
   const [err, setErr] = useState('')
   const [secs, setSecs] = useState(0)
   const [levels, setLevels] = useState<number[]>(Array(BARS).fill(0.06))
   const [take, setTake] = useState<Take | null>(null)
   const rec = useRef<Recording | null>(null)
+  // The finished take's copy on this device, while it's being decided on here.
+  const takeId = useRef<string | null>(null)
+  const gone = useRef(false)
 
   // Reading from a script: the text (a draft kept on this phone per piece),
   // and whether it is being written or read from.
@@ -45,7 +49,7 @@ export function RecordCut({ scriptId, onTake, onCancel }: { scriptId: string; on
     const full = audioRoom(60)
     if (full) return setErr(full)
     try {
-      rec.current = await startRecording()
+      rec.current = await startRecording({ kind: 'cut', episodeId: scriptId })
     } catch {
       return setErr('The microphone is blocked. Allow it for this site in your browser or phone settings, then try again.')
     }
@@ -62,11 +66,14 @@ export function RecordCut({ scriptId, onTake, onCancel }: { scriptId: string; on
     setPhase('saving')
     const out = await r.stop()
     if (out.duration < 1) {
+      void deleteTake(r.takeId)
       setErr('That was too short to keep. Try again.')
       return setPhase('ready')
     }
     const rt = view === 'read' ? read.current : null
-    setTake({ ...out, ...(rt ? { read: { script: rt.script, stamps: [...rt.stamps] } } : {}) })
+    if (gone.current) return releaseTake(r.takeId)
+    takeId.current = r.takeId
+    setTake({ ...out, takeId: r.takeId, ...(rt ? { read: { script: rt.script, stamps: [...rt.stamps] } } : {}) })
     setUrl(URL.createObjectURL(out.blob))
     setT(0)
     setErr(why)
@@ -92,9 +99,15 @@ export function RecordCut({ scriptId, onTake, onCancel }: { scriptId: string; on
   }, [phase])
 
   useEffect(
-    () => () => {
-      rec.current?.cancel()
-      },
+    () => {
+      gone.current = false
+      return () => {
+        gone.current = true
+        rec.current?.cancel()
+        // Left without choosing: it can be recovered.
+        if (takeId.current) releaseTake(takeId.current)
+      }
+    },
     [],
   )
   useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url])
@@ -113,6 +126,8 @@ export function RecordCut({ scriptId, onTake, onCancel }: { scriptId: string; on
   const again = () => {
     el.current?.pause()
     setPlaying(false)
+    if (takeId.current) void deleteTake(takeId.current)
+    takeId.current = null
     setTake(null)
     setUrl('')
     setErr('')
@@ -122,11 +137,11 @@ export function RecordCut({ scriptId, onTake, onCancel }: { scriptId: string; on
   const use = () => {
     if (!take) return
     el.current?.pause()
-    const ext = take.mime.includes('mp4') ? 'm4a' : take.mime.includes('ogg') ? 'ogg' : 'webm'
     const d = new Date()
-    const name = `Recording ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${d.toTimeString().slice(0, 5).replace(':', '.')}.${ext}`
+    const name = `Recording ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${d.toTimeString().slice(0, 5).replace(':', '.')}.${takeExt(take.mime)}`
     const lines = take.read ? scriptTranscript(take.read.script, take.read.stamps, take.duration) : undefined
-    onTake(new File([take.blob], name, { type: take.mime }), take.duration, lines?.length ? lines : undefined)
+    takeId.current = null // the upload screen looks after it from here
+    onTake(new File([take.blob], name, { type: take.mime }), take.duration, take.takeId, lines?.length ? lines : undefined)
   }
 
   const dur = take?.duration ?? 0

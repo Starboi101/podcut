@@ -38,16 +38,19 @@ export const lineAt = (lines: Line[], t: number) => {
   return k
 }
 
+// The version a note was written on. Once that version is deleted only its number
+// is left (or nothing, if the note arrived afterwards).
+type Origin = { id: string; number: number | null }
+
 export type Placement =
   | { kind: 'here'; line: number; at: number } // written on this version
-  | { kind: 'carried'; line: number; at: number; from: Version } // matched in this version
-  | { kind: 'time'; at: number; from: Version } // older version had no transcript: kept at same time
-  | { kind: 'lost'; from: Version } // words not found in this cut
+  | { kind: 'carried'; line: number; at: number; from: Origin } // matched in this version
+  | { kind: 'time'; at: number; from: Origin } // older version had no transcript: kept at same time
+  | { kind: 'lost'; from: Origin } // words not found in this cut
 
 export function place(note: Note, target: Version, versions: Version[]): Placement | null {
-  const origin = versions.find((v) => v.id === note.versionId)
-  if (!origin) return null
-  if (origin.number > target.number) return null // newer notes don't show on older cuts
+  const origin: Origin = versions.find((v) => v.id === note.versionId) ?? { id: note.versionId, number: note.fromVersion ?? null }
+  if (origin.number !== null && origin.number > target.number) return null // newer notes don't show on older cuts
   if (origin.id === target.id) return { kind: 'here', line: lineAt(target.transcript, note.at), at: note.at }
   if (!note.quote || !target.transcript.length) {
     return note.at <= target.duration ? { kind: 'time', at: note.at, from: origin } : { kind: 'lost', from: origin }
