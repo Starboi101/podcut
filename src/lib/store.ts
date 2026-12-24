@@ -360,17 +360,17 @@ export async function putAudio(blob: Blob, opts: { local?: boolean } = {}) {
   return key
 }
 
-// Demo audio is a generated tone, so its key is its recipe: any phone (yours,
-// or a teammate's) makes the same sound from it. It never goes online and
-// doesn't count against anyone's storage.
+// Demo audio ships with the app (public/demo), so its key is just its name: any
+// phone (yours, or a teammate's) plays the same recording. It is never uploaded
+// and doesn't count against anyone's storage. The first demos played a generated
+// tone whose key is its recipe; work made from those can still be opened.
 const DEMO = 'demo~'
+const READING = 'demo~take~'
 const isDemoAudio = (key: string) => key.startsWith(DEMO)
-export async function demoAudioKey(secs: number, seed: number, quiet: number[] = []) {
-  const key = `${DEMO}${secs}~${seed}~${quiet.join('_')}`
-  if (!(await get(key, audio))) await set(key, exampleAudio(secs, seed, quiet), audio)
-  return key
-}
-function makeDemoAudio(key: string) {
+export const isToneAudio = (key: string) => isDemoAudio(key) && !key.startsWith(READING)
+export const demoAudioKey = (name: string) => READING + name
+const readingUrl = (key: string) => `${import.meta.env.BASE_URL}demo/${key.slice(READING.length)}.mp3`
+function makeTone(key: string) {
   const [secs, seed, quiet] = key.slice(DEMO.length).split('~')
   return exampleAudio(Number(secs), Number(seed), quiet ? quiet.split('_').map(Number) : [])
 }
@@ -379,12 +379,12 @@ function makeDemoAudio(key: string) {
 export async function getAudio(key: string) {
   const local = await get<Blob>(key, audio)
   if (local) return local
-  if (isDemoAudio(key)) {
-    const blob = makeDemoAudio(key)
+  if (isToneAudio(key)) {
+    const blob = makeTone(key)
     await set(key, blob, audio)
     return blob
   }
-  const url = cloud.audioPublicUrl(key)
+  const url = isDemoAudio(key) ? readingUrl(key) : cloud.audioPublicUrl(key)
   if (!url) return undefined
   try {
     const r = await fetch(url)
@@ -415,8 +415,8 @@ const urlCache = new Map<string, string>()
 export async function audioUrl(key: string) {
   const hit = urlCache.get(key)
   if (hit) return hit
-  const blob = (await get<Blob>(key, audio)) ?? (isDemoAudio(key) ? await getAudio(key) : undefined)
-  if (!blob) return cloud.audioPublicUrl(key)
+  const blob = (await get<Blob>(key, audio)) ?? (isToneAudio(key) ? await getAudio(key) : undefined)
+  if (!blob) return isDemoAudio(key) ? readingUrl(key) : cloud.audioPublicUrl(key)
   const url = URL.createObjectURL(blob)
   urlCache.set(key, url)
   return url

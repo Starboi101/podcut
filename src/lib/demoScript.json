@@ -1,0 +1,121 @@
+{
+  "cuts": {
+    "kitchen-1": {
+      "cast": {"NARRATION": "af_heart", "GUEST": "am_michael", "TEMP PICKUP": "af_heart"},
+      "rows": [
+        ["NARRATION", "The first time I heard the tape, I almost deleted it."],
+        ["NARRATION", "It was eleven minutes of a kitchen radio and a kettle that would not boil."],
+        ["GUEST", "My mother kept that radio on all night. She said silence made the house feel rented."],
+        ["GUEST", "So I grew up thinking the news was a kind of lullaby."],
+        ["NARRATION", "And then we drove out to the coast, because she wanted to hear it from the water."],
+        ["NARRATION", "This is a story about that radio, and about the night it finally went quiet."],
+        ["NARRATION", "But first, a detour I probably should cut."],
+        ["NARRATION", "When I was nine, I tried to build my own transmitter out of a shoebox."],
+        ["GUEST", "Oh, the shoebox. Everyone on our street heard about the shoebox."],
+        ["GUEST", "The power went at ten past two. And for the first time, the radio stopped."],
+        ["NARRATION", "She did not sleep. Neither did I. We sat there listening to nothing."]
+      ]
+    },
+    "kitchen-2": {
+      "cast": {"NARRATION": "af_heart", "GUEST": "am_michael", "TEMP PICKUP": "af_heart"},
+      "rows": [
+        ["NARRATION", "The first time I heard the tape, I almost deleted it."],
+        ["NARRATION", "It was eleven minutes of a kitchen radio and a kettle that would not boil."],
+        ["GUEST", "My mother kept that radio on all night. She said silence made the house feel rented."],
+        ["GUEST", "So I grew up thinking the news was a kind of lullaby."],
+        ["GUEST", "Some nights I would wake up and hear the shipping forecast, and feel safe."],
+        ["NARRATION", "This is a story about that radio, and about the night it finally went quiet."],
+        ["NARRATION", "But first, a detour I probably should cut."],
+        ["NARRATION", "When I was nine, I tried to build my own transmitter out of a shoebox."],
+        ["GUEST", "Oh, the shoebox. Everyone on our street heard about the shoebox."],
+        ["TEMP PICKUP", "Let me back up to the night of the storm."],
+        ["GUEST", "The power went at ten past two. And for the first time, the radio stopped."],
+        ["NARRATION", "She did not sleep. Neither did I. We sat there listening to nothing."]
+      ]
+    },
+    "kitchen-3": {
+      "cast": {"NARRATION": "af_heart", "GUEST": "am_michael", "TEMP PICKUP": "af_heart"},
+      "rows": [
+        ["NARRATION", "It was eleven minutes of a kitchen radio and a kettle that would not boil."],
+        ["NARRATION", "The first time I heard the tape, I almost deleted it."],
+        ["GUEST", "My mother kept that radio on all night. She said silence made the house feel rented."],
+        ["GUEST", "So I grew up thinking the news was a kind of lullaby."],
+        ["GUEST", "Some nights I would wake up and hear the shipping forecast, and feel safe."],
+        ["NARRATION", "This is a story about that radio, and about the night it finally went quiet."],
+        ["NARRATION", "The shoebox never worked, but that is another episode."],
+        ["NARRATION", "Let me back up to the night of the storm."],
+        ["GUEST", "The power went at ten past two. And for the first time, the radio stopped."],
+        ["NARRATION", "She did not sleep. Neither did I. We sat there listening to nothing."],
+        ["GUEST", "In the morning she turned it back on, and we never talked about it."]
+      ]
+    },
+    "trailer-1": {
+      "cast": {"NARRATION": "af_heart", "GUEST": "am_michael"},
+      "rows": [
+        ["NARRATION", "Every house has a sound it makes when nobody is talking."],
+        ["NARRATION", "In ours, it was a radio."],
+        ["GUEST", "It was on for thirty years. I am not exaggerating."],
+        ["NARRATION", "Kitchen Radio. Stories about the sounds we keep on in the background."],
+        ["NARRATION", "New episodes every other Thursday."]
+      ]
+    },
+    "salt-ch1-1": {
+      "cast": {"NARRATOR": "bf_emma"},
+      "rows": [
+        ["NARRATOR", "Chapter one. Arrival."],
+        ["NARRATOR", "We came to the island in the last week of March, when the ferry still ran only twice a day."],
+        ["NARRATOR", "My father carried the boxes. I carried the cat, who had opinions about the sea."],
+        ["NARRATOR", "The house had been empty for six winters. It smelled of salt and someone else’s soap."],
+        ["NARRATOR", "On the kitchen wall, in pencil, a list of names and heights. None of them were ours."],
+        ["NARRATOR", "I added mine that night, at the bottom, where nobody would see it."],
+        ["NARRATOR", "That was the first thing I did on the island. I made it a little bit mine."]
+      ]
+    },
+    "salt-ch1-2": {
+      "cast": {"NARRATOR": "bf_emma"},
+      "rows": [
+        ["NARRATOR", "Chapter one. Arrival."],
+        ["NARRATOR", "We came to the island in the last week of March, when the ferry still ran only twice a day."],
+        ["NARRATOR", "My father carried the boxes. I carried the cat, who had opinions about the sea."],
+        ["NARRATOR", "The house had been empty for six winters, and it smelled of salt and someone else’s soap."],
+        ["NARRATOR", "On the kitchen wall, in pencil, a list of names and heights. None of them were ours."],
+        ["NARRATOR", "I added mine that night, at the bottom, where nobody would see it."],
+        ["NARRATOR", "That was the first thing I did on the island. I made it a little bit mine."],
+        ["NARRATOR", "End of chapter one."]
+      ]
+    },
+    "salt-ch2-1": {
+      "cast": {"NARRATOR": "bf_emma"},
+      "rows": [
+        ["NARRATOR", "Chapter two. The ferry."],
+        ["NARRATOR", "Every morning the ferryman counted us out loud, as if we might have changed overnight."],
+        ["NARRATOR", "Seven, he would say. Seven, and the cat."],
+        ["NARRATOR", "He had worked the crossing for thirty-one years and had never once been seasick."],
+        ["NARRATOR", "I asked him what he thought about out there. He said, mostly, the weather."]
+      ]
+    },
+    "keeper-1": {
+      "cast": {"HOST": "am_fenrir", "GUEST": "bm_george"},
+      "rows": [
+        ["HOST", "You were the last keeper on this stretch of coast. How long were you out there?"],
+        ["GUEST", "Nineteen years. Twenty, if you count the year I was only covering for someone."],
+        ["HOST", "What did a normal night look like?"],
+        ["GUEST", "You wind the clock, you check the lamp, you write in the logbook. Then you listen."],
+        ["HOST", "Listen for what?"],
+        ["GUEST", "For anything that is not the sea. A motor. A shout. Once, a dog, swimming."],
+        ["HOST", "Do you still have the logbook?"],
+        ["GUEST", "I have all of them. I read one page every night before bed."],
+        ["HOST", "What do you miss most?"],
+        ["GUEST", "Being the only light for miles. You feel useful in a very simple way."]
+      ]
+    }
+  },
+  "memos": {
+    "memo-kettle": {"voice": "af_heart", "text": "Okay, idea for the cold open. Start on the kettle, not the radio. Let it run long before anyone speaks."},
+    "memo-storm": {"sound": "rain", "secs": 22},
+    "memo-backwards": {"voice": "af_heart", "text": "What if we tell this one backwards? Start the morning after, then rewind to the storm."},
+    "memo-test-read": {"voice": "bf_emma", "speed": 0.86, "text": "The storm came in from the west, and it did not knock. By midnight the windows were humming. We sat on the stairs, the three of us and the cat, and counted the seconds between the light and the sound."},
+    "memo-proving-room": {"sound": "fans", "secs": 16},
+    "memo-tram": {"voice": "af_heart", "text": "So, two kids on the tram, arguing about whether the moon was following us. One of them was completely sure. Could open something. Not sure what yet."}
+  }
+}

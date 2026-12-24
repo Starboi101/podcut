@@ -58,7 +58,7 @@ export default function Settings() {
           <Options used={used} flash={flash} onInstall={() => setPane('install')} />
           <AccountGroup flash={flash} onDelete={() => setPane('delete')} />
           <p className="mono muted" style={{ textAlign: 'center', fontSize: 10.5, margin: '4px 0 0', letterSpacing: '0.08em' }}>
-            AUDILIO · PROTOTYPE 0.1
+            AUDILIO · IN TESTING
           </p>
         </main>
       </div>

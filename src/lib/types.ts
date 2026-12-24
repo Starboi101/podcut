@@ -24,7 +24,7 @@ export interface Show {
   // container so every screen works the same. Can be grouped later.
   single?: boolean
   description?: string // a line or two about it, shown on its page and written into exported files
-  demo?: boolean // demo work: each tester gets their own copy; its audio is made on the device
+  demo?: boolean // demo work: each tester gets their own copy; its audio ships with the app
   art?: string // cover picture as a small JPEG data URL; without it the generated cover is used
   createdAt: number
 }

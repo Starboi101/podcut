@@ -165,7 +165,6 @@
 .ob-pager span.on { width: 22px; background: #141217; }
 
 /* Team notes page */
-.ob-soon { padding: 3px 8px; border-radius: 8px; background: #e8e1d6; font-size: 9px; letter-spacing: .1em; color: #6e6878; }
 .ob-people { justify-content: flex-start; gap: 14px; }
 .ob-person { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; animation: ob-rise 600ms cubic-bezier(.22,.9,.2,1) both; }
 .ob-avatar { width: 26px; height: 26px; border-radius: 50%; background: #141217; color: #f4efe8; font: 600 12px Inter, sans-serif; display: inline-flex; align-items: center; justify-content: center; flex: none; }
