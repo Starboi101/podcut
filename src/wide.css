@@ -1,0 +1,453 @@
+/* Bigger screens. Phones never reach these rules, even on their side (that's
+   what the 500px height is for).
+   600px and up: the app fills the window, reading columns stay a comfortable
+   width, and sheets open as cards in the middle.
+   900px and up: the menu becomes a side rail, lists sit in columns, notes sit
+   beside the transcript, and the edit room gets its tools on the right.
+   <html data-screen> says which screen is showing (lib/motion.ts). */
+
+@media (min-width: 600px) and (min-height: 500px) {
+  .frame {
+    max-width: none;
+  }
+  .page {
+    /* The widest the page's content gets; its sides share what's left. */
+    --content: 640px;
+    --side: max(20px, calc((100% - var(--content)) / 2));
+  }
+  .er-page:has(> .er-panel) {
+    --content: 100%;
+  }
+  .page > .top,
+  .page > .scroll,
+  .page > .tabs {
+    padding-left: var(--side) !important;
+    padding-right: var(--side) !important;
+  }
+  /* The transcript's pinned bar reaches past the page padding on phones. */
+  .page > .scroll .tbar {
+    margin-left: 0;
+    margin-right: 0;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  [data-screen='library'] .page > .scroll {
+    padding-left: calc(var(--side) - 20px) !important;
+    padding-right: calc(var(--side) - 20px) !important;
+  }
+
+  /* Clip maker: the sound strip above the transcript. */
+  [data-screen='e-clip'] .page > .rise {
+    padding-left: var(--side) !important;
+    padding-right: var(--side) !important;
+  }
+
+  /* Things that float at the bottom keep to the middle. */
+  .mini,
+  .sg-bar:not(.dark),
+  .toast {
+    left: 0;
+    right: 0;
+    width: min(100% - 28px, 640px);
+    margin-inline: auto;
+  }
+  .dock,
+  .ideas-dock {
+    padding-left: max(16px, calc((100% - 640px) / 2)) !important;
+    padding-right: max(16px, calc((100% - 640px) / 2)) !important;
+  }
+
+  /* Sheets: a card in the middle instead of a drawer from the bottom. */
+  .page.dimmed {
+    transform: none;
+    border-radius: 0;
+    filter: none;
+  }
+  .upgrade-layer {
+    max-width: none;
+  }
+  .sheet {
+    left: 50%;
+    right: auto;
+    top: 50%;
+    bottom: auto;
+    width: min(100% - 48px, 480px);
+    max-height: min(760px, calc(100% - 64px));
+    translate: -50% -50%;
+    padding: 24px;
+    border-radius: 26px;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.28);
+    animation: wide-card 0.4s var(--spring);
+  }
+  .sheet.closing {
+    animation: wide-card-out 0.2s ease forwards;
+  }
+  .sheet > .grabber {
+    display: none;
+  }
+  .player {
+    left: 50%;
+    right: auto;
+    top: 50%;
+    bottom: auto;
+    width: 420px;
+    height: min(740px, calc(100% - 48px));
+    translate: -50% -50%;
+  }
+  .prompter {
+    width: min(100%, 760px);
+  }
+}
+
+@keyframes wide-card {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.97);
+  }
+}
+@keyframes wide-card-out {
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@media (min-width: 900px) and (min-height: 500px) {
+  .page {
+    --content: 720px;
+    --side: max(32px, calc((100% - var(--content)) / 2));
+  }
+  [data-screen='library'] .page {
+    --content: 1160px;
+  }
+  [data-screen='ideas'] .page,
+  [data-screen='notes'] .page,
+  [data-screen='e-ideas'] .page {
+    --content: 1080px;
+  }
+  [data-screen='e-cut'] .page {
+    --content: 1120px;
+  }
+  [data-screen='plans'] .page {
+    --content: 880px;
+  }
+  .page > .top {
+    padding-top: 24px;
+  }
+
+  /* ---- The menu, down the side ------------------------------------------- */
+
+  .page:has(> .island) {
+    padding-left: 224px;
+    /* The menu stays put; only what's beside it moves between tabs. */
+    animation: none;
+  }
+  .page:has(> .island) > .top,
+  .page:has(> .island) > .scroll {
+    animation: rc-fade 0.35s ease;
+  }
+  .page:has(> .island) > .scroll {
+    padding-bottom: 48px !important;
+  }
+  .island {
+    left: 16px;
+    right: auto;
+    top: 16px;
+    bottom: 16px;
+    width: 192px;
+    height: auto;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 22px 10px 10px;
+    border-radius: 28px;
+    background: var(--soft);
+    border-color: transparent;
+    box-shadow: none;
+    animation: none;
+  }
+  .island::before {
+    content: 'Audilio';
+    padding: 0 12px 20px;
+    font-family: var(--serif);
+    font-size: 22px;
+    font-weight: 600;
+  }
+  .orb-tab {
+    flex: none;
+    height: 48px;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 14px;
+    padding: 0 14px;
+    border-radius: 16px;
+  }
+  .orb-tab:hover:not([aria-current='page']) {
+    background: rgba(255, 255, 255, 0.45);
+  }
+  .orb-label {
+    font-size: 14px;
+    text-transform: capitalize;
+  }
+  .orb-label sup {
+    margin-left: 5px;
+    font-size: 11px;
+  }
+  .island-new {
+    left: 26px;
+    right: auto;
+    bottom: 26px;
+    width: 172px;
+    height: 52px;
+    gap: 12px;
+    border: 0;
+    border-radius: 18px;
+    background: var(--ink);
+    color: var(--bg);
+    box-shadow: none;
+    animation: none;
+  }
+  .island-new::after {
+    content: 'New';
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .island-new:active {
+    transform: scale(0.97);
+  }
+
+  /* ---- Lists in columns --------------------------------------------------- */
+
+  /* Library: the work on the left, recent ideas down the right. */
+  [data-screen='library'] .page > .scroll {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    align-content: start;
+    gap: 24px 8px !important;
+  }
+  [data-screen='library'] .page > .scroll > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  [data-screen='library'] .scroll > .section:has(~ .section) {
+    grid-column: 1;
+  }
+  [data-screen='library'] .page > .scroll > .section ~ .section {
+    grid-column: 2;
+  }
+  [data-screen='library'] .section > .list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  }
+  [data-screen='library'] .section > div[style*='grid-template-columns'] {
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)) !important;
+    gap: 20px 16px !important;
+  }
+
+  [data-screen='ideas'] .page > .scroll,
+  [data-screen='notes'] .page > .scroll,
+  [data-screen='e-ideas'] .page > .scroll {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    align-content: start;
+    align-items: start;
+    gap: 14px !important;
+  }
+  [data-screen='ideas'] .page > .scroll {
+    gap: 32px 24px !important;
+  }
+  /* Notes side by side are the same height, with their buttons lined up. */
+  [data-screen='notes'] .page > .scroll {
+    align-items: stretch;
+  }
+  [data-screen='notes'] article > :last-child {
+    margin-top: auto;
+  }
+  .page > .scroll > .empty {
+    grid-column: 1 / -1;
+  }
+
+  [data-screen='plans'] .page > .scroll {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    align-content: start;
+  }
+  [data-screen='plans'] .page > .scroll > :not(.plan-card) {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+  [data-screen='plans'] .page > .scroll > .card:not(.plan-card) {
+    justify-self: stretch;
+  }
+  .plan-card {
+    display: flex;
+    flex-direction: column;
+  }
+  .plan-card > .plan-go {
+    margin-top: auto;
+  }
+
+  /* ---- Rough cut: transcript and notes side by side ---------------------- */
+
+  [data-screen='e-cut'] .page > .tabs {
+    display: none;
+  }
+  .page > .cut-both {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 380px;
+    gap: 32px;
+    overflow: hidden;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    border-top: 1px solid var(--line);
+  }
+  /* The player sits under the transcript, clear of the notes. */
+  .page:has(> .cut-both) > .mini {
+    left: var(--side);
+    right: calc(var(--side) + 412px);
+    width: auto;
+    margin: 0;
+  }
+  .cut-both > * {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 8px 0 110px !important;
+    scrollbar-width: thin;
+    scrollbar-color: #d6d3cc transparent;
+  }
+  .cut-both > * > * {
+    flex-shrink: 0;
+  }
+  .cut-both .cut-notes::before {
+    content: 'Notes';
+    padding: 8px 4px 0;
+    font-family: var(--serif);
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  /* ---- Clip maker: the picture beside its choices ------------------------ */
+
+  .page:has(> .clip-look) {
+    --content: 920px;
+  }
+  .page > .clip-look {
+    display: grid;
+    grid-template-columns: 380px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    column-gap: 32px;
+    align-content: start;
+  }
+  .clip-look > :first-child {
+    grid-row: 1 / 3;
+    align-self: start;
+    position: sticky;
+    top: 0;
+  }
+
+  /* ---- Edit room: tracks on the left, tools on the right ----------------- */
+
+  .er-page > .top {
+    padding-left: 24px !important;
+    padding-right: 24px !important;
+  }
+  .edit-grip {
+    display: none;
+  }
+  /* The panel's own parts are laid out straight on the page's grid, so its tabs
+     and tools fill the right side while the overview strip runs under the tracks. */
+  .er-page:has(> .er-panel) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(360px, 30vw, 440px);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto;
+  }
+  .er-page:has(> .er-panel)::after {
+    content: '';
+    grid-area: 2 / 2 / -1 / 3;
+    background: #212120;
+    border-left: 1px solid #2a2a28;
+  }
+  .er-page > .er-panel {
+    display: contents;
+  }
+  .er-heads .er-name {
+    max-width: 130px;
+  }
+  .er-panel > .er-tabs,
+  .er-panel > .er-panel-top,
+  .er-panel > .er-panel-body {
+    z-index: 1;
+    margin: 0 20px;
+  }
+  .er-page > .top {
+    grid-area: 1 / 1 / 2 / -1;
+    padding-bottom: 12px !important;
+    border-bottom: 1px solid #2a2a28;
+  }
+  .er-page > .er-titleblock {
+    grid-area: 2 / 1;
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 24px 14px;
+  }
+  .er-page > .er-titleblock .er-title {
+    min-width: 0;
+    font-size: 22px;
+  }
+  .er-page > .er-titleblock .er-chips {
+    flex-shrink: 0;
+  }
+  .er-page > .er-tl-wrap {
+    grid-area: 3 / 1 / 5 / 2;
+    padding-left: 10px;
+  }
+  .er-page > .er-tl-wrap .er-playhead {
+    transform: translateX(10px);
+  }
+  .er-panel > .er-overview {
+    grid-area: 5 / 1;
+    height: 52px;
+    margin: 12px 24px 0;
+  }
+  .er-panel > .er-overview svg {
+    height: 38px;
+  }
+  .er-page > .er-clock {
+    grid-area: 6 / 1;
+    padding: 12px 24px 10px;
+  }
+  .er-page > .er-transport {
+    grid-area: 7 / 1;
+    justify-content: center;
+    padding: 0 24px 24px;
+  }
+  .er-panel > .er-tabs {
+    grid-area: 2 / 2;
+    align-self: center;
+    margin-top: 12px;
+    margin-bottom: 12px;
+  }
+  .er-panel > .er-tabs button {
+    font-size: 13px;
+  }
+  .er-panel > .er-panel-top {
+    grid-area: 3 / 2;
+    flex-wrap: wrap;
+    padding-bottom: 12px;
+  }
+  .er-panel > .er-panel-body,
+  .er-panel > .er-panel-body.tall {
+    grid-area: 4 / 2 / -1 / 3;
+    height: auto;
+    min-height: 0;
+    padding-bottom: 24px;
+  }
+  .er-beds {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .er-fx {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

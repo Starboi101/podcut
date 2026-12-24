@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Cover } from '../components/Cover'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
@@ -434,13 +434,22 @@ const fromLabel = (ownerId: string) => {
   return n === 'The owner' ? 'shared' : `from ${n.split(' ')[0]}`
 }
 
+// Cover art drawn at whatever size its tile has.
 function CoverFill({ palette, art }: { palette: number; art?: string }) {
+  const box = useRef<HTMLSpanElement>(null)
+  const [size, setSize] = useState(0)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const measure = () => setSize(el.clientWidth)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   return (
-    <span style={{ position: 'absolute', inset: 0, borderRadius: 18, overflow: 'hidden', display: 'block' }}>
-      <span style={{ position: 'absolute', inset: 0, display: 'block' }}>
-        <Cover palette={palette} art={art} size={400} radius={0} />
-      </span>
+    <span ref={box} style={{ position: 'absolute', inset: 0, borderRadius: 18, overflow: 'hidden', display: 'block' }}>
+      {size > 0 && <Cover palette={palette} art={art} size={size} radius={0} />}
     </span>
   )
 }
-

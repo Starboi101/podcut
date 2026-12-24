@@ -40,14 +40,23 @@ function entryFor(from: string | null, to: string): Entry {
   return b.side >= a.side ? 'right' : 'left'
 }
 
+// A short name for each screen, for layout rules that differ by screen:
+// library, ideas, notes, teams, settings, plans, e-ideas, e-cut, e-edit…
+const screenOf = (path: string) => {
+  const m = path.match(/^\/e\/[^/]+\/(\w+)/)
+  return m ? `e-${m[1]}` : path.split('/')[1] || 'library'
+}
+
 // Sits once inside the router. Marks <html data-enter="…"> before the new
-// screen paints, and the CSS picks the matching entrance.
+// screen paints, and the CSS picks the matching entrance. <html data-screen>
+// names the screen that's showing.
 export function MotionDirector() {
   const { pathname } = useLocation()
   const prev = useRef<string | null>(null)
   useLayoutEffect(() => {
     if (prev.current === pathname) return
     document.documentElement.dataset.enter = entryFor(prev.current, pathname)
+    document.documentElement.dataset.screen = screenOf(pathname)
     prev.current = pathname
   }, [pathname])
   return null

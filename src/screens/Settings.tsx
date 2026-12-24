@@ -90,7 +90,7 @@ function Profile() {
     void setMyName(name.trim())
   }
   const status = !acc.userId
-    ? { tone: '#B9B2A5', say: 'On this phone only' }
+    ? { tone: '#B9B2A5', say: 'On this device only' }
     : acc.state === 'offline'
       ? { tone: '#C46B6B', say: 'Offline, will retry' }
       : acc.state === 'syncing' || acc.pending
@@ -254,7 +254,7 @@ function Options({ used, flash, onInstall }: { used: string; flash: (t: string) 
 
       <Group title="Recording">
         <Toggle k="cleanMic" label="Clean up background noise" sub="Takes out hum and echo. Off sounds most natural." />
-        <Toggle k="awake" label="Keep the screen on" sub="So the phone doesn’t dim mid-take." />
+        <Toggle k="awake" label="Keep the screen on" sub="So the screen doesn’t dim mid-take." />
       </Group>
 
       <Group title="Transcripts">
@@ -272,11 +272,11 @@ function Options({ used, flash, onInstall }: { used: string; flash: (t: string) 
 
       <Group title="Your work">
         <Row
-          label={acc.userId ? 'Online' : 'Saved on this phone'}
+          label={acc.userId ? 'Online' : 'Saved on this device'}
           sub={
             acc.userId
               ? `Audio goes up smaller (about half a MB a minute). Full quality stays here${used ? `, ${used} so far` : ''}.`
-              : `Not signed in, so nothing leaves this phone${used ? ` (${used} so far)` : ''}. Clearing browser data deletes it.`
+              : `Not signed in, so nothing leaves this device${used ? ` (${used} so far)` : ''}. Clearing browser data deletes it.`
           }
         >
           {acc.userId && (
@@ -356,7 +356,7 @@ function AccountGroup({ flash, onDelete }: { flash: (t: string) => void; onDelet
   if (acc.userId)
     return (
       <Group title="Account">
-        <Row label="Sign out" sub="Your work stays on this phone." onClick={() => void signOut().then(() => flash('Signed out. Your work stays on this phone.'))}>
+        <Row label="Sign out" sub="Your work stays on this device." onClick={() => void signOut().then(() => flash('Signed out. Your work stays on this device.'))}>
           <Chev />
         </Row>
         <Row label="Delete account" danger onClick={onDelete}>
@@ -372,7 +372,7 @@ function AccountGroup({ flash, onDelete }: { flash: (t: string) => void; onDelet
         </Row>
       )}
       <Row
-        label={sure ? 'Tap again to wipe this phone' : 'Reset app'}
+        label={sure ? 'Tap again to wipe this device' : 'Reset app'}
         sub="Deletes everything here and starts over."
         danger
         onClick={async () => {
@@ -416,7 +416,7 @@ function InstallSheet({ open, onClose }: { open: boolean; onClose: () => void })
   )
 }
 
-// Deletes the online account (shows, audio, sign-in) and wipes this phone, then
+// Deletes the online account (shows, audio, sign-in) and wipes this device, then
 // starts again from the welcome screens. Needs DELETE typed to go ahead.
 function DeleteSheet({ open, onClose, flash }: { open: boolean; onClose: () => void; flash: (t: string) => void }) {
   const [word, setWord] = useState('')
@@ -427,7 +427,7 @@ function DeleteSheet({ open, onClose, flash }: { open: boolean; onClose: () => v
   return (
     <Sheet open={open} onClose={onClose} label="Delete account">
       <h2 style={{ marginTop: 6 }}>Delete your account?</h2>
-      <p>This deletes your account, all your work, ideas and notes saved online, and your uploaded audio. It also wipes Audilio on this phone. It can’t be undone.</p>
+      <p>This deletes your account, all your work, ideas and notes saved online, and your uploaded audio. It also wipes Audilio on this device. It can’t be undone.</p>
       <label className="field" style={{ fontSize: 13 }}>
         Type DELETE to confirm
         <input className="input" value={word} onChange={(e) => setWord(e.target.value)} autoCapitalize="characters" placeholder="DELETE" />

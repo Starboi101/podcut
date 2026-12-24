@@ -49,18 +49,23 @@ import { clamp, rubber, styleAll } from '../lib/motion'
 import { audioRoom, putAudio, useData } from '../lib/store'
 import { isPending, RoomError, saveEditAsVersion } from '../lib/editSave'
 import { fmt, haptic, plural, uid } from '../lib/util'
+import { isWide, useWide } from '../lib/wide'
 import Missing from './Missing'
 import { canEdit as roleCanEdit, roleWord, useRole } from '../lib/teams'
 
-const LANE = 54
 const GAP = 4
 const RULER = 22
-const HEAD = 92
+
+// The track names' column. A laptop has room for whole names.
+const headWidth = (wide: boolean) => (wide ? 168 : 92)
 
 type Drag = { id: string; mode: 'move' | 'in' | 'out'; x0: number; y0: number; orig: Clip; base: EditDoc; moved: boolean }
 
 export default function EditRoom() {
   const { id } = useParams()
+  const wide = useWide()
+  const HEAD = headWidth(wide)
+  const LANE = wide ? 88 : 54 // how tall a track is
   const d = useData()
   const nav = useNavigate()
   const [toast, flash] = useToast()
@@ -147,7 +152,10 @@ export default function EditRoom() {
       const start = saved ?? (await startDoc(ep.id, latest))
       setDoc(start)
       const len = docLength(start) || 1
-      setPps(Math.max(4, Math.min(40, ((Math.min(window.innerWidth, 520) - HEAD) * 0.62) / len)))
+      // Open with the whole edit in view. The tools take the right side on a laptop.
+      const wide = isWide()
+      const room = wide ? window.innerWidth - Math.min(440, Math.max(360, window.innerWidth * 0.3)) : Math.min(window.innerWidth, 520)
+      setPps(Math.max(4, Math.min(40, ((room - headWidth(wide)) * (wide ? 0.72 : 0.62)) / len)))
       start.clips.forEach((c) => void bufferFor(c.audioKey).catch(() => {}))
     })
   }, [ep, latest, doc, allowed])
@@ -640,7 +648,7 @@ export default function EditRoom() {
   }
 
   const ticks = pps > 20 ? 5 : pps > 8 ? 15 : pps > 3 ? 30 : 60
-  const OFF = Math.round(viewW * 0.32)
+  const OFF = Math.round(viewW * (wide ? 0.22 : 0.32))
   const openTrack = (tr: Track) => {
     setAddTrack(tr.id)
     setTrackName(tr.name)
