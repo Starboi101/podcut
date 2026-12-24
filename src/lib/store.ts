@@ -10,6 +10,7 @@ import * as cloud from './cloud'
 import * as teams from './teams'
 import { exampleAudio } from './audio'
 import { compressVoice, smallSize } from './compress'
+import { deleteTakesOf, wipeTakes } from './takes'
 import type { Episode, Idea, IdeaNote, Kind, Member, Note, Show, Suggestion, Version } from './types'
 import { readJSON, saveLocal, stampOnce, uid } from './util'
 
@@ -155,6 +156,7 @@ export async function deleteEpisode(id: string) {
   await write('notes', data.notes.filter((n) => n.episodeId !== id))
   await write('suggestions', data.suggestions.filter((n) => n.episodeId !== id))
   await remove('episodes', id)
+  await deleteTakesOf(id).catch(() => {})
 }
 
 // Move a piece (and its ideas) into another show. A one-piece container left
@@ -489,8 +491,13 @@ export function retryHeld() {
 }
 const signedIn = () => !!cloud.getAccount().userId
 
+// When each record last changed here, so a sync that started earlier can't undo it.
+let changeNo = 0
+const changedAt = new Map<string, number>()
+
 function queue(op: { up: string; coll: Coll } | { del: string }) {
   if (!signedIn()) return
+  changedAt.set('up' in op ? op.up : op.del, ++changeNo)
   if ('up' in op) {
     outbox.ups[op.up] = op.coll
     outbox.dels = outbox.dels.filter((id) => id !== op.up)
@@ -511,9 +518,13 @@ function scheduleFlush() {
 export const syncNow = () => flush()
 
 let flushing: Promise<void> | null = null
+let flushAgain = false
 async function flush() {
   if (!signedIn()) return
-  if (flushing) return flushing
+  if (flushing) {
+    flushAgain = true // something may have changed since it started
+    return flushing
+  }
   flushing = (async () => {
     try {
       cloud.setAccount({ state: 'syncing' })
@@ -551,13 +562,15 @@ async function flush() {
       }
       await refreshUsage()
       const ups = Object.entries(outbox.ups)
+      const sentAt = changeNo
       const rows: cloud.Row[] = []
       for (const [id, c] of ups) {
         const item = (data[c] as { id: string }[]).find((x) => x.id === id)
         if (item) rows.push({ id, coll: c, data: item as unknown as Record<string, unknown> })
       }
-      await cloud.pushRows(rows)
-      for (const [id] of ups) delete outbox.ups[id]
+      const refused = new Set(await cloud.pushRows(rows))
+      // Changed again while it was going up, or refused: it stays in line.
+      for (const [id] of ups) if (!refused.has(id) && (changedAt.get(id) ?? 0) <= sentAt) delete outbox.ups[id]
       const dels = [...outbox.dels]
       await cloud.deleteRows(dels)
       outbox.dels = outbox.dels.filter((id) => !dels.includes(id))
@@ -567,6 +580,8 @@ async function flush() {
       cloud.setAccount({ state: 'offline' })
     } finally {
       flushing = null
+      if (flushAgain) scheduleFlush()
+      flushAgain = false
     }
   })()
   return flushing
@@ -582,13 +597,16 @@ export async function pull() {
   await flush()
   try {
     cloud.setAccount({ state: 'syncing' })
+    // Anything waiting now, or changed while the answer is on its way, stays as it is here.
+    const askedAt = changeNo
+    const waiting = new Set([...Object.keys(outbox.ups), ...outbox.dels])
     const rows = await cloud.pullRows()
+    const ours = (id: string) => waiting.has(id) || id in outbox.ups || outbox.dels.includes(id) || (changedAt.get(id) ?? 0) > askedAt
     const next = { ...data }
     for (const c of COLLS) {
       const fromCloud = rows.filter((r) => r.coll === c).map((r) => r.data as unknown as { id: string })
-      const local = (data[c] as { id: string }[]).filter((x) => outbox.ups[x.id])
-      const localIds = new Set(local.map((x) => x.id))
-      ;(next[c] as unknown[]) = [...fromCloud.filter((x) => !localIds.has(x.id) && !outbox.dels.includes(x.id)), ...local]
+      const local = (data[c] as { id: string }[]).filter((x) => ours(x.id))
+      ;(next[c] as unknown[]) = [...fromCloud.filter((x) => !ours(x.id)), ...local]
     }
     data = next
     emit()
@@ -735,18 +753,23 @@ export interface SharedView {
   addIdeaNote: (idea: Idea, n: IdeaNote) => Promise<void>
 }
 
-export function useShared(slug: string | undefined): SharedView {
+// Notes a listener sent from this device. A share link never gives out notes, so
+// their own are kept here to show them.
+const sentKey = (slug: string) => `podcut.sentNotes.${slug}`
+const sentNotes = (slug?: string) => (slug ? readJSON<Note[]>(sentKey(slug), []) : [])
+
+export function useShared(slug: string | undefined, ideaId?: string | null): SharedView {
   const d = useData()
   const localEp = d.episodes.find((e) => e.shareSlug === slug)
   const [remote, setRemote] = useState<{ loaded: boolean; data: cloud.Shared | null }>({ loaded: false, data: null })
   const refresh = useCallback(async () => {
     if (!slug) return
     try {
-      setRemote({ loaded: true, data: await cloud.fetchShared(slug) })
+      setRemote({ loaded: true, data: await cloud.fetchShared(slug, ideaId) })
     } catch {
       setRemote({ loaded: true, data: null })
     }
-  }, [slug])
+  }, [slug, ideaId])
   const needRemote = d.ready && !localEp && !!slug
   useEffect(() => {
     if (needRemote) void refresh()
@@ -772,10 +795,11 @@ export function useShared(slug: string | undefined): SharedView {
     episodes: r ? [r.episode as unknown as Episode] : [],
     shows: r?.show ? [r.show as unknown as Show] : [],
     versions: (r?.versions ?? []) as unknown as Version[],
-    notes: (r?.notes ?? []) as unknown as Note[],
+    notes: r ? sentNotes(slug) : [],
     ideas: (r?.ideas ?? []) as unknown as Idea[],
     addNote: async (n) => {
       await cloud.addListenerNote(slug!, n as unknown as Record<string, unknown>)
+      saveLocal(sentKey(slug!), JSON.stringify([...sentNotes(slug), n]))
       await refresh()
     },
     addIdeaNote: async (idea, n) => {
@@ -793,5 +817,6 @@ export async function wipeDevice() {
   const { clear } = await import('idb-keyval')
   await clear(records)
   await clear(audio)
+  await wipeTakes()
   for (const k of Object.keys(localStorage)) if (k.startsWith('podcut') || k.startsWith('sb-')) localStorage.removeItem(k)
 }

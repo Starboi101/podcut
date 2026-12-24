@@ -94,8 +94,11 @@ export async function signOut() {
 
 const episodeOf = (coll: Coll, d: Record<string, unknown>) => (coll === 'episodes' ? (d.id as string) : ((d.episodeId as string | undefined) ?? null))
 
-export async function pushRows(rows: Row[]) {
-  if (!sb || !rows.length) return
+/** Sends these up. Returns the ids the database refused, so one bad record never
+ *  holds back the rest; anything else that goes wrong (offline) throws. */
+export async function pushRows(rows: Row[]): Promise<string[]> {
+  const refused: string[] = []
+  if (!sb || !rows.length) return refused
   const body = rows.map((r) => ({
     id: r.id,
     coll: r.coll,
@@ -114,17 +117,23 @@ export async function pushRows(rows: Row[]) {
       const chunk = part.slice(i, i + 200)
       const { error } = await sb.from('records').upsert(chunk)
       if (!error) continue
-      if (!denied(error)) throw error
+      if (!denied(error) && !invalid(error)) throw error
       // Something in here isn't ours to change (a shared piece you can only
-      // comment on): send the rest one by one and let those go.
+      // comment on), or the database won't take it: send the rest one by one.
       for (const one of chunk) {
         const r = await sb.from('records').upsert(one)
-        if (r.error && !denied(r.error)) throw r.error
+        if (!r.error || denied(r.error)) continue
+        if (!invalid(r.error)) throw r.error
+        refused.push(one.id)
       }
     }
+  return refused
 }
 
 const denied = (e: { code?: string; message: string }) => e.code === '42501' || /row-level security/i.test(e.message)
+
+// Postgres refusing the record itself (a rule it breaks, a bad value), rather than a hiccup.
+const invalid = (e: { code?: string }) => /^(22|23)\w{3}$/.test(e.code ?? '')
 
 export async function deleteRows(ids: string[]) {
   if (!sb || !ids.length) return
@@ -154,9 +163,9 @@ export interface Shared {
   ideas: Record<string, unknown>[]
 }
 
-export async function fetchShared(slug: string): Promise<Shared | null> {
+export async function fetchShared(slug: string, ideaId?: string | null): Promise<Shared | null> {
   if (!sb) return null
-  const { data, error } = await sb.rpc('shared', { p_slug: slug })
+  const { data, error } = await sb.rpc('shared', { p_slug: slug, ...(ideaId ? { p_idea: ideaId } : {}) })
   if (error) throw error
   return (data as Shared | null) ?? null
 }

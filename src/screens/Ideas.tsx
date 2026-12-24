@@ -4,11 +4,13 @@ import { useEdgeBack } from '../lib/gestures'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { EpisodeTitle, EpisodeTop } from '../components/EpisodeHeader'
 import { Icon, PauseIcon, PlayIcon } from '../components/Icon'
+import { LostTakes } from '../components/LostTakes'
 import { ShareSheet } from '../components/ShareSheet'
 import { Sheet } from '../components/Sheet'
 import { useToast } from '../components/Toast'
 import { Wave } from '../components/Wave'
 import { startRecording, type Recording } from '../lib/audio'
+import { deleteTake } from '../lib/takes'
 import { wordsOf } from '../lib/kinds'
 import { addNoteToIdea, markIdeaNotesSeen, useUnseenIdeaNotes, audioRoom, audioUrl, deleteIdea, getAudio, ideaAuthor, myName, putAudio, saveEpisode, saveIdea, useData } from '../lib/store'
 import { canEdit as roleCanEdit, canNote as roleCanNote, useRole } from '../lib/teams'
@@ -83,7 +85,7 @@ export default function Ideas() {
       if (full) return flash(full)
       try {
         player.pause()
-        rec.current = await startRecording()
+        rec.current = await startRecording({ kind: 'idea', episodeId: ep.id })
         setRecStart(Date.now())
         setNow(Date.now())
         setRecording(true)
@@ -96,7 +98,10 @@ export default function Ideas() {
     rec.current = null
     setRecording(false)
     const out = await r.stop()
-    if (out.duration < 0.8) return flash('Too short to keep. Hold on a little longer.')
+    if (out.duration < 0.8) {
+      void deleteTake(r.takeId)
+      return flash('Too short to keep. Hold on a little longer.')
+    }
     const n = ideas.filter((i) => i.kind === 'memo').length + 1
     const idea: Idea = {
       id: uid(),
@@ -116,6 +121,7 @@ export default function Ideas() {
       createdAt: Date.now(),
     }
     await saveIdea(idea)
+    void deleteTake(r.takeId)
     setEditing(idea)
   }
 
@@ -194,6 +200,7 @@ export default function Ideas() {
         </header>
 
         <main className="scroll" style={{ padding: '8px 16px 150px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <LostTakes episodeId={ep.id} flash={flash} />
           {ideas.length === 0 && (
             <p className="empty">
               Nothing here yet. Tap <b>Record</b> to talk an idea through, or <b>Write</b> to jot one down.
@@ -319,7 +326,7 @@ export default function Ideas() {
                   <i key={i} style={{ flex: 1, height: `${Math.round(l * 100)}%`, minHeight: 3, borderRadius: 2, background: 'var(--peach)', transition: 'height .09s linear' }} />
                 ))}
               </div>
-              <button aria-label="Discard recording" onClick={() => { rec.current?.cancel(); rec.current = null; setRecording(false) }} style={{ color: '#B9B5AC', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <button aria-label="Discard recording" onClick={() => { rec.current?.discard(); rec.current = null; setRecording(false) }} style={{ color: '#B9B5AC', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="trash" size={16} />
               </button>
             </div>

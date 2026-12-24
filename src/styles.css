@@ -4325,3 +4325,7 @@ html.still .pr-rec {
 .er-fx .er-bed.on .er-bed-bars i {
   animation: none;
 }
+
+/* Unsaved recordings offered back in the Library. */
+.lost-takes { display: flex; flex-direction: column; gap: 10px; margin: 0 16px; }
+.lost-takes:empty { display: none; }
