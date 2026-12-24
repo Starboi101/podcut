@@ -4458,12 +4458,18 @@ html.still .pr-rec {
   gap: 2px;
 }
 .note-reply-btn {
+  position: relative;
   height: 34px;
   padding: 0 12px;
   border-radius: 17px;
   background: #e4e2dc;
   font-size: 12px;
   font-weight: 600;
+}
+.note-reply-btn::after {
+  content: '';
+  position: absolute;
+  inset: -5px 0;
 }
 
 /* ---- Search results from inside the work ----------------------------------- */
