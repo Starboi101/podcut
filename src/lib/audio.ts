@@ -1,5 +1,5 @@
 // Audio helpers: reading length and a waveform from a file, recording from the
-// microphone, and making the example episode's audio.
+// microphone, and the tone older demos were made with.
 import { getPrefs } from './prefs'
 import { keepTake, releaseTake, type TakeFor } from './takes'
 
@@ -175,7 +175,8 @@ function squash(levels: number[], n: number) {
   return out.map((p) => +(p / top).toFixed(3))
 }
 
-// A soft, gently pulsing tone used as the audio for the example episode.
+// A soft, gently pulsing tone: the sound of the first demos, kept so work made
+// from them still opens.
 // `quiet` lists moments that get about a second of silence, like a speaker's pauses.
 export function exampleAudio(seconds: number, seed: number, quiet: number[] = []) {
   const rate = 8000

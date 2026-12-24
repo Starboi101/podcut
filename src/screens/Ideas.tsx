@@ -163,7 +163,7 @@ export default function Ideas() {
     const text = [it.title, it.body].filter(Boolean).join('\n\n')
     try {
       if (blob) {
-        const ext = (it.mime ?? blob.type).includes('mp4') ? 'm4a' : (it.mime ?? blob.type).includes('wav') ? 'wav' : 'webm'
+        const ext = (it.mime ?? blob.type).includes('mp4') ? 'm4a' : (it.mime ?? blob.type).includes('wav') ? 'wav' : (it.mime ?? blob.type).includes('mpeg') ? 'mp3' : 'webm'
         const file = new File([blob], `${it.title.replace(/[^\w -]/g, '') || 'memo'}.${ext}`, { type: blob.type })
         if (navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file], title: it.title, text })
       }
@@ -180,7 +180,7 @@ export default function Ideas() {
     if (!url) return
     const a = document.createElement('a')
     a.href = url
-    a.download = `${it.title.replace(/[^\w -]/g, '') || 'memo'}.${(it.mime ?? '').includes('mp4') ? 'm4a' : (it.mime ?? '').includes('wav') ? 'wav' : 'webm'}`
+    a.download = `${it.title.replace(/[^\w -]/g, '') || 'memo'}.${(it.mime ?? '').includes('mp4') ? 'm4a' : (it.mime ?? '').includes('wav') ? 'wav' : (it.mime ?? '').includes('mpeg') ? 'mp3' : 'webm'}`
     a.click()
   }
   const shareIdea = ideas.find((i) => i.id === share)

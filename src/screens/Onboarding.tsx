@@ -538,7 +538,7 @@ function ArtTeam() {
       <div className="ob-card ob-col ob-rise d2">
         <div className="ob-row">
           <span className="ob-card-t">Kitchen Radio</span>
-          <span className="ob-soon ob-mono">COMING SOON</span>
+          <span className="ob-mono ob-card-m">2 people</span>
         </div>
         <div className="ob-row ob-people">
           {people.map(([i, n, r], k) => (
