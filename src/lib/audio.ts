@@ -1,6 +1,7 @@
 // Audio helpers: reading length and a waveform from a file, recording from the
 // microphone, and the tone older demos were made with.
 import { getPrefs } from './prefs'
+import { keepTake, releaseTake, type TakeFor } from './takes'
 
 export async function analyse(blob: Blob, bars = 120): Promise<{ duration: number; peaks: number[] }> {
   const duration = await durationOf(blob)
@@ -60,7 +61,9 @@ export const recordingMime = () => {
 
 export interface Recording {
   stop: () => Promise<{ blob: Blob; mime: string; duration: number; peaks: number[] }>
-  cancel: () => void
+  takeId: string // its copy on this device, until the take is saved or thrown away (takes.ts)
+  cancel: () => void // stop, but leave the copy to be recovered
+  discard: () => void // stop and throw it away
   level: () => number // 0..1, current loudness for the live meter
   pause: () => void
   resume: () => void
@@ -68,7 +71,7 @@ export interface Recording {
   muted: () => boolean // the phone has taken the microphone away (another app, or its own speech recogniser)
 }
 
-export async function startRecording(): Promise<Recording> {
+export async function startRecording(where: TakeFor): Promise<Recording> {
   const { cleanMic, awake } = getPrefs()
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: cleanMic, noiseSuppression: cleanMic } })
   // Keep the screen on while recording, where the phone allows it.
@@ -81,7 +84,12 @@ export async function startRecording(): Promise<Recording> {
   const mime = recordingMime()
   const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined)
   const chunks: Blob[] = []
-  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
+  const copy = keepTake(where, rec.mimeType || mime || 'audio/webm')
+  rec.ondataavailable = (e) => {
+    if (!e.data.size) return
+    chunks.push(e.data)
+    copy.add(e.data, elapsed())
+  }
   const ctx = new AudioContext()
   const src = ctx.createMediaStreamSource(stream)
   const an = ctx.createAnalyser()
@@ -108,9 +116,18 @@ export async function startRecording(): Promise<Recording> {
     stream.getTracks().forEach((t) => t.stop())
     void ctx.close()
   }
+  const cancel = () => {
+    try {
+      rec.stop()
+    } catch {
+      /* already stopped */
+    }
+    cleanup()
+  }
   return {
     level,
     elapsed,
+    takeId: copy.id,
     muted: () => stream.getAudioTracks().some((t) => t.muted || t.readyState === 'ended'),
     pause: () => {
       if (paused || rec.state !== 'recording') return
@@ -125,12 +142,12 @@ export async function startRecording(): Promise<Recording> {
       paused = false
     },
     cancel: () => {
-      try {
-        rec.stop()
-      } catch {
-        /* already stopped */
-      }
-      cleanup()
+      cancel()
+      releaseTake(copy.id)
+    },
+    discard: () => {
+      cancel()
+      void copy.drop()
     },
     stop: () =>
       new Promise((resolve) => {

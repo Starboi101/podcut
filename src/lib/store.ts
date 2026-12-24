@@ -10,7 +10,9 @@ import * as cloud from './cloud'
 import * as teams from './teams'
 import { exampleAudio } from './audio'
 import { compressVoice, smallSize } from './compress'
+import { deleteTakesOf, wipeTakes } from './takes'
 import type { Episode, Idea, IdeaNote, Kind, Member, Note, Show, Suggestion, Version } from './types'
+import { threadsOf } from './notes'
 import { readJSON, saveLocal, stampOnce, uid } from './util'
 
 const records = createStore('podcut', 'records')
@@ -45,6 +47,11 @@ let data: Data = {
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 
+// Records other people put online. Only the person who added a record can delete it
+// there, so the app doesn't offer to delete these.
+let notMine = new Set<string>()
+export const addedByMe = (id: string) => !notMine.has(id)
+
 export async function load() {
   let me = await get<Data['me']>('me', records)
   if (!me) {
@@ -53,6 +60,7 @@ export async function load() {
   }
   const next: Data = { ...data, me, ready: true }
   for (const c of COLLS) (next[c] as unknown[]) = (await get(c, records)) ?? []
+  notMine = new Set((await get<string[]>('notMine', records)) ?? [])
   data = next
   emit()
   void startCloud()
@@ -155,6 +163,7 @@ export async function deleteEpisode(id: string) {
   await write('notes', data.notes.filter((n) => n.episodeId !== id))
   await write('suggestions', data.suggestions.filter((n) => n.episodeId !== id))
   await remove('episodes', id)
+  await deleteTakesOf(id).catch(() => {})
 }
 
 // Move a piece (and its ideas) into another show. A one-piece container left
@@ -192,16 +201,34 @@ export async function saveIdea(i: Idea) {
  *  appended online, since the idea itself isn't yours to rewrite. */
 export async function addNoteToIdea(i: Idea, text: string) {
   const note: IdeaNote = { id: uid(), author: myName(), authorId: data.me.id, text, createdAt: Date.now() }
-  const next = { ...i, notes: [...i.notes, note] }
+  await changeIdeaNotes(i, [...i.notes, note], () => cloud.addTeamIdeaNote(i.id, note as unknown as Record<string, unknown>))
+}
+
+/** Change the words of a note on an idea, or delete it (no text). */
+export async function changeIdeaNote(ideaId: string, noteId: string, text: string | null) {
+  const i = data.ideas.find((x) => x.id === ideaId)
+  if (!i) return
+  const notes = text === null ? i.notes.filter((n) => n.id !== noteId) : i.notes.map((n) => (n.id === noteId ? { ...n, text, editedAt: Date.now() } : n))
+  await changeIdeaNotes(i, notes, () => cloud.changeTeamIdeaNote(ideaId, noteId, text))
+}
+
+/** What you can do with a note on an idea: change your own, delete any on your own idea. */
+export function ideaNoteRights(i: Idea, n: IdeaNote) {
+  const mine = ideaAuthor(i, n) === 'You'
+  return { edit: mine, remove: mine || i.ownerId === data.me.id }
+}
+
+async function changeIdeaNotes(i: Idea, notes: IdeaNote[], online: () => Promise<void>) {
+  const next = { ...i, notes }
   if (i.ownerId === data.me.id || !signedIn()) return saveIdea(next)
   // Show it right away without queuing an upload of the whole idea.
   data = { ...data, ideas: data.ideas.map((x) => (x.id === i.id ? next : x)) }
   emit()
   await set('ideas', data.ideas, records)
   try {
-    await cloud.addTeamIdeaNote(i.id, note as unknown as Record<string, unknown>)
+    await online()
   } catch (e) {
-    data = { ...data, ideas: data.ideas.map((x) => (x.id === i.id ? { ...x, notes: x.notes.filter((n) => n.id !== note.id) } : x)) }
+    data = { ...data, ideas: data.ideas.map((x) => (x.id === i.id ? { ...x, notes: i.notes } : x)) }
     emit()
     await set('ideas', data.ideas, records)
     throw e
@@ -267,7 +294,9 @@ const useNotesSeen = () =>
 
 /** Open notes from other people (teammates or listeners) you haven't looked at. */
 export function unseenNotes(d: Data = data, s = notesSeen) {
-  return d.notes.filter((n) => !n.done && !isMyNote(n, d) && n.createdAt > notesSince && !s.has(n.id))
+  // Replies count while the note they're under is open.
+  const closed = new Set(d.notes.filter((n) => n.done).map((n) => n.id))
+  return d.notes.filter((n) => !n.done && !n.deleted && !(n.replyTo && closed.has(n.replyTo)) && !isMyNote(n, d) && n.createdAt > notesSince && !s.has(n.id))
 }
 export function useUnseenNotes() {
   const d = useData()
@@ -304,7 +333,50 @@ export const saveVersion = (v: Version) => upsert('versions', v)
 
 export const saveNote = (n: Note) => upsert('notes', n)
 
-export const deleteNote = (id: string) => remove('notes', id)
+/** Answer a note. The reply sits on the same moment, so it can stand on its own. */
+export async function replyToNote(n: Note, text: string) {
+  const ep = data.episodes.find((e) => e.id === n.episodeId)
+  await saveNote({
+    id: uid(),
+    episodeId: n.episodeId,
+    versionId: n.versionId,
+    ...(n.fromVersion ? { fromVersion: n.fromVersion } : {}),
+    at: n.at,
+    quote: n.quote,
+    author: myName(),
+    authorId: data.me.id,
+    authorIsOwner: ep?.ownerId === data.me.id,
+    text,
+    done: false,
+    replyTo: n.id,
+    createdAt: Date.now(),
+  })
+}
+
+/** Delete a note and your replies under it. If other people replied, only its words
+ *  go, so their replies keep their place. */
+export async function deleteNote(id: string) {
+  const n = data.notes.find((x) => x.id === id)
+  if (!n) return
+  if (data.notes.some((x) => x.replyTo === id && !addedByMe(x.id))) return saveNote({ ...n, text: '', deleted: true })
+  const gone = new Set([id, ...data.notes.filter((x) => x.replyTo === id).map((x) => x.id)])
+  // The last reply under a deleted note takes what's left of that note with it.
+  const parent = data.notes.find((x) => x.id === n.replyTo)
+  if (parent?.deleted && addedByMe(parent.id) && !data.notes.some((x) => x.replyTo === parent.id && x.id !== id)) gone.add(parent.id)
+  await write('notes', data.notes.filter((x) => !gone.has(x.id)))
+}
+
+/** Delete a version and its recording. Its notes stay, and follow their words onto
+ *  the newer versions. */
+export async function deleteVersion(v: Version) {
+  const kept = data.notes.filter((n) => n.versionId === v.id).map((n) => ({ ...n, fromVersion: v.number }))
+  if (kept.length) await write('notes', data.notes.map((n) => kept.find((k) => k.id === n.id) ?? n), kept)
+  await remove('versions', v.id)
+  if (!data.versions.some((x) => x.audioKey === v.audioKey)) await deleteAudio(v.audioKey)
+}
+
+/** Notes on a piece still to deal with, not counting replies. */
+export const openNotesOn = (episodeId: string, d: Data = data) => threadsOf(d.notes.filter((n) => n.episodeId === episodeId)).tops.filter((n) => !n.done)
 
 export const saveSuggestion = (s: Suggestion) => upsert('suggestions', s)
 export async function saveSuggestions(list: Suggestion[]) {
@@ -489,8 +561,13 @@ export function retryHeld() {
 }
 const signedIn = () => !!cloud.getAccount().userId
 
+// When each record last changed here, so a sync that started earlier can't undo it.
+let changeNo = 0
+const changedAt = new Map<string, number>()
+
 function queue(op: { up: string; coll: Coll } | { del: string }) {
   if (!signedIn()) return
+  changedAt.set('up' in op ? op.up : op.del, ++changeNo)
   if ('up' in op) {
     outbox.ups[op.up] = op.coll
     outbox.dels = outbox.dels.filter((id) => id !== op.up)
@@ -511,9 +588,13 @@ function scheduleFlush() {
 export const syncNow = () => flush()
 
 let flushing: Promise<void> | null = null
+let flushAgain = false
 async function flush() {
   if (!signedIn()) return
-  if (flushing) return flushing
+  if (flushing) {
+    flushAgain = true // something may have changed since it started
+    return flushing
+  }
   flushing = (async () => {
     try {
       cloud.setAccount({ state: 'syncing' })
@@ -551,13 +632,15 @@ async function flush() {
       }
       await refreshUsage()
       const ups = Object.entries(outbox.ups)
+      const sentAt = changeNo
       const rows: cloud.Row[] = []
       for (const [id, c] of ups) {
         const item = (data[c] as { id: string }[]).find((x) => x.id === id)
         if (item) rows.push({ id, coll: c, data: item as unknown as Record<string, unknown> })
       }
-      await cloud.pushRows(rows)
-      for (const [id] of ups) delete outbox.ups[id]
+      const refused = new Set(await cloud.pushRows(rows))
+      // Changed again while it was going up, or refused: it stays in line.
+      for (const [id] of ups) if (!refused.has(id) && (changedAt.get(id) ?? 0) <= sentAt) delete outbox.ups[id]
       const dels = [...outbox.dels]
       await cloud.deleteRows(dels)
       outbox.dels = outbox.dels.filter((id) => !dels.includes(id))
@@ -567,6 +650,8 @@ async function flush() {
       cloud.setAccount({ state: 'offline' })
     } finally {
       flushing = null
+      if (flushAgain) scheduleFlush()
+      flushAgain = false
     }
   })()
   return flushing
@@ -582,17 +667,22 @@ export async function pull() {
   await flush()
   try {
     cloud.setAccount({ state: 'syncing' })
+    // Anything waiting now, or changed while the answer is on its way, stays as it is here.
+    const askedAt = changeNo
+    const waiting = new Set([...Object.keys(outbox.ups), ...outbox.dels])
     const rows = await cloud.pullRows()
+    const ours = (id: string) => waiting.has(id) || id in outbox.ups || outbox.dels.includes(id) || (changedAt.get(id) ?? 0) > askedAt
     const next = { ...data }
     for (const c of COLLS) {
       const fromCloud = rows.filter((r) => r.coll === c).map((r) => r.data as unknown as { id: string })
-      const local = (data[c] as { id: string }[]).filter((x) => outbox.ups[x.id])
-      const localIds = new Set(local.map((x) => x.id))
-      ;(next[c] as unknown[]) = [...fromCloud.filter((x) => !localIds.has(x.id) && !outbox.dels.includes(x.id)), ...local]
+      const local = (data[c] as { id: string }[]).filter((x) => ours(x.id))
+      ;(next[c] as unknown[]) = [...fromCloud.filter((x) => !ours(x.id)), ...local]
     }
+    notMine = new Set(rows.filter((r) => r.owner && r.owner !== cloud.getAccount().userId).map((r) => r.id))
     data = next
     emit()
     for (const c of COLLS) await set(c, data[c], records)
+    await set('notMine', [...notMine], records)
     cloud.setAccount({ state: 'synced', lastSync: Date.now() })
   } catch {
     cloud.setAccount({ state: 'offline' })
@@ -613,7 +703,10 @@ async function adopt(userId: string) {
   const old = data.me.id
   const swap = <T extends object>(x: T): T => {
     const r = x as Record<string, unknown>
-    return (r.ownerId === old ? { ...r, ownerId: userId } : r.userId === old ? { ...r, userId } : r) as T
+    const own = r.ownerId === old ? { ...r, ownerId: userId } : r.userId === old ? { ...r, userId } : r
+    // Notes you wrote before signing in are still yours to change afterwards.
+    const wrote = own.authorId === old ? { ...own, authorId: userId } : own
+    return (Array.isArray(wrote.notes) ? { ...wrote, notes: (wrote.notes as IdeaNote[]).map((n) => (n.authorId === old ? { ...n, authorId: userId } : n)) } : wrote) as T
   }
   const next = { ...data, me: { ...data.me, id: userId } }
   for (const c of COLLS) (next[c] as unknown[]) = (data[c] as object[]).map(swap)
@@ -735,18 +828,23 @@ export interface SharedView {
   addIdeaNote: (idea: Idea, n: IdeaNote) => Promise<void>
 }
 
-export function useShared(slug: string | undefined): SharedView {
+// Notes a listener sent from this device. A share link never gives out notes, so
+// their own are kept here to show them.
+const sentKey = (slug: string) => `podcut.sentNotes.${slug}`
+const sentNotes = (slug?: string) => (slug ? readJSON<Note[]>(sentKey(slug), []) : [])
+
+export function useShared(slug: string | undefined, ideaId?: string | null): SharedView {
   const d = useData()
   const localEp = d.episodes.find((e) => e.shareSlug === slug)
   const [remote, setRemote] = useState<{ loaded: boolean; data: cloud.Shared | null }>({ loaded: false, data: null })
   const refresh = useCallback(async () => {
     if (!slug) return
     try {
-      setRemote({ loaded: true, data: await cloud.fetchShared(slug) })
+      setRemote({ loaded: true, data: await cloud.fetchShared(slug, ideaId) })
     } catch {
       setRemote({ loaded: true, data: null })
     }
-  }, [slug])
+  }, [slug, ideaId])
   const needRemote = d.ready && !localEp && !!slug
   useEffect(() => {
     if (needRemote) void refresh()
@@ -772,10 +870,11 @@ export function useShared(slug: string | undefined): SharedView {
     episodes: r ? [r.episode as unknown as Episode] : [],
     shows: r?.show ? [r.show as unknown as Show] : [],
     versions: (r?.versions ?? []) as unknown as Version[],
-    notes: (r?.notes ?? []) as unknown as Note[],
+    notes: r ? sentNotes(slug) : [],
     ideas: (r?.ideas ?? []) as unknown as Idea[],
     addNote: async (n) => {
       await cloud.addListenerNote(slug!, n as unknown as Record<string, unknown>)
+      saveLocal(sentKey(slug!), JSON.stringify([...sentNotes(slug), n]))
       await refresh()
     },
     addIdeaNote: async (idea, n) => {
@@ -793,5 +892,6 @@ export async function wipeDevice() {
   const { clear } = await import('idb-keyval')
   await clear(records)
   await clear(audio)
+  await wipeTakes()
   for (const k of Object.keys(localStorage)) if (k.startsWith('podcut') || k.startsWith('sb-')) localStorage.removeItem(k)
 }

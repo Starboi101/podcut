@@ -1,15 +1,18 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { getPrefs } from '../lib/prefs'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
+import { LostTakes } from '../components/LostTakes'
 import { RecordCut } from '../components/RecordCut'
 import { analyse } from '../lib/audio'
 import { place } from '../lib/match'
-import { audioRoom, putAudio, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
+import { audioRoom, openNotesOn, putAudio, saveEpisode, saveNote, saveVersion, useData } from '../lib/store'
 import { parseTranscript } from '../lib/transcript'
 import { canTranscribe, transcribeVersion, useTranscribeJob } from '../lib/transcribe'
 import type { Line, Version } from '../lib/types'
 import { fmt, haptic, shareUrl, uid } from '../lib/util'
+import { deleteTake, holdTake, openTake, releaseTake, takeExt } from '../lib/takes'
+import { useToast } from '../components/Toast'
 import { useBack } from '../lib/back'
 import Missing from './Missing'
 
@@ -33,7 +36,10 @@ export default function Upload() {
   const [file, setFile] = useState<File | null>(null)
   // A take recorded here rather than a file: how long it is, as the recorder measured it.
   const [recDur, setRecDur] = useState<number | null>(null)
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
+  const [toast, flash] = useToast()
+  // That take's copy on this device, deleted once the version is saved.
+  const takeId = useRef<string | null>(null)
   const [recordMode, setRecordMode] = useState(params.get('record') === '1')
   // A take read from a script brings its own transcript, made from the script.
   const [scriptLines, setScriptLines] = useState<Line[] | null>(null)
@@ -53,7 +59,29 @@ export default function Upload() {
   const [kept, setKept] = useState<Record<string, 'resolve' | 'keep'>>({})
   const input = useRef<HTMLInputElement>(null)
 
-  const openNotes = useMemo(() => (made ? d.notes.filter((n) => n.episodeId === id && !n.done && n.versionId !== made.id) : []), [d.notes, made, id])
+  const openNotes = useMemo(() => (made && id ? openNotesOn(id, d).filter((n) => !n.deleted && n.versionId !== made.id) : []), [d, made, id])
+
+  // Picking up a recording that was never saved.
+  const lost = params.get('take')
+  useEffect(() => {
+    if (!lost) return
+    let live = true
+    void openTake(lost).then((got) => {
+      if (!live) return
+      setParams({}, { replace: true })
+      if (!got || got.take.episodeId !== id) return flash('That recording isn’t on this device anymore.')
+      holdTake(lost)
+      takeId.current = lost
+      setFile(new File([got.blob], `Recovered recording.${takeExt(got.take.mime)}`, { type: got.take.mime }))
+      setRecDur(got.take.seconds)
+      setRecordMode(false)
+    })
+    return () => {
+      live = false
+    }
+  }, [lost]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Left without saving: it can be recovered.
+  useEffect(() => () => void (takeId.current && releaseTake(takeId.current)), [])
 
   if (!d.ready) return null
   if (!ep) return <Missing />
@@ -97,6 +125,8 @@ export default function Upload() {
       createdAt: Date.now(),
     }
     await saveVersion(v)
+    if (takeId.current) void deleteTake(takeId.current)
+    takeId.current = null
     setMadeId(v.id)
     if (auto && !given) {
       // Wait for the transcript (so notes can follow the words), unless the
@@ -107,7 +137,7 @@ export default function Upload() {
       setTxId(undefined)
     }
     setProgress({ label: 'Done', pct: 100 })
-    const hasOpen = d.notes.some((n) => n.episodeId === ep.id && !n.done)
+    const hasOpen = openNotesOn(ep.id, d).some((n) => !n.deleted)
     setTimeout(() => setStep(hasOpen ? 'match' : 'done'), 450)
     if (!hasOpen) await goLive(v)
   }
@@ -166,11 +196,13 @@ export default function Upload() {
                   setRecDur(null)
                 }}
               />
+              {!file && <LostTakes episodeId={ep.id} flash={flash} />}
               {!file && recordMode ? (
                 <RecordCut
                   onCancel={() => setRecordMode(false)}
                   scriptId={ep.id}
-                  onTake={(f, secs, lines) => {
+                  onTake={(f, secs, take, lines) => {
+                    takeId.current = take
                     setFile(f)
                     setRecDur(secs)
                     setRecordMode(false)
@@ -214,6 +246,8 @@ export default function Upload() {
                     className="chip sm"
                     onClick={() => {
                       if (recDur == null) return input.current?.click()
+                      if (takeId.current) void deleteTake(takeId.current)
+                      takeId.current = null
                       setFile(null)
                       setRecDur(null)
                       setScriptLines(null)
@@ -393,6 +427,7 @@ export default function Upload() {
           )}
         </main>
       </div>
+      {toast}
     </div>
   )
 }

@@ -52,6 +52,7 @@ export interface IdeaNote {
   author: string
   authorId?: string // who wrote it, when signed in (team notes)
   text: string
+  editedAt?: number
   createdAt: number
 }
 
@@ -125,6 +126,10 @@ export interface Note {
   authorIsOwner: boolean
   text: string
   done: boolean
+  replyTo?: string // a reply: the note it answers (same moment and version as that note)
+  editedAt?: number
+  deleted?: boolean // words removed, kept only because other people replied to it
+  fromVersion?: number // its version's number, once that version has been deleted
   createdAt: number
 }
 

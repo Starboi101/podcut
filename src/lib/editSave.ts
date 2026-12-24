@@ -4,8 +4,8 @@
 
 import { useEffect, useState } from 'react'
 import { analyse } from './audio'
-import { editTranscript, exportWav, loadDoc, saveDoc, type EditDoc } from './edit'
-import { audioRoom, putAudio, saveEpisode, saveVersion } from './store'
+import { deleteDoc, editTranscript, exportWav, loadDoc, saveDoc, type EditDoc } from './edit'
+import { audioRoom, deleteVersion, putAudio, saveEpisode, saveVersion } from './store'
 import type { Episode, Version } from './types'
 import { uid } from './util'
 
@@ -13,7 +13,8 @@ import { uid } from './util'
 export function isPending(doc: EditDoc | null | undefined, versions: Version[]) {
   if (!doc || !doc.clips.length) return false
   const from = versions.find((v) => v.id === doc.fromVersion)
-  return !from || doc.updatedAt > from.createdAt + 500
+  const savedAt = from?.createdAt ?? doc.savedAt
+  return !savedAt || doc.updatedAt > savedAt + 500
 }
 
 // The saved edit for an episode, if it holds work not saved as a version yet.
@@ -60,8 +61,35 @@ export async function saveEditAsVersion(ep: Episode, doc: EditDoc, versions: Ver
   }
   // The edit points at its new version before the version appears, so anything
   // watching for the new version reads the edit as saved.
-  await saveDoc({ ...doc, fromVersion: v.id })
+  await saveDoc({ ...doc, fromVersion: v.id, savedAt: v.createdAt })
   await saveVersion(v)
   await saveEpisode({ ...ep, stage: 'edit', liveVersionId: v.id })
   return v
+}
+
+// ---- Deleting an old version ----------------------------------------------------
+
+/** How this device's edit room work leans on a version's recording: not at all, in
+ *  an edit already saved as a version, or in one that isn't saved yet. */
+export async function editUse(v: Version, versions: Version[]): Promise<'none' | 'saved' | 'unsaved'> {
+  const doc = await loadDoc(v.episodeId)
+  if (!doc?.clips.some((c) => c.audioKey === v.audioKey)) return 'none'
+  return isPending(doc, versions) ? 'unsaved' : 'saved'
+}
+
+/** Deletes a version. A saved edit cut from its recording goes too, so the edit room
+ *  starts fresh from the newest cut instead of opening with missing sound. */
+export async function deleteOldVersion(v: Version, versions: Version[]) {
+  const doc = await loadDoc(v.episodeId)
+  if (doc) {
+    const pending = isPending(doc, versions)
+    if (doc.clips.some((c) => c.audioKey === v.audioKey)) {
+      if (pending) throw new Error('in use')
+      await deleteDoc(v.episodeId)
+    } else if (doc.fromVersion === v.id && !pending) {
+      // Remember it was saved, now that the version it became is going.
+      await saveDoc({ ...doc, savedAt: v.createdAt })
+    }
+  }
+  await deleteVersion(v)
 }
