@@ -81,11 +81,12 @@ async function write<C extends Coll>(c: C, list: Data[C], changed: { id: string 
   const before = data[c] as { id: string }[]
   data = { ...data, [c]: list }
   emit()
-  await set(c, list, records)
-  // Tell the cloud: removed items are deleted, changed ones uploaded.
+  // Tell the cloud: removed items are deleted, changed ones uploaded. This comes
+  // before the save here, so a sync landing meanwhile can't undo the change.
   const keep = new Set((list as { id: string }[]).map((x) => x.id))
   for (const x of before) if (!keep.has(x.id)) queue({ del: x.id })
   for (const x of changed) queue({ up: x.id, coll: c })
+  await set(c, list, records)
 }
 
 async function upsert<C extends Coll>(c: C, item: Data[C][number]) {
@@ -439,7 +440,8 @@ export async function putAudio(blob: Blob, opts: { local?: boolean } = {}) {
 const DEMO = 'demo~'
 const READING = 'demo~take~'
 const isDemoAudio = (key: string) => key.startsWith(DEMO)
-export const isToneAudio = (key: string) => isDemoAudio(key) && !key.startsWith(READING)
+export const isReading = (key: string) => key.startsWith(READING)
+export const isToneAudio = (key: string) => isDemoAudio(key) && !isReading(key)
 export const demoAudioKey = (name: string) => READING + name
 const readingUrl = (key: string) => `${import.meta.env.BASE_URL}demo/${key.slice(READING.length)}.mp3`
 function makeTone(key: string) {
@@ -661,6 +663,10 @@ const saveOutboxQuiet = () => {
   cloud.setAccount(counts())
 }
 
+const pulled = new Set<() => void>()
+/** Runs after each time the online work arrives. */
+export const whenPulled = (f: () => void) => void pulled.add(f)
+
 // Bring this phone up to date: the cloud wins, except for changes not yet sent.
 export async function pull() {
   if (!signedIn()) return
@@ -684,6 +690,7 @@ export async function pull() {
     for (const c of COLLS) await set(c, data[c], records)
     await set('notMine', [...notMine], records)
     cloud.setAccount({ state: 'synced', lastSync: Date.now() })
+    pulled.forEach((f) => f())
   } catch {
     cloud.setAccount({ state: 'offline' })
   }
