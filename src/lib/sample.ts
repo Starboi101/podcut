@@ -4,11 +4,9 @@
 // time by scripts/demo-voices from demoScript.json; demoTakes.json holds each
 // recording's length, waveform and exact word times.
 
-import script from './demoScript.json'
-import takes from './demoTakes.json'
-import { loadDoc } from './edit'
-import { accountSettled, createEpisode, createShow, deleteShow, demoAudioKey, getAudio, getData, isToneAudio, saveEpisode, saveIdea, saveNote, saveShow, saveVersion } from './store'
-import type { Episode, Idea, Line, Show, TWord, Version } from './types'
+import { moveOf, sound, transcriptOf, voicedNote, voicedSuggestion, voicedVersion, type CutTake, type MemoTake } from './demoVoice'
+import { accountSettled, createEpisode, createShow, deleteShow, getAudio, getData, isReading, pull, saveEpisode, saveIdea, saveNote, saveShow, saveSuggestions, saveVersion, whenPulled } from './store'
+import type { Episode, Idea, Show, Version } from './types'
 import { readJSON, uid } from './util'
 
 const DEMO_KEY = 'podcut.demoShows'
@@ -19,35 +17,6 @@ const day = 86400000
 export const demoShowIds = (): string[] => [
   ...new Set([...getData().shows.filter((s) => s.demo && s.ownerId === getData().me.id).map((s) => s.id), ...readJSON<string[]>(DEMO_KEY, [])]),
 ]
-
-type CutTake = keyof typeof script.cuts
-type MemoTake = keyof typeof script.memos
-interface Take {
-  duration: number
-  peaks: number[]
-  words?: [number, number][][] // for each line, each word's start and end
-}
-const takeOf = (id: CutTake | MemoTake) => (takes as unknown as Record<string, Take>)[id]!
-
-// Which reading belongs to which voice memo.
-const MEMO_TITLES: Record<string, MemoTake> = {
-  'Cold open: the kettle': 'memo-kettle',
-  'Sound of the storm, recorded from the porch': 'memo-storm',
-  'What if the episode is told backwards': 'memo-backwards',
-  'Test read: the storm paragraph': 'memo-test-read',
-  'Sound of the proving room, recorded on site': 'memo-proving-room',
-  'Two kids arguing about the moon': 'memo-tram',
-}
-
-const sound = (id: CutTake | MemoTake) => ({ audioKey: demoAudioKey(id), mime: 'audio/mpeg', duration: takeOf(id).duration, peaks: takeOf(id).peaks })
-
-function transcriptOf(id: CutTake): Line[] {
-  const { words } = takeOf(id)
-  return script.cuts[id].rows.map(([speaker, text], i) => {
-    const w: TWord[] = text!.split(' ').map((word, k) => ({ w: word, s: words![i]![k]![0], e: words![i]![k]![1] }))
-    return { start: w[0]!.s, end: w.at(-1)!.e, speaker: speaker!, text: text!, words: w }
-  })
-}
 
 async function version(ep: Episode, n: number, take: CutTake, summary: string, age: number): Promise<Version> {
   const v: Version = {
@@ -160,53 +129,59 @@ export async function loadExample() {
 }
 
 // The first demos played a hum. Give each one its reading in place, so notes,
-// teammates and links on it stay. Anything the person has changed (its words, an
-// edit in progress, suggestions) keeps the sound it was made with.
+// teammates and links on it stay. (An edit in progress is moved as it's opened,
+// in loadDoc.) Teammates' copies change when the demo's owner opens the app.
 async function giveDemoItsVoice() {
-  const shows = new Set(demoShowIds())
-  const d = getData()
-  for (const ep of d.episodes.filter((e) => shows.has(e.showId))) {
-    const hums = d.versions.filter((v) => v.episodeId === ep.id && isToneAudio(v.audioKey))
-    if (!hums.length || (await loadDoc(ep.id))) continue
-    for (const v of hums) {
-      if (d.suggestions.some((s) => s.versionId === v.id)) continue
-      const said = v.transcript.map((l) => `${l.speaker}: ${l.text}`).join('\n')
-      const take = (Object.keys(script.cuts) as CutTake[]).find((k) => script.cuts[k].rows.map(([who, text]) => `${who}: ${text}`).join('\n') === said)
-      if (!take) continue
-      const transcript = transcriptOf(take)
-      await saveVersion({ ...v, ...sound(take), fileName: v.fileName.replace(/\.wav$/, '.mp3'), transcript })
-      // Notes stay on the line they were left on.
-      for (const n of d.notes.filter((x) => x.versionId === v.id)) {
-        const line = v.transcript.findLastIndex((l) => l.start <= n.at + 0.01)
-        const [was, now] = [v.transcript[line], transcript[line]]
-        if (!was || !now) continue
-        const part = Math.min(1, (n.at - was.start) / Math.max(0.01, was.end - was.start))
-        await saveNote({ ...n, at: +(now.start + part * (now.end - now.start)).toFixed(2) })
-      }
-    }
+  // Told by the sound, not the show: older apps could lose a show's demo mark.
+  const me = getData().me.id
+  const eps = new Set(getData().episodes.filter((e) => e.ownerId === me).map((e) => e.id))
+  for (const v of getData().versions.filter((x) => eps.has(x.episodeId))) {
+    const move = moveOf(v.audioKey)
+    if (!move) continue
+    const { notes, suggestions } = getData()
+    await saveVersion(voicedVersion(v, move))
+    for (const n of notes) if (n.versionId === v.id) await saveNote(voicedNote(n, move))
+    const suggested = suggestions.filter((x) => x.versionId === v.id)
+    if (suggested.length) await saveSuggestions(suggested.map((x) => voicedSuggestion(x, move)))
   }
-  for (const it of d.ideas.filter((x) => shows.has(x.showId) && x.audioKey && isToneAudio(x.audioKey))) {
-    const take = MEMO_TITLES[it.title]
-    if (take) await saveIdea({ ...it, ...sound(take) })
+  for (const it of getData().ideas.filter((x) => x.ownerId === me)) {
+    const move = it.audioKey && moveOf(it.audioKey)
+    if (move) await saveIdea({ ...it, ...sound(move.take) })
   }
 }
 
 // Fetch the readings ahead of time, so the first tap on play is instant and the
 // demo works offline.
 async function fetchReadings() {
-  const shows = new Set(demoShowIds())
   const d = getData()
-  const eps = new Set(d.episodes.filter((e) => shows.has(e.showId)).map((e) => e.id))
-  const keys = [...d.versions.filter((v) => eps.has(v.episodeId)).map((v) => v.audioKey), ...d.ideas.filter((i) => shows.has(i.showId)).map((i) => i.audioKey)]
-  for (const key of keys) if (key && !isToneAudio(key)) await getAudio(key)
+  const keys = [...d.versions.map((v) => v.audioKey), ...d.ideas.map((i) => i.audioKey)].filter((k) => k && isReading(k))
+  for (const key of keys) await getAudio(key!)
 }
 
 // The first time the app opens on a phone, fill it with the demo shows.
 export async function loadDemoOnFirstOpen() {
   await accountSettled()
-  if (demoShowIds().some((id) => getData().shows.some((s) => s.id === id))) await giveDemoItsVoice()
-  else if (!localStorage.getItem(SEEN_KEY) && !getData().shows.length) await loadExample()
-  await fetchReadings()
+  if (!localStorage.getItem(SEEN_KEY) && !getData().shows.length) {
+    await pull() // signed in on a new device: the account may have its demo already
+    if (!getData().shows.length) await loadExample()
+  }
+  await freshenDemo()
+  // Signing in, or another device, can bring an older demo at any time.
+  whenPulled(() => void freshenDemo())
+}
+
+let freshening = false
+async function freshenDemo() {
+  if (freshening) return
+  freshening = true
+  try {
+    await giveDemoItsVoice()
+    await fetchReadings()
+  } catch {
+    /* tried again after the next sync */
+  } finally {
+    freshening = false
+  }
 }
 
 export async function clearDemo() {

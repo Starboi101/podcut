@@ -3,6 +3,7 @@
 // timeline at `at`. Playback and export mix those windows with Web Audio.
 
 import { createStore, del, get, set } from 'idb-keyval'
+import { voicedDoc } from './demoVoice'
 import { getAudio } from './store'
 import type { Line, Version } from './types'
 import { uid } from './util'
@@ -210,7 +211,7 @@ export async function startDoc(episodeId: string, v: Version): Promise<EditDoc> 
 const edits = createStore('podcut-edits', 'edits')
 export const loadDoc = async (episodeId: string) => {
   const d = await get<EditDoc>(episodeId, edits)
-  return d ? normalize(d) : d
+  return d ? voicedDoc(normalize(d)) : d
 }
 export const saveDoc = (d: EditDoc) => set(d.episodeId, d, edits)
 export const deleteDoc = (episodeId: string) => del(episodeId, edits)
